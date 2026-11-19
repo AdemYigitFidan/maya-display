@@ -13,7 +13,7 @@ android/local.properties
 *.jks
 
 # Large media / measurement artefacts
-docs/olcumler/test-akislari/
+docs/olcumler/test-akislari/*
 !docs/olcumler/test-akislari/README.md
 *.hevc
 *.ivf
