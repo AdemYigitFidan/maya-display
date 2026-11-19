@@ -64,3 +64,31 @@ def test_manufacturer_and_version():
     e = build_edid()
     assert e[8:10] == bytes([0x37, 0x21])  # "MYA" (M=13,Y=25,A=1)
     assert e[18:20] == bytes([1, 4]) and e[20] == 0xA5
+
+
+def test_cta_required_640x480_established_timing():
+    # CTA-861 requires 640x480p60 (VIC 1); advertised via established timings I bit 5.
+    assert build_edid()[35] & 0x20
+
+
+def test_cta_underscan_and_vcdb():
+    c = build_edid()[128:256]
+    assert c[3] & 0x80, "IT formats must be underscanned by default"
+    # data block collection lives between offset 4 and the DTD offset c[2]
+    blocks = c[4:c[2]]
+    i, found = 0, False
+    while i < len(blocks):
+        tag, length = blocks[i] >> 5, blocks[i] & 0x1F
+        if tag == 7 and length >= 2 and blocks[i + 1] == 0x00:  # extended tag 0 = VCDB
+            assert blocks[i + 2] & 0x40, "QS (selectable RGB quantization) must be set"
+            found = True
+        i += 1 + length
+    assert found, "Video Capability Data Block missing"
+
+
+def test_range_limits_cover_all_modes():
+    e = build_edid()
+    d = next(e[54 + 18*i: 72 + 18*i] for i in range(4) if e[54 + 18*i + 3] == 0xFD)
+    assert (d[5], d[6]) == (56, 61)      # vertical Hz
+    assert d[7] <= 31 and d[8] >= 114    # horizontal kHz: 640x480 (31.5) .. 2944x1840 (113.5)
+    assert d[9] * 10 >= 353              # max pixel clock MHz

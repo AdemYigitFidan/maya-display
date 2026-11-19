@@ -113,7 +113,7 @@ def _range_limits() -> bytes:
     d = bytearray(18)
     d[3] = 0xFD
     d[5], d[6] = 56, 61          # vertical Hz
-    d[7], d[8] = 50, 120         # horizontal kHz
+    d[7], d[8] = 30, 120         # horizontal kHz (30: covers mandatory 640x480@60 at 31.5 kHz)
     d[9] = 36                    # max pixel clock, 10 MHz units
     d[10] = 0x01                 # range limits only
     d[11] = 0x0A
@@ -138,7 +138,8 @@ def build_base_block(modes, name: str, size_mm: tuple[int, int]) -> bytes:
     b[23] = 0x78                 # gamma 2.2
     b[24] = 0x06                 # sRGB default, preferred timing is native
     b[25:35] = _chromaticity()
-    b[35:38] = bytes(3)          # no established timings
+    # Established timings: only 640x480@60 (byte 35 bit 5), required by CTA-861 (VIC 1).
+    b[35:38] = bytes([0x20, 0x00, 0x00])
     for i in range(8):           # standard timings unused
         b[38 + 2 * i: 40 + 2 * i] = b"\x01\x01"
     b[54:72] = build_dtd(modes[0], size_mm)
@@ -155,9 +156,13 @@ def build_cta_block(modes, size_mm: tuple[int, int]) -> bytes:
     c = bytearray(128)
     c[0] = 0x02
     c[1] = 3
-    c[2] = 4                     # DTDs start at offset 4, no data blocks
-    c[3] = 0x00
-    off = 4
+    # Data block collection: Video Capability Data Block (extended tag 0x00).
+    # 0x4A = QS=1 (RGB quantization selectable), S_IT=10 and S_CE=10 (always underscanned).
+    vcdb = bytes([(7 << 5) | 2, 0x00, 0x4A])
+    c[4:4 + len(vcdb)] = vcdb
+    off = 4 + len(vcdb)
+    c[2] = off                   # DTDs start right after the data blocks
+    c[3] = 0x80                  # IT formats underscanned by default, no native DTD count
     for m in modes:
         c[off:off + 18] = build_dtd(m, size_mm)
         off += 18
