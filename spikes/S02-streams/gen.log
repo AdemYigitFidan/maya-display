@@ -1,0 +1,80 @@
+== 1. desktop scroll, native 2944x1840, real VCN output (10 s each)
+  docs/olcumler/test-akislari/desktop_2944x1840.hevc
+  docs/olcumler/test-akislari/desktop_2944x1840.ivf
+  docs/olcumler/test-akislari/desktop_2944x1840.h264
+== 2. scaled modes from the native HEVC recording, software low-delay encoders
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [version]:	SVT-AV1 Encoder Lib v1.7.0
+Svt[info]: SVT [build]  :	GCC 13.2.0	 64 bit
+Svt[info]: -------------------------------------------
+Svt[warn]: TPL is disabled in low delay applications.
+Svt[info]: Number of logical cores available: 3
+Svt[info]: Number of PPCS 3
+Svt[info]: [asm level on system : up to avx512]
+Svt[info]: [asm level selected : up to avx2]
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [config]: main profile	tier (auto)	level (auto)
+Svt[info]: SVT [config]: width / height / fps numerator / fps denominator 		: 2208 / 1384 / 60000 / 1001
+Svt[info]: SVT [config]: bit-depth / color format 					: 8 / YUV420
+Svt[info]: SVT [config]: preset / tune / pred struct 					: 10 / PSNR / low delay
+Svt[info]: SVT [config]: gop size / mini-gop size / key-frame type 			: 0 / 4 / key frame
+Svt[info]: SVT [config]: BRC mode / CQP Assignment 					: CQP / 30 
+Svt[info]: -------------------------------------------
+  docs/olcumler/test-akislari/desktop_2208x1380.{hevc,ivf,h264}
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [version]:	SVT-AV1 Encoder Lib v1.7.0
+Svt[info]: SVT [build]  :	GCC 13.2.0	 64 bit
+Svt[info]: -------------------------------------------
+Svt[warn]: TPL is disabled in low delay applications.
+Svt[info]: Number of logical cores available: 3
+Svt[info]: Number of PPCS 3
+Svt[info]: [asm level on system : up to avx512]
+Svt[info]: [asm level selected : up to avx2]
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [config]: main profile	tier (auto)	level (auto)
+Svt[info]: SVT [config]: width / height / fps numerator / fps denominator 		: 1960 / 1224 / 60000 / 1001
+Svt[info]: SVT [config]: bit-depth / color format 					: 8 / YUV420
+Svt[info]: SVT [config]: preset / tune / pred struct 					: 10 / PSNR / low delay
+Svt[info]: SVT [config]: gop size / mini-gop size / key-frame type 			: 0 / 4 / key frame
+Svt[info]: SVT [config]: BRC mode / CQP Assignment 					: CQP / 30 
+Svt[info]: -------------------------------------------
+  docs/olcumler/test-akislari/desktop_1960x1224.{hevc,ivf,h264}
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [version]:	SVT-AV1 Encoder Lib v1.7.0
+Svt[info]: SVT [build]  :	GCC 13.2.0	 64 bit
+Svt[info]: -------------------------------------------
+Svt[warn]: TPL is disabled in low delay applications.
+Svt[info]: Number of logical cores available: 3
+Svt[info]: Number of PPCS 3
+Svt[info]: [asm level on system : up to avx512]
+Svt[info]: [asm level selected : up to avx2]
+Svt[info]: -------------------------------------------
+Svt[info]: SVT [config]: main profile	tier (auto)	level (auto)
+Svt[info]: SVT [config]: width / height / fps numerator / fps denominator 		: 1472 / 920 / 60000 / 1001
+Svt[info]: SVT [config]: bit-depth / color format 					: 8 / YUV420
+Svt[info]: SVT [config]: preset / tune / pred struct 					: 10 / PSNR / low delay
+Svt[info]: SVT [config]: gop size / mini-gop size / key-frame type 			: 0 / 4 / key frame
+Svt[info]: SVT [config]: BRC mode / CQP Assignment 					: CQP / 30 
+Svt[info]: -------------------------------------------
+  docs/olcumler/test-akislari/desktop_1472x920.{hevc,ivf,h264}
+== 3. colour range pattern 2944x1840 (bars Y=16,235,0,255; Cb=Cr=128), lossless HEVC
+== 4. crop/edge pattern per mode: black, 2 px red outer ring, 2 px green inner ring, lossless HEVC
+== 5. inventory
+color_bars_full_tag.hevc                         hevc,2944,1840,pc,120
+color_bars_limited_tag.hevc                      hevc,2944,1840,tv,120
+crop_1472x920.hevc                               hevc,1472,920,tv,120
+crop_1960x1224.hevc                              hevc,1960,1224,tv,120
+crop_2208x1380.hevc                              hevc,2208,1380,tv,120
+crop_2944x1840.hevc                              hevc,2944,1840,tv,120
+desktop_1472x920.hevc                            hevc,1472,920,tv,600
+desktop_1960x1224.hevc                           hevc,1960,1224,tv,600
+desktop_2208x1380.hevc                           hevc,2208,1380,tv,600
+desktop_2944x1840.hevc                           hevc,2944,1840,tv,600
+desktop_1472x920.ivf                             av1,1472,920,tv,600
+desktop_1960x1224.ivf                            av1,1960,1224,tv,600
+desktop_2208x1380.ivf                            av1,2208,1380,tv,600
+desktop_2944x1840.ivf                            av1,2944,1840,tv,600
+desktop_1472x920.h264                            h264,1472,920,tv,600
+desktop_1960x1224.h264                           h264,1960,1224,tv,600
+desktop_2208x1380.h264                           h264,2208,1380,tv,600
+desktop_2944x1840.h264                           h264,2944,1840,tv,600

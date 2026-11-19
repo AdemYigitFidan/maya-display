@@ -1,0 +1,4 @@
+2944x1840  disp=2944x1840 coded=2944x1840  t_total p50= 3813 p95= 4118 max= 5603 us (n=299)  P-frame bytes min=5004 mean=12042 max=18854  clk: vclk:7: 2400Mhz * sclk:2: 2700Mhz * 
+2208x1380  disp=2208x1380 coded=2208x1384  t_total p50= 2402 p95= 2544 max= 3500 us (n=299)  P-frame bytes min=93 mean=11937 max=19569  clk: vclk:7: 2400Mhz * sclk:2: 2700Mhz * 
+1960x1224  disp=1960x1224 coded=1960x1224  t_total p50= 2030 p95= 2224 max= 3088 us (n=299)  P-frame bytes min=63 mean=11989 max=19258  clk: vclk:7: 2400Mhz * sclk:2: 2700Mhz * 
+1472x920   disp=1472x920 coded=1472x920  t_total p50= 1317 p95= 1512 max= 2236 us (n=299)  P-frame bytes min=3427 mean=11640 max=17979  clk: vclk:7: 2400Mhz * sclk:2: 2700Mhz * 

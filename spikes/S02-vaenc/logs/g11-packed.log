@@ -1,0 +1,100 @@
+card=/dev/dri/card2 render=/dev/dri/renderD129
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+VA-API 1.20 driver: Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-43-generic)
+== VA capability dump ==
+  profiles (10): 13 6 7 17 18 12 19 21 32 -1
+  HEVCMain/EncSlice: yes
+  VideoProc (VAProfileNone/VAEntrypointVideoProc): yes
+  AV1Profile0/EncSlice: yes
+  H264 High/EncSlice: yes
+  RTFormat = 0x00000001 [ YUV420]
+  RateControl = 0x00000416 [ CBR VBR CQP QVBR ]
+  EncPackedHeaders = 0x0000001f [ SEQUENCE PICTURE SLICE MISC RAW_DATA ]
+  EncMaxRefFrames = 0x00000001 (L0=1 L1=0)
+  EncSliceStructure = 0x00000026 [ ARBITRARY_MB EQUAL_ROWS EQUAL_MULTI_ROWS ]
+  EncQualityRange = 32 (levels 1..32)
+  MaxFrameSize = 0x1 (max_frame_size=1 multiple_pass=0)
+  EncIntraRefresh = 0x00010003 [ ROLLING_COLUMN ROLLING_ROW P_FRAME ]
+  EncHEVCFeatures = 0x10541050 (0=n/a 1=supported 2=required): scaling_lists=0 amp=1 sao=1 pcm=0 temporal_mvp=0 strong_intra=1 dep_slices=0 sign_hiding=0 constr_intra=1 transform_skip=1 cu_qp_delta=1 wp=0 transquant_bypass=0
+  EncHEVCBlockSizes = 0x000000cf: log2_max_ctb=6 log2_min_ctb=6 log2_min_cb=3 log2_max_tb=5 log2_min_tb=2 depth_inter[0..0] depth_intra[0..0]
+conn=DP-5 crtc=368 idx=1 plane=149
+first frame: fb=437 src=0,0 2944x1840 crtc=0,0 2944x1840
+  [import] fb=437 2944x1840 fourcc=BGRX modifier=0x0200000010401b04 flags=0x2 objects=1 planes=1
+           obj[0] fd=8 size=22806528 modifier=0x0200000010401b04
+           plane[0] obj=0 offset=0 pitch=11776
+  [import] vaCreateSurfaces(RGB32, DRM_PRIME_2) -> success (no error) (0)
+encoder: display 2944x1840 coded 2944x1840 ctb=64 tb_max=32 ctus=1334 amp=0 sao=0 strong_intra=1 cu_qp_delta=0 level=153 rc=cqp qp_mode=init packed=1
+frame 0 fb=437 new=1 qp=26 (init=26 delta=0) bytes=176244 imp=102 vpp=3835 enc=8535 tot=12611 us
+  [import] fb=443 2944x1840 fourcc=BGRX modifier=0x0200000010401b04 flags=0x2 objects=1 planes=1
+           obj[0] fd=9 size=22806528 modifier=0x0200000010401b04
+           plane[0] obj=0 offset=0 pitch=11776
+  [import] vaCreateSurfaces(RGB32, DRM_PRIME_2) -> success (no error) (0)
+frame 1 fb=443 new=1 qp=26 (init=26 delta=0) bytes=13424 imp=179 vpp=3504 enc=4035 tot=7720 us
+frame 2 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12273 imp=0 vpp=3713 enc=3990 tot=7704 us
+frame 3 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14484 imp=0 vpp=1240 enc=4116 tot=5358 us
+frame 4 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13640 imp=0 vpp=1263 enc=3881 tot=5147 us
+frame 5 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13299 imp=0 vpp=1345 enc=4107 tot=5453 us
+frame 6 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13422 imp=0 vpp=1243 enc=3968 tot=5213 us
+frame 7 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11439 imp=0 vpp=1227 enc=4169 tot=5396 us
+frame 8 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13565 imp=0 vpp=1199 enc=4088 tot=5289 us
+frame 9 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8795 imp=0 vpp=1284 enc=4068 tot=5354 us
+frame 10 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12572 imp=0 vpp=1239 enc=4170 tot=5411 us
+frame 11 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10081 imp=0 vpp=1239 enc=3946 tot=5186 us
+frame 12 fb=437 new=0 qp=26 (init=26 delta=0) bytes=10986 imp=0 vpp=1204 enc=4054 tot=5260 us
+frame 13 fb=443 new=0 qp=26 (init=26 delta=0) bytes=6454 imp=0 vpp=1215 enc=4106 tot=5321 us
+frame 14 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13554 imp=0 vpp=1250 enc=4027 tot=5280 us
+frame 15 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12920 imp=0 vpp=1245 enc=7153 tot=8401 us
+frame 16 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11690 imp=0 vpp=24 enc=8204 tot=8230 us
+frame 17 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10385 imp=0 vpp=23 enc=8070 tot=8096 us
+frame 18 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12472 imp=0 vpp=7 enc=8893 tot=8902 us
+frame 19 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13501 imp=0 vpp=15 enc=9067 tot=9084 us
+frame 20 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11859 imp=0 vpp=22 enc=8965 tot=8990 us
+frame 21 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10953 imp=0 vpp=11 enc=9116 tot=9128 us
+frame 22 fb=437 new=0 qp=26 (init=26 delta=0) bytes=9927 imp=0 vpp=8 enc=8994 tot=9002 us
+frame 23 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12715 imp=0 vpp=7 enc=8999 tot=9007 us
+frame 24 fb=437 new=0 qp=26 (init=26 delta=0) bytes=10670 imp=0 vpp=25 enc=9080 tot=9107 us
+frame 25 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14410 imp=0 vpp=11 enc=8975 tot=8988 us
+frame 26 fb=437 new=0 qp=26 (init=26 delta=0) bytes=9445 imp=0 vpp=13 enc=9009 tot=9024 us
+frame 27 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13958 imp=0 vpp=23 enc=9145 tot=9171 us
+frame 28 fb=437 new=0 qp=26 (init=26 delta=0) bytes=14205 imp=0 vpp=7 enc=9069 tot=9077 us
+frame 29 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13211 imp=0 vpp=24 enc=9115 tot=9142 us
+frame 30 fb=437 new=0 qp=26 (init=26 delta=0) bytes=14981 imp=0 vpp=26 enc=8998 tot=9026 us
+frame 31 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14069 imp=0 vpp=20 enc=9130 tot=9151 us
+frame 32 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11244 imp=0 vpp=9 enc=8890 tot=8900 us
+frame 33 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13851 imp=0 vpp=22 enc=8947 tot=8971 us
+frame 34 fb=437 new=0 qp=26 (init=26 delta=0) bytes=14031 imp=0 vpp=11 enc=9034 tot=9046 us
+frame 35 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12655 imp=0 vpp=20 enc=9003 tot=9025 us
+frame 36 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12046 imp=0 vpp=7 enc=9021 tot=9030 us
+frame 37 fb=443 new=0 qp=26 (init=26 delta=0) bytes=16691 imp=0 vpp=16 enc=9144 tot=9161 us
+frame 38 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11048 imp=0 vpp=9 enc=8877 tot=8887 us
+frame 39 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11900 imp=0 vpp=26 enc=9067 tot=9094 us
+frame 40 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13211 imp=0 vpp=8 enc=9076 tot=9085 us
+frame 41 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12804 imp=0 vpp=24 enc=8988 tot=9015 us
+frame 42 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12268 imp=0 vpp=12 enc=9149 tot=9163 us
+frame 43 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12226 imp=0 vpp=22 enc=9118 tot=9142 us
+frame 44 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11724 imp=0 vpp=21 enc=9018 tot=9041 us
+frame 45 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11224 imp=0 vpp=8 enc=8862 tot=8872 us
+frame 46 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13354 imp=0 vpp=25 enc=9063 tot=9090 us
+frame 47 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12017 imp=0 vpp=24 enc=9120 tot=9145 us
+frame 48 fb=437 new=0 qp=26 (init=26 delta=0) bytes=11865 imp=0 vpp=8 enc=9029 tot=9038 us
+frame 49 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11419 imp=0 vpp=18 enc=9039 tot=9059 us
+frame 50 fb=437 new=0 qp=26 (init=26 delta=0) bytes=9640 imp=0 vpp=23 enc=9150 tot=9175 us
+frame 51 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11021 imp=0 vpp=21 enc=9001 tot=9024 us
+frame 52 fb=437 new=0 qp=26 (init=26 delta=0) bytes=10298 imp=0 vpp=8 enc=9045 tot=9054 us
+frame 53 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13740 imp=0 vpp=10 enc=8843 tot=8854 us
+frame 54 fb=437 new=0 qp=26 (init=26 delta=0) bytes=12228 imp=0 vpp=12 enc=8960 tot=8973 us
+frame 55 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13193 imp=0 vpp=19 enc=9117 tot=9138 us
+frame 56 fb=437 new=0 qp=26 (init=26 delta=0) bytes=14477 imp=0 vpp=19 enc=9134 tot=9154 us
+frame 57 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13339 imp=0 vpp=15 enc=9130 tot=9148 us
+frame 58 fb=437 new=0 qp=26 (init=26 delta=0) bytes=13212 imp=0 vpp=31 enc=9204 tot=9237 us
+frame 59 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9738 imp=0 vpp=12 enc=9083 tot=9097 us
+== summary (59 frames, first excluded) ==
+  t_import  p50=     179 p95=     179 max=     179 us (n=1)
+  t_vpp     p50=      22 p95=    1284 max=    3713 us (n=59)
+  t_encode  p50=    8999 p95=    9145 max=    9204 us (n=59)
+  t_total   p50=    9024 p95=    9163 max=    9237 us (n=59)
+  P-frame bytes min=6454 mean=12302 max=16691
+  IDR bytes=176244

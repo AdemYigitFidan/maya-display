@@ -23,3 +23,4 @@ docs/olcumler/test-akislari/
 __pycache__/
 .pytest_cache/
 spikes/S01-g1/logs/*.bin
+spikes/*/logs/*.csv

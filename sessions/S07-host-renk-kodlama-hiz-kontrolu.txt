@@ -13,7 +13,7 @@
 1. CLAUDE.md
 2. karar.md — K-04 (import yolu, NİHAİ), K-07, K-08, K-09 (codec, NİHAİ), K-10 (tamamı), §5, §6 G4/G5/G11/G12 sonuçları, §13.
 3. sessions/planlama.md — §2, §3.4 (sabit değerler: hedef/tavan formülleri, QP, IDR/iyileştirme muafiyeti), §4 "S07".
-4. sessions/ilerleme.md — Kalıcı Bilgiler: import yolu, SPS yolu (packed / rewrite), RC yolu (CQP / VBR), codec.
+4. sessions/ilerleme.md — Kalıcı Bilgiler: import yolu (DRM_PRIME_2), SPS yolu (packed + slice header), RC yolu (CQP), codec, VCN saat bulgusu.
 5. docs/olcumler/G4, G5, G11, G12 belgeleri
 6. spikes/S02-vaenc/ (referans; ürün kalitesinde yeniden yazılır)
 7. host/ mevcut kod (S05 + S06): özellikle `CapturedFrame`, `FbCache::on_evict`, `frame_loop` `on_frame` geri çağrısı, `DrmDevice::render_node_path`.
@@ -45,15 +45,17 @@ Yakalanan dmabuf'ı, CPU piksel kopyası olmadan, VCN4'te düşük gecikmeli HEV
     - RGB VASurface önbelleği fb_id ile, `on_evict`'te `vaDestroySurfaces`
     - VPP (`VAEntrypointVideoProc`): NV12 çıkış havuzu (3 yüzey)
     - `VAProcPipelineParameterBuffer`: giriş/çıkış renk standardı BT.709, çıkış aralığı K-07'ye göre (`VAProcColorProperties`, limited varsayılan)
-  (b) `EglConverter` (yalnızca G4 EGL'i seçtiyse):
-    - `EGL_EXT_image_dma_buf_import_modifiers` ile içe aktarma
-    - GL shader RGB→NV12 (BT.709)
-    - VA'nın içe aktarabildiği NV12 dmabuf hedeflerine yazma
+  (b) `EglConverter`: **GEREKMİYOR.** G4, DRM_PRIME_2 doğrudan import'u doğruladı. Yazılmaz.
+  - S02 dersleri:
+    - `VADRMPRIMESurfaceDescriptor.fourcc` = **VA fourcc** (XR24 → `VA_FOURCC_BGRX`), `layers[0].drm_format` = DRM fourcc
+    - `VASurfaceAttribPixelFormat` da verilir
+    - TearFree on → tek düzlem, DCC yok
+    - referans kod: `spikes/S02-vaenc/vaenc.c` `import_fb()`
 - Kırpma: `CapturedFrame.src` mod boyutundan farklıysa VPP `surface_region` kullanılır.
 
 [4] `src/encode/encoder.hpp` (arayüz) + `hevc_encoder.cpp` (+ K-09 AV1 seçtiyse `av1_encoder.cpp`)
 - Yapılar:
-  - `struct EncoderConfig { uint32_t width, height; uint32_t coded_width, coded_height /*MinCb=8 hizalı; 1380→1384*/; uint32_t fps=60; RcMode rc; uint8_t init_qp; };`
+  - `struct EncoderConfig { uint32_t width, height; uint32_t coded_width, coded_height /* align(w,64) x align(h,16): 2208x1380->2240x1392, 1960x1224->1984x1232, 1472x920->1472x928 (G11) */; uint32_t fps=60; RcMode rc; uint8_t init_qp; };`
   - `struct FrameParams { FrameKind kind; bool force_idr; uint8_t qp; };`
   - `struct EncodedFrame { std::span<const uint8_t> data; bool keyframe; bool refinement; uint8_t qp; uint64_t encode_us; };` (`data`, yeniden kullanılan coded buffer'ı gösterir; bir sonraki `encode`'a kadar geçerli)
 - `class IEncoder { configure(const EncoderConfig&); Result<EncodedFrame> encode(VASurfaceID nv12, const FrameParams&); void request_idr(); };`
@@ -62,22 +64,36 @@ Yakalanan dmabuf'ı, CPU piksel kopyası olmadan, VCN4'te düşük gecikmeli HEV
   - 1 referans, B yok, tek slice
   - `async_depth` 1: coded buffer havuzu 2, kare başı `vaSyncBuffer`
   - conformance window (coded ≠ display)
-- SPS yolu (Kalıcı Bilgiler'e göre):
-  - packed: `VAEncPackedHeaderSequence` ile host'un ürettiği SPS (BitWriter ile)
-  - rewrite: encoder çıktısındaki SPS NAL'ı `SpsRewriter` ile değiştirilir
-  - Her iki durumda IDR AU'sunun başında VPS/SPS/PPS in-band bulunur.
+- Header yolu (G11, KESİN):
+  - Host, IDR'de VPS+SPS+PPS'i `VAEncPackedHeaderSequence` ile gönderir.
+  - **Her karede packed slice header** gönderilir (`VAEncPackedHeaderSlice`). Mesa, packed slice header yoksa hiçbir parametre setini yazmaz.
+  - Config'te `VAConfigAttribEncPackedHeaders = SEQUENCE | SLICE`.
+  - Buffer sırası FFmpeg `vaapi_encode_h265.c` ile aynı: seq param → misc → pic param → packed seq → (slice başına) packed slice header + slice param.
+  - Mesa gönderilen SPS'i ayrıştırıp alanları yeniden yazar, rewrite gerekmez.
+  - Slice header'daki `slice_qp_delta` ve VA slice parametresi aynı QP'yi taşır.
+  - IDR AU'sunun başında VPS/SPS/PPS in-band bulunur.
+- **VCN saat yükseltme (G5, K-08):** varsayılan DPM'de native 9.1 ms, vclk 2400 MHz'te 3.8 ms. `src/encode/gpu_clock_boost.hpp/.cpp`:
+  - `Result<ClockBoost> ClockBoost::acquire(DrmDevice&)` / `release()`, RAII. Sırayla dener:
+    1. libdrm_amdgpu `amdgpu_cs_ctx_stable_pstate(ctx, AMDGPU_CTX_OP_SET_STABLE_PSTATE, AMDGPU_CTX_STABLE_PSTATE_PEAK, …)` (ayrı bir amdgpu context; yetki ve etkisini ölç)
+    2. sysfs `power_dpm_force_performance_level=manual` + `pp_dpm_vclk` en yüksek kademe (udev ile yetki; geri dönüşte `auto`)
+    3. hiçbiri: uyarı logla, varsayılan saat
+  - Etkisi `encode_smoke` ile ölçülür.
+  - Akış Idle'a düşünce release edilir (S06 FramePacer Idle eylemi).
 - Hedef SPS alanları (planlama.md §3.4): `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`, VUI `colour_primaries=transfer=matrix=1`, `video_full_range_flag` = K-07.
 
-[5] `src/encode/bitio.hpp` + `sps_rewriter.hpp/.cpp` — TDD
+[5] `src/encode/bitio.hpp` + `hevc_headers.hpp/.cpp` (HevcHeaderWriter) + `hevc_sps_parse.hpp/.cpp` (doğrulayıcı) — TDD
 - `BitWriter` / `BitReader`: u(n), ue(v), se(v), rbsp trailing.
 - Emülasyon önleme: `std::size_t add_epb(std::span<const uint8_t> rbsp, std::span<uint8_t> out)`, `remove_epb`.
-- `Result<HevcSps> parse_hevc_sps(std::span<const uint8_t> nal)` ve `Result<std::size_t> write_hevc_sps(const HevcSps&, std::span<uint8_t> out)`. `profile_tier_level`, `sub_layer_ordering_info`, VUI (en azından renk ve bitstream_restriction) kapsanır.
+- Yazıcılar: `write_hevc_vps(const HevcSeq&, span)`, `write_hevc_sps(const HevcSeq&, span)`, `write_hevc_pps(const HevcPic&, span)`, `write_hevc_slice_header(const HevcSliceHdr&, const HevcSeq&, span)` → `Result<std::size_t>` (start code + NAL header dahil, EPB uygulanmış).
+- Ayrıştırıcı (yalnızca doğrulama/test): `Result<HevcSps> parse_hevc_sps(std::span<const uint8_t> nal)`. `profile_tier_level`, `sub_layer_ordering_info`, conformance window, VUI renk kapsanır.
+- Referanslar: FFmpeg `cbs_h265_syntax_template.c` ve `vaapi_encode_h265.c` (alan sırası ve VA eşlemesi), `spikes/S02-vaenc/vaenc.c` (VPS/SPS/PPS bitwriter taslağı).
 - Testler (önce):
-  - encoder'ın gerçek SPS'i (S02 çıktısından `tests/data/sps_*.bin`) parse → write → bayt bayt aynı
+  - kendi yazdığımız SPS → parse → alanlar aynı (4 modun conformance window'u dahil)
+  - FFmpeg'in S02 çıktısındaki gerçek SPS'i (`docs/olcumler/test-akislari/desktop_2944x1840.hevc` içinden çıkarılıp `tests/data/sps_ffmpeg_native.bin` olarak kaydedilir) → parse → beklenen alanlar
   - alan değiştir → yeniden parse → yeni değer
   - EPB gereken bayt dizileri (00 00 0x)
   - bozuk girişte hata
-- G11 "packed çalışıyor" dediyse bile `SpsRewriter`'ın parse kısmı doğrulayıcı olarak testlerde kullanılır (çıktı SPS'inin alanlarını kontrol etmek için).
+- Entegrasyonda: Mesa'nın çıktıya yazdığı SPS, `parse_hevc_sps` ile ayrıştırılıp hedef alanlarla karşılaştırılır (`encode_smoke` doğrulaması).
 
 [6] `src/encode/rate_controller.hpp/.cpp` — SAF ALGORİTMA, TDD
 - `struct RcConfig { double target_bps; uint32_t p_cap_bytes; uint32_t idr_cap_bytes=2*1024*1024; uint32_t refine_cap_bytes=1024*1024; uint8_t qp_min=20, qp_max=42, qp_refine=19, qp_init=26; };`
@@ -127,7 +143,7 @@ Yakalanan dmabuf'ı, CPU piksel kopyası olmadan, VCN4'te düşük gecikmeli HEV
 - Testten sonra sanal çıkış KAPALI.
 
 === ÇIKTILAR ===
-- `host/src/encode/{va_context, frame_converter, va_dmabuf_converter | egl_converter, encoder, hevc_encoder, bitio, sps_rewriter, rate_controller, encode_pipeline}.*`
+- `host/src/encode/{va_context, frame_converter, va_dmabuf_converter, encoder, hevc_encoder, bitio, hevc_headers, hevc_sps_parse, rate_controller, gpu_clock_boost, encode_pipeline}.*`
 - `host/tests/unit/…`, `host/tests/data/sps_*.bin`, `host/tests/hw/encode_smoke.cpp`, `host/scripts/verify_stream.sh`
 
 === ÇIKIŞ ÖLÇÜTLERİ ===

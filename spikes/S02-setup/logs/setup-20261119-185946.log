@@ -1,0 +1,11 @@
+AMD card: card2  status file: /sys/class/drm/card2-DP-5/status
+== 1. edid_firmware
+edid_firmware='DP-5:edid/maya-ideatabpro.bin'
+== 2. chown vertex /sys/class/drm/card2-DP-5/status (until reboot)
+-rw-r--r-- 1 vertex root 4096 Nov 19 18:46 /sys/class/drm/card2-DP-5/status
+== 3. ffmpeg copy
+== 4. setcap cap_sys_admin+ep
+/home/vertex/dev/project/maya_mirror/spikes/S02-fbprobe/build/fbprobe cap_sys_admin=ep
+/home/vertex/dev/project/maya_mirror/spikes/S02-vaenc/build/vaenc cap_sys_admin=ep
+/home/vertex/dev/project/maya_mirror/spikes/S02-setup/build/ffmpeg-kms cap_sys_admin=ep
+== done

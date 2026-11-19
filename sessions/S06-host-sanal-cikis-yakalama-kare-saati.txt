@@ -93,6 +93,12 @@ maya-hostd'nin "göz" kısmını yazmak:
 - Pacer eylemlerine göre vblank kurulur/bırakılır. capture → `KmsPlaneCapture::poll` → kullanıcı geri çağrısı `on_frame(const CapturedFrame&, FrameKind, bool force_idr)`. S07 encode'u buraya bağlar.
 - İş parçacığı: capture iş parçacığı. `cap_sys_nice` varsa `SCHED_FIFO` önceliği 10, yoksa nice −10 denenir.
 - Sayaçlar: `wakeups_total`, `wakeups_idle`, `frames_captured`, `fb_unique`.
+- **S02 dersleri (G3), uyulması zorunlu:**
+  - `DRM_CLIENT_CAP_UNIVERSAL_PLANES=1` **ve** `DRM_CLIENT_CAP_ATOMIC=1` (plane SRC_*/CRTC_* özellikleri ancak böyle görünür, yalnızca okunur).
+  - Çıkış açıldıktan veya mod değiştikten sonra `drmWaitVBlank` birkaç yüz ms `EBUSY` döner. 50 ms aralıkla en fazla 2 s yeniden denenir.
+  - Mutter X11 her karede tam ekran hasar üretir. eDP'deki hareket de DP-5'i flip ettirir ve XDamage her zaman tam ekran dikdörtgen verir. FramePacer bu yüzden "boşta" kararını **XDamage olayının hiç gelmemesine** göre verir. Aktifken FB_ID değişen her vblank'te kare üretilir (aynı içerik olsa bile). Kodlanmış kare atılmaz (K-14).
+  - Referans kodlar: `spikes/S02-common/kms_util.h`, `spikes/S02-fbprobe/fbprobe.c`.
+- `on_state_change(PacerState)` geri çağrısı: Active'e geçişte S07'nin `ClockBoost::acquire`, Idle'a geçişte `release` çağrısı bağlanır.
 
 [7] Donanım testleri (ctest `-L hw`) ve betikler
 - `host/scripts/dev-setcap.sh`: `sudo setcap cap_sys_admin,cap_sys_nice+ep <build>/maya_capture_smoke` (onay; ne yaptığı ve geri alma `setcap -r` betikte yazılı)

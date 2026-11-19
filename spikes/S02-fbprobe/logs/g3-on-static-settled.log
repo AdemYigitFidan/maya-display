@@ -1,0 +1,24 @@
+card=/dev/dri/card2 conn=DP-5 crtc_id=368 crtc_index=1 plane_id=149
+crtc x=0 y=0 mode= 2944x1840@60
+[t=0.000s] plane src=0,0 2944x1840 -> crtc=0,0 2944x1840
+[t=0.000s] new fb 443: 2944x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010401b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=0 DCC_RETILE=0 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=0 DCC_INDEPENDENT_128B=0 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=1 handles=1 [0: pitch=11776 offset=0]
+[t=0.084s] new fb 444: 2944x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010401b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=0 DCC_RETILE=0 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=0 DCC_INDEPENDENT_128B=0 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=1 handles=1 [0: pitch=11776 offset=0]
+
+== summary ==
+vblanks=898 changes=322 unique_fb_ids=2: 443 444
+mean_vblank_interval_ms=16.7124
+change intervals=321 p50_ms=16.716 p95_ms=116.986 outside_16.7+-1ms=0.399
+histogram (1 ms buckets, non-empty):
+  [16,17) ms: 193
+  [33,34) ms: 8
+  [50,51) ms: 5
+  [66,67) ms: 21
+  [83,84) ms: 41
+  [100,101) ms: 15
+  [116,117) ms: 34
+  [200,201) ms: 1
+  [217,218) ms: 3

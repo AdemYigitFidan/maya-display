@@ -121,7 +121,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 |---|---|---|
 | Mutter + DDX flip (X tarafı, mevcut sistem gecikmesi; **toplama ve KPI'ya dahil değil**) | 0–16.7 ms (vblank hizası) | aynı |
 | vblank → yakalama başlangıcı | < 0.5 ms | < 0.5 ms |
-| VPP + HEVC encode (VCN4) | 4–8 ms | 1.5–3 ms |
+| VPP + HEVC encode (VCN4) — **ölçüldü (G5):** VCN saati yüksekken / varsayılan DPM'de | **3.8 / 9.1 ms** (p50) | **1.3 / 2.8 ms** |
 | USB transfer (tipik P-kare 20–150 KB) | 0.5–2 ms | < 1 ms |
 | HEVC decode (Dimensity 8300) | 4–8 ms | 2–4 ms |
 | GLES geçişi → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) | 1–2 ms | 1–2 ms |
@@ -233,7 +233,9 @@ Hedef KPI'lar Bölüm 5'te.
 
 **Gerekçe:** Piksel başına sıfır CPU işi ve sıfır kopya. Okunan şey, ekrana zaten taranan buffer'ın kendisidir.
 
-**Yedek [FAZ-0 TESTİ]:** Scanout buffer'ı DCC veya özel bir modifier taşıyorsa ve Mesa VA bunu içe aktaramazsa, **EGL dmabuf import** (`EGL_EXT_image_dma_buf_import_modifiers`) kullanılır. GL shader ile RGB→NV12 dönüşümü yapılır ve VA'nın içe aktarabildiği bir NV12 yüzeyine yazılır. Bu, gpu-screen-recorder'ın kullandığı yoldur ve yine kopyasızdır.
+**S02 sonucu [DOĞRULANDI, G3/G4]:** TearFree on iken çıkışa özel FB = mod boyutu, **tek düzlem, DCC'siz** GFX11 tiled (`0x0200000010401b04`), 2 buffer dönüyor. **VA DRM_PRIME_2 ile doğrudan import çalışıyor** (VADRMPRIMESurfaceDescriptor.fourcc = VA fourcc `BGRX`, layer drm_format = `XR24`; `VASurfaceAttribPixelFormat` verilir). EGL yedeği **gerekmiyor**. TearFree off/auto'da FB eDP ile ortak 4864×1840 ve 3 düzlemli DCC olur; bu yol desteklenmez, TearFree on zorunludur.
+
+**Yedek (kullanılmadı):** Scanout buffer'ı DCC veya özel bir modifier taşıyorsa ve Mesa VA bunu içe aktaramazsa, **EGL dmabuf import** (`EGL_EXT_image_dma_buf_import_modifiers`) kullanılır. GL shader ile RGB→NV12 dönüşümü yapılır ve VA'nın içe aktarabildiği bir NV12 yüzeyine yazılır. Bu, gpu-screen-recorder'ın kullandığı yoldur ve yine kopyasızdır.
 
 **Elenenler:**
 - XShmGetImage / GStreamer `ximagesrc`: kare başına 21.7 MB, yani ≈1.3 GB/s CPU memcpy, üstüne CPU renk dönüşümü. 1–2 çekirdek tüketir. Sadece Faz 0 kıyas referansı olarak kullanılır.
@@ -257,7 +259,13 @@ Hedef KPI'lar Bölüm 5'te.
 
 **Karışık yenileme hızı notu:** Mutter X11 tek bir saatle boyar. eDP 144 Hz'teyken 60 Hz'lik DP-N, 144 Hz'lik boyamalardan örnek alır ve harekette hafif düzensiz kadans (2-3-2) oluşur. Statik metin ve belge kullanımında bu görünmez. Kaydırma ve videoda hafif fark edilebilir. Politika K-23'te.
 
-**Doğrulama:** TearFree'nin yalnızca hasarda flip ettiği ve FB_ID'nin flip başına değiştiği [FAZ-0 TESTİ, G3]. Başarısız olursa XDamage hem uyanış hem değişiklik sinyali olur.
+**Doğrulama [DOĞRULANDI, G3 — önemli kısıt]:**
+- FB_ID flip başına değişiyor (2 buffer). Kaydırma ve videoda 60 FB/s, aralık p50 16.712 ms.
+- **Ancak GNOME 46 Mutter X11, her karede tüm sahneyi yeniden çizip tam ekran hasar bildiriyor.** Yalnızca eDP'de hareket varken bile DP-5 60 Hz'te flip ediyor (598/599). Root XDamage de her seferinde 4864×1840 tam ekran dikdörtgen veriyor. Yani FB_ID ve XDamage, *DP-5 içeriği değişti mi* sorusuna bu masaüstünde cevap vermiyor.
+- **Karar:** Tetikleyici "vblank + FB_ID değişimi" olarak kalır. Laptop ekranında hareket varken DP-5 için aynı içerikli kareler kodlanır ve gönderilir: **117 bayt/kare, 0.06 Mbps** (ölçüldü). Referans zinciri bozulmaz, gecikmeye etkisi yok. Maliyet, VCN'nin çalışmaya devam etmesi.
+- "Boşta sıfır iş" hedefi, **tüm masaüstü durağanken** geçerli. Boşta durumda XDamage olayı da gelmez.
+- **Opsiyonel optimizasyon (S13'te güç ölçümüne bağlı):** önceki kareyle GPU'da karo farkı (~0.5 ms compute) alıp değişmeyen karelerde kodlamayı atlamak.
+- vblank beklemesi çıkış açıldıktan veya mod değiştikten sonra birkaç yüz ms `EBUSY` dönebilir. 50 ms aralıkla yeniden denenir (G3).
 
 ---
 
@@ -293,7 +301,18 @@ Hedef KPI'lar Bölüm 5'te.
 - NVENC kullanmak için AMD VRAM'den sistem RAM'ine, oradan NVIDIA'ya kopya gerekir (native'de ≈1.3 GB/s PCIe trafiği, 1–2 kare ek gecikme). Ayrıca dGPU on-demand modundan uyanır ve sürekli watt harcar. Toplamda gecikme, güç ve karmaşıklık artar.
 - VCN4 4K60 kodlamayı rahatça kaldırır. 2944×1840@60 (325 MP/s) bu sınırın altında, 1472×920 ise çok altında.
 
-**Doğrulama:** VCN4'ün bu çözünürlükte kare başı kodlama süresi ve radeonsi'nin düşük gecikme modu desteği [FAZ-0 TESTİ, hedef native ≤ 8 ms]. Mesa 25.2.8 güncel. Radeonsi VA'da VCN intra-refresh desteği 2023'te eklendi [kaynaklı, sürümde doğrulanacak].
+**Doğrulama [DOĞRULANDI, G5]:**
+- Import + VPP + HEVC encode, native:
+  - **varsayılan DPM'de p50 9.09 / p95 9.18 ms.** Ölçüm sırasında VCN ve GFX saati en düşük kademede (800 MHz) kalıyor, çünkü yük ≈%54.
+  - **DPM high'da (vclk 2400 MHz) p50 3.81 / p95 4.12 ms.**
+- 1472×920: 2.76 / 1.32 ms (varsayılan / high).
+- Süre piksel sayısıyla doğrusal. Kalite kademesi (32 kademe) süreyi değiştirmiyor.
+- VCN intra-refresh (rolling row/column) ve MaxFrameSize mevcut (yetenek dökümü).
+- **Ek karar:** Akış aktifken VCN saatini yükselten mekanizma S07'de seçilir. Sırayla:
+  1. amdgpu context stable-pstate ioctl (`AMDGPU_CTX_OP_SET_STABLE_PSTATE`)
+  2. udev ile yetki verilmiş sysfs `manual` + yalnızca `pp_dpm_vclk` yüksek kademe
+  3. hiçbiri olmazsa varsayılan saatte ≈9.2 ms kabul edilir (KPI bütçesi tutuyor)
+- Akış boşa düşünce saat bırakılır (güç).
 
 ---
 
@@ -307,11 +326,20 @@ Hedef KPI'lar Bölüm 5'te.
 - Bant genişliği darboğaz değil: USB 3.2 Gen1 + adb, onlarca MB/s sağlar. Ama büyük kare boyutu doğrudan aktarım gecikmesi demek. HEVC, H.264'e göre aynı kalitede ~%30–40 daha küçük kare üretir ve bu kare başı transfer süresini kısaltır.
 - H.264, 2944×1840@60'ta **Level 5.2** gerektirir (21 160 MB × 60 = 1.27 M MB/s > 5.1 sınırı 983 040). Mobil çözücülerde 5.2 desteği belirsizdir. HEVC bu çözünürlükte standart 4K60 profili içinde kalır.
 - AV1, Mesa'nın VCN encode yolunda ve MediaTek çözücü düşük gecikme davranışında HEVC'den daha az olgun. Kazancı sıkıştırma oranında, bu projede ise darboğaz sıkıştırma değil. Bu yüzden ölçüm sonucuna bırakıldı.
-- HEVC boyut hizalaması: Resim boyutu MinCb (8) katı olmalıdır.
-  - 2944, 1840, 2208, 1960, 1224, 1472 ve 920 8'in katıdır.
-  - **1380 değildir.** 1384'e yuvarlanıp conformance window ile kırpılır.
-  - VCN iç hizalaması (16/64) yüzünden diğer modlarda da conformance window yazılabilir.
-  - G10'da 4 modun hepsinde çözücü kırpmasının doğru uygulandığı test edilir.
+- HEVC boyut hizalaması [G11, S02]: VCN4 kodlanan boyutu **genişlikte 64'e, yükseklikte 16'ya** hizalar (FFmpeg 2208×1380 → 2240×1392).
+  - Ürün kuralı: `coded = align(w,64) × align(h,16)`. Görünür boyut, host'un packed SPS'indeki conformance window ile kırpılır. Mesa bu alanları ayrıştırıp kullanıyor.
+  - Modlar:
+
+    | Mod | coded | Kırpma |
+    |---|---|---|
+    | 2944×1840 | 2944×1840 | yok |
+    | 2208×1380 | 2240×1392 | var |
+    | 1960×1224 | 1984×1232 | var |
+    | 1472×920 | 1472×928 | var |
+
+  - FFmpeg 6.1 `hevc_vaapi` bu kırpmayı yanlış yazıyor (2240×1388). Bu yüzden S03 test akışlarının ölçekli modları yazılımla üretildi.
+  - S07'de kendi header yazıcımızla 4 modda `ffprobe` doğrulaması yapılır. G10'da tablet çözücüsünde doğrulanır.
+- AV1 notu [G5]: VCN4'te AV1 kodlaması HEVC'den ≈%10 hızlı (5.3 ve 5.9 ms/kare, çözme dahil kaba ölçüm). Nihai codec kararı G6 (S03) ile birlikte verilir.
 
 ---
 
@@ -322,13 +350,13 @@ Hedef KPI'lar Bölüm 5'te.
 | GOP | **Sonsuz.** IDR yalnızca oturum başında, mod değişiminde veya istemci isteğinde (`REQUEST_IDR`) | Kablo kayıpsız (TCP). Periyodik IDR yalnızca boyut patlaması yaratır |
 | Kare tipi | Low-delay **P**, B-frame = 0, 1 referans | Çözücü yeniden sıralama tamponunu sıfırlar |
 | SPS DPB alanları (HEVC) | `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1` (1 referans + mevcut resim), `sps_max_latency_increase_plus1[0]=0` | Çözücünün kare tutmasını engelleyen en önemli genel ayar. HEVC'de bu alanlar VUI'de değil SPS gövdesindedir |
-| SPS/PPS/VPS | Birincil: packed header ile host tarafından sağlanır (VA_ENC_PACKED_HEADER_SEQUENCE). radeonsi bunu yok sayar veya kendi VUI'sini yazarsa: **host, encoder çıktısındaki SPS NAL'ını kendi ürettiği SPS ile değiştirir**. Alanlar host'un encoder'a verdiği parametrelerden türetilir, böylece slice başlıklarıyla tutarlı kalır. Her IDR'nin önüne in-band yazılır | VUI üzerinde tam kontrol. G11 ile doğrulanır |
+| SPS/PPS/VPS + slice header | **[DOĞRULANDI, G11]** Host; VPS, SPS, PPS'i (IDR'de) **ve her karenin slice header'ını** kendi bitwriter'ıyla üretip packed header olarak gönderir (VA_ENC_PACKED_HEADER_SEQUENCE + SLICE, FFmpeg modeli). Mesa VCN parametre setlerini kendisi üretmez. Packed slice header yoksa hiçbir header yazmaz (`radeon_vcn_enc.c`). Gönderilen SPS'i ayrıştırıp DPB, VUI ve kırpma alanlarını aynen yeniden yazar. Çıktı SPS'ini değiştirmeye (rewrite) **gerek yok** | VUI ve DPB üzerinde tam kontrol |
 | Hız kontrolü | **Host tarafı hız kontrolü:** VA **CQP** modunda kare başı QP host tarafından seçilir. Son kare boyutlarına göre hedef bit bütçesi izlenir. Native: hedef ortalama 40 Mbps. 2× mod: 20 Mbps | Normal kareler, IDR ve iyileştirme karesi tek mekanizmayla, birbiriyle çelişmeden yönetilir. G12 ile doğrulanır |
 | Kare boyutu tavanı | **Normal P-kareler:** ≈250 KB (native) / ≈125 KB (2×). CQP modunda tavan **yalnızca host QP seçimiyle** uygulanır: önceki kare boyutları ve hasar alanından tahmin yapılır, kare tavanı aşarsa sonraki karelerin QP'si yükseltilir. `VAEncMiscParameterBufferMaxFrameSize` yalnızca VBR yedeğinde kullanılır, CQP'de etkisizdir. **Muaf:** IDR (oturum başı, tek sefer, ≤2 MB) ve iyileştirme karesi (≤1 MB, ekran durağanken gönderildiği için gecikmeyi etkilemez) | Etkileşim sırasında aktarım gecikmesi sınırlı kalır. `KEY_MAX_INPUT_SIZE` = 2 MB muaf kareleri karşılar (K-16) |
 | Yedek hız kontrolü | Kare başı CQP desteklenmezse: VBR (hedef 40 / tepe 120 Mbps native), VBV ≈1 kare. İyileştirme karesi, kısa süreli RC parametre değişikliğiyle gönderilir; bu da olmazsa iyileştirme karesinden vazgeçilir | |
 | Asenkron derinlik | 1 (kuyruk yok) | Tek giriş, tek çıkış |
 | Slice | 1 | MediaCodec kısmi AU kabul etmez. Çoklu slice'ın kazancı yok |
-| Kalite ön ayarı | VCN "speed/balanced". Faz 0'da gecikme ve kalite karşılaştırması yapılır | |
+| Kalite ön ayarı | Belirtilmez (0). G5'te 32 kademenin hiçbiri süreyi kısaltmadı; süreyi belirleyen VCN saati (K-08) | |
 | İyileştirme karesi | ~150 ms durağanlık sonrası QP ≈ 18–20 tek P-kare | K-05 |
 | Intra-refresh | Varsayılan kapalı. IDR boyut patlaması ölçülürse açılır | Kayıpsız bağlantıda gerekmez |
 
@@ -555,7 +583,7 @@ Faz 0'da `getSupportedVendorParameters()` ile cihazdaki gerçek `vendor.mtk.*` a
 
 ### K-23 Karışık yenileme hızı politikası (eDP 144 Hz ↔ tablet 60 Hz)
 
-**Karar [KARARIM]:** Varsayılan olarak laptop eDP **144 Hz'te kalır**. Ayarlara **"Tablet bağlıyken laptop ekranını 60 Hz'e kilitle"** seçeneği eklenir, varsayılan olarak kapalıdır. Açıkken `maya-hostd` tablet bağlanınca eDP'yi RandR ile 60 Hz'e alır, ayrılınca 144 Hz'e geri döndürür.
+**Karar [KARARIM → DOĞRULANDI, G13]:** Varsayılan olarak laptop eDP **144 Hz'te kalır**. Ayarlara **"Tablet bağlıyken laptop ekranını 60 Hz'e kilitle"** seçeneği eklenir, varsayılan olarak kapalıdır. Açıkken `maya-hostd` tablet bağlanınca eDP'yi RandR ile 60 Hz'e alır, ayrılınca 144 Hz'e geri döndürür.
 
 **Gerekçe:** Kullanıcı laptopta 144 Hz kullanıyor. Masaüstü ve metin kullanımında karışık kadans görünmez. Kaydırma veya video ağırlıklı kullanımda 60 Hz kilidi, tablette mükemmel ve düzenli 60 fps kadansı sağlar. Etki G13'te ölçülür. Ölçümde fark belirginse varsayılan yeniden değerlendirilir.
 
@@ -594,17 +622,17 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 |---|---|---|---|
 | G1 **(sert kapı)** | `drm.edid_firmware` + `status=on` çalışma zamanında DP-N'yi açıyor mu? GNOME Ekranlar'da görünüyor mu? vblank geliyor mu (`drm_info`, vblank sayacı)? Sanal sink'te timing generator gerçekten çalışıyor mu? | Monitör görünür, 4 mod listelenir, 60 Hz vblank | **SONUÇ (S01): ✅ GEÇTİ, Yol A (çalışma zamanı). DP-5/DisplayPort-4, vblank 16.712 ms, 5/5 döngü (`status=off` ile). `docs/olcumler/G1-sanal-ekran.md`.** Yedekler (kullanılmadı) sırayla: (1) `video=DP-N:e` (açılışta) + RandR on/off. (2) **Donanım dummy plug**: USB-C→DP/HDMI EDID emülatörü (programlanabilir EDID, ~10–20 $). Gerçek sink olduğu için mimari aynen korunur. Tablet o durumda diğer USB 3 portuna (C veya A) takılır. (3) Son çare evdi (MOK imzalı). Bu, CPU kopyası içeren ve kullanıcı onayı gerektiren bir **bozulmuş mod** olur; CLAUDE.md yasağına belgelenmiş tek istisnadır |
 | G2 | Konnektör ↔ fiziksel port eşlemesi | Fiziksel porta bağlı olmayan bir DP-N bulunur | En az kullanılan port. **SONUÇ (S01): ✅ DP-5 seçildi. Tek USB-C portu olduğu için en fazla bir DP fiziksel; harici monitör olmadığından kesin eşleme yapılamadı (belgelendi). `docs/olcumler/G2-konnektor-eslemesi.md`** |
-| G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma |
-| G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek) |
-| G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar) |
+| G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma. **SONUÇ (S02): ✅ koşullu.** FB 2944×1840 tek düzlem DCC'siz, 2 buffer. Ancak Mutter X11 her karede tam ekran hasar üretiyor: eDP hareketi de DP-5 flip'i tetikliyor, XDamage de ayırt etmiyor → K-05 güncellendi |
+| G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek). **SONUÇ (S02): ✅** DRM_PRIME_2 doğrudan import, 1199 kare/20 s, CPU %4.6, EGL gerekmedi |
+| G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar). **SONUÇ (S02): ✅ koşullu.** Native p95 9.18 ms (varsayılan DPM, 800 MHz) / **4.12 ms** (vclk 2400 MHz); 2× 2.89 / 1.51 ms. Koşul: VCN saat yükseltme (K-08, S07). Varsayılan mod native kalır |
 | G6 | Idea Tab Pro: `MediaCodecList`, `areSizeAndRateSupported` (4 mod × HEVC/AV1/H.264), `FEATURE_LowLatency`, `getSupportedVendorParameters()`, decode süresi | HEVC 2944×1840@60 destekleniyor, decode ≤ 8 ms | Native modu kaldır, 2208×1380 tavan |
 | G7 | adb reverse vs AOA: 250 KB (P-kare tavanı), 1 MB (iyileştirme) ve 2 MB (IDR) burst p50/p99 tek yön gecikme, verim (USB 3 kablo ile). Ayrıca **2 MB IDR aktarılırken kontrol soketindeki imleç mesajı gecikmesi** (64 KB parçalama ile ve parçalamasız) | adb: 250 KB p99 ≤ 5 ms, 2 MB p99 ≤ 30 ms, IDR sırasında imleç p99 ≤ 3 ms | K-12'deki tek seçim ölçütü uygulanır (AOA birincil olabilir) |
 | G8 | Renk: full vs limited range doğruluğu (test deseni) | Limited doğru. Full doğruysa full'e geç | Limited'de kal |
 | G9 | 120 Hz panel modu ve `setFrameRate` davranışı | 120 Hz seçilir | 60 Hz |
 | G10 | HEVC conformance window kırpması 4 modda (özellikle 1380→1384 kırpma) çözücüde doğru mu | Kenar artefaktı yok | Hizalı kodlama + GLES'te kırpma |
-| G11 | radeonsi HEVC: packed SPS başlığı kabul ediliyor mu? Çıktı SPS'inde `sps_max_num_reorder_pics=0`, `sps_max_dec_pic_buffering_minus1=1` ve VUI renk alanları (BT.709) var mı (`ffmpeg -bsf:v trace_headers`)? Etkisi: tablette decode çıkış gecikmesi | SPS ve VUI değerleri çıktıda istenen gibi | Host tarafı SPS NAL değiştirme (K-10) |
-| G12 | radeonsi VA CQP modunda **kare başı QP** değişikliği çalışıyor mu? (VBR yedeği için ayrıca `MaxFrameSize` desteği ölçülür) | Kare başı QP çalışıyor | VBR yedeği (K-10) |
-| G13 | eDP 144 Hz + DP-N 60 Hz karışık kadans: kaydırma testinde FB_ID aralık dağılımı (16.7 ms'den sapma) | Sapma görsel olarak fark edilmiyor | K-23 kilidinin varsayılanını "açık" yap |
+| G11 | radeonsi HEVC: packed SPS başlığı kabul ediliyor mu? Çıktı SPS'inde `sps_max_num_reorder_pics=0`, `sps_max_dec_pic_buffering_minus1=1` ve VUI renk alanları (BT.709) var mı (`ffmpeg -bsf:v trace_headers`)? Etkisi: tablette decode çıkış gecikmesi | SPS ve VUI değerleri çıktıda istenen gibi | Host tarafı SPS NAL değiştirme (K-10). **SONUÇ (S02): ✅** packed VPS/SPS/PPS + **packed slice header** ile alanlar aynen yazılıyor (Mesa kaynağı + FFmpeg çıktısı); rewrite gerekmez. Hizalama 64×16, FFmpeg kırpma hatası notu |
+| G12 | radeonsi VA CQP modunda **kare başı QP** değişikliği çalışıyor mu? (VBR yedeği için ayrıca `MaxFrameSize` desteği ölçülür) | Kare başı QP çalışıyor | VBR yedeği (K-10). **SONUÇ (S02): ✅** QP 22/30/40 → 82/34/7 KB. VBR yedeği ince ayarsız (20 Mbps hedefe 41 Mbps), MaxFrameSize yaklaşık uygulanıyor |
+| G13 | eDP 144 Hz + DP-N 60 Hz karışık kadans: kaydırma testinde FB_ID aralık dağılımı (16.7 ms'den sapma) | Sapma görsel olarak fark edilmiyor | K-23 kilidinin varsayılanını "açık" yap. **SONUÇ (S02): ✅** flip p50 16.712 ms; 60 fps videoda tekrar %0.67 (144 Hz) ve %0.44 (60 Hz). K-23 varsayılanı **kapalı** |
 
 **Kapı sırası ve paralel çalışma:**
 - G1–G4 geçilmeden **host** kodu yazılmaz.
@@ -752,3 +780,4 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-23, M3 | eDP 60 Hz kilidi M3'e (S11) bağlandı | Kilometre taşı kapsamı | S11 |
 | 2026-11-19 | K-01, K-20, G1, G2 | **S01 sonucu:** konnektör DP-5 / DisplayPort-4. Yol A (çalışma zamanı, reboot yok) çalışıyor. Kapatma `status=off` (detect değil). Kalıcılık için `maya-edid.service` önerisi. Sistematik −%0.19 pixel-clock sapması | G1/G2 ölçümleri | S06, S11, S14 |
 | 2026-11-19 | K-02 | EDID: 640×480 (VIC1) + VCDB + underscan, yatay aralık 30–120 kHz, üretici `MYA` → `MMR` | `edid-decode --check` PASS; MYA kayıtlı bir firma | S12, S14 |
+| 2026-11-19 | K-04, K-05, K-08, K-09, K-10, K-23, §3.2, G3/G4/G5/G11/G12/G13 | **S02 sonuçları:** VA doğrudan import (EGL yok, TearFree on zorunlu). Mutter X11 tam ekran hasarı nedeniyle FB_ID/XDamage DP-5'i ayırt etmiyor; aynı kareler kodlanıp gönderilir (117 B), opsiyonel GPU karo-farkı S13'te. VCN süresi saate bağlı (9.1 → 3.8 ms), saat yükseltme mekanizması S07'de. SPS yolu packed + **slice header** (rewrite yok). Hizalama 64×16. RC CQP host. Kalite kademesi yok. K-23 kapalı | G3–G13 ölçümleri | S06, S07, S08, S13 |

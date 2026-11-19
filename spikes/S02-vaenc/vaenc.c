@@ -308,7 +308,16 @@ static VASurfaceID import_fb(VADisplay va, int drm, uint32_t fb_id) {
     if (!fb->handles[0]) { drmModeFreeFB2(fb); DIE("no FB handles (need CAP_SYS_ADMIN)"); }
     VADRMPRIMESurfaceDescriptor d; memset(&d, 0, sizeof d);
     int fds[4] = {-1, -1, -1, -1}; uint32_t hs[4] = {0}; int nobj = 0;
-    d.fourcc = fb->pixel_format; d.width = fb->width; d.height = fb->height;
+    /* VADRMPRIMESurfaceDescriptor.fourcc is a VA fourcc; layers[].drm_format is the DRM fourcc. */
+    uint32_t va_fcc = 0;
+    switch (fb->pixel_format) {
+    case DRM_FORMAT_XRGB8888: va_fcc = VA_FOURCC_BGRX; break;
+    case DRM_FORMAT_ARGB8888: va_fcc = VA_FOURCC_BGRA; break;
+    case DRM_FORMAT_XBGR8888: va_fcc = VA_FOURCC_RGBX; break;
+    case DRM_FORMAT_ABGR8888: va_fcc = VA_FOURCC_RGBA; break;
+    default: DIE("unsupported DRM format 0x%08x", fb->pixel_format);
+    }
+    d.fourcc = va_fcc; d.width = fb->width; d.height = fb->height;
     d.num_layers = 1; d.layers[0].drm_format = fb->pixel_format;
     for (int p = 0; p < 4 && fb->pitches[p]; p++) {
         int oi = -1;
@@ -331,13 +340,15 @@ static VASurfaceID import_fb(VADisplay va, int drm, uint32_t fb_id) {
            (unsigned long long)fb->modifier, fb->flags, d.num_objects, d.layers[0].num_planes);
     for (uint32_t k = 0; k < d.num_objects; k++) printf("           obj[%u] fd=%d size=%u modifier=0x%016llx\n", k, d.objects[k].fd, d.objects[k].size, (unsigned long long)d.objects[k].drm_format_modifier);
     for (uint32_t p = 0; p < d.layers[0].num_planes; p++) printf("           plane[%u] obj=%u offset=%u pitch=%u\n", p, d.layers[0].object_index[p], d.layers[0].offset[p], d.layers[0].pitch[p]);
-    VASurfaceAttrib at[2]; memset(at, 0, sizeof at);
+    VASurfaceAttrib at[3]; memset(at, 0, sizeof at);
+    at[2].type = VASurfaceAttribPixelFormat; at[2].flags = VA_SURFACE_ATTRIB_SETTABLE;
+    at[2].value.type = VAGenericValueTypeInteger; at[2].value.value.i = (int)va_fcc;
     at[0].type = VASurfaceAttribMemoryType; at[0].flags = VA_SURFACE_ATTRIB_SETTABLE;
     at[0].value.type = VAGenericValueTypeInteger; at[0].value.value.i = VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2;
     at[1].type = VASurfaceAttribExternalBufferDescriptor; at[1].flags = VA_SURFACE_ATTRIB_SETTABLE;
     at[1].value.type = VAGenericValueTypePointer; at[1].value.value.p = &d;
     VASurfaceID s = VA_INVALID_SURFACE;
-    VAStatus st = vaCreateSurfaces(va, VA_RT_FORMAT_RGB32, fb->width, fb->height, &s, 1, at, 2);
+    VAStatus st = vaCreateSurfaces(va, VA_RT_FORMAT_RGB32, fb->width, fb->height, &s, 1, at, 3);
     printf("  [import] vaCreateSurfaces(RGB32, DRM_PRIME_2) -> %s (%d)\n", vaErrorStr(st), st);
     if (st != VA_STATUS_SUCCESS) DIE("vaCreateSurfaces failed: %s - DRM_PRIME_2 import of this modifier rejected (consider EGL fallback)", vaErrorStr(st));
     drmModeFreeFB2(fb);
@@ -470,7 +481,7 @@ int main(int argc, char **argv) {
 
         /* encode */
         a = now_us();
-        VABufferID bufs[16]; int nb = 0;
+        VABufferID bufs[16]; int nb = 0; VABufferID pk[4]; int npk = 0;
         int init_qp = o.qp_delta_mode ? 26 : qp, sdelta = o.qp_delta_mode ? qp - 26 : 0;
         if (idr) {
             VAEncSequenceParameterBufferHEVC sp; memset(&sp, 0, sizeof sp);
@@ -496,13 +507,13 @@ int main(int argc, char **argv) {
                 if (!packed_pic) l = build_pps(hb, l, &cfg);
                 VAEncPackedHeaderParameterBuffer ph; memset(&ph, 0, sizeof ph);
                 ph.type = VAEncPackedHeaderSequence; ph.bit_length = (uint32_t)(l * 8); ph.has_emulation_bytes = 1;
-                bufs[nb++] = plain_buf(va, enc_ctx, VAEncPackedHeaderParameterBufferType, sizeof ph, &ph);
-                bufs[nb++] = plain_buf(va, enc_ctx, VAEncPackedHeaderDataBufferType, l, hb);
+                pk[npk++] = plain_buf(va, enc_ctx, VAEncPackedHeaderParameterBufferType, sizeof ph, &ph);
+                pk[npk++] = plain_buf(va, enc_ctx, VAEncPackedHeaderDataBufferType, l, hb);
                 if (packed_pic) {
                     static uint8_t pb[256]; size_t pl = build_pps(pb, 0, &cfg);
                     ph.type = VAEncPackedHeaderPicture; ph.bit_length = (uint32_t)(pl * 8);
-                    bufs[nb++] = plain_buf(va, enc_ctx, VAEncPackedHeaderParameterBufferType, sizeof ph, &ph);
-                    bufs[nb++] = plain_buf(va, enc_ctx, VAEncPackedHeaderDataBufferType, pl, pb);
+                    pk[npk++] = plain_buf(va, enc_ctx, VAEncPackedHeaderParameterBufferType, sizeof ph, &ph);
+                    pk[npk++] = plain_buf(va, enc_ctx, VAEncPackedHeaderDataBufferType, pl, pb);
                 }
             }
         }
@@ -529,6 +540,7 @@ int main(int argc, char **argv) {
         pic.pic_fields.bits.cu_qp_delta_enabled_flag = (uint32_t)cfg.cu_qp_delta;
         pic.pic_fields.bits.pps_loop_filter_across_slices_enabled_flag = 1;
         bufs[nb++] = plain_buf(va, enc_ctx, VAEncPictureParameterBufferType, sizeof pic, &pic);
+        for (int k = 0; k < npk; k++) bufs[nb++] = pk[k];  /* packed VPS/SPS(/PPS) after picture params, like FFmpeg */
         VAEncSliceParameterBufferHEVC sl; memset(&sl, 0, sizeof sl);
         sl.slice_segment_address = 0; sl.num_ctu_in_slice = (uint32_t)ctus; sl.slice_type = idr ? 2 : 1;
         for (int k = 0; k < 15; k++) { sl.ref_pic_list0[k].picture_id = VA_INVALID_SURFACE; sl.ref_pic_list0[k].flags = VA_PICTURE_HEVC_INVALID;

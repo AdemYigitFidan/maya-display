@@ -1,0 +1,20 @@
+card=/dev/dri/card2 conn=DP-5 crtc_id=368 crtc_index=1 plane_id=149
+crtc x=1920 y=0 mode= 2944x1840@60
+[t=0.000s] plane src=1920,0 2944x1840 -> crtc=0,0 2944x1840
+[t=0.000s] new fb 436: 4864x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010437b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=1 DCC_RETILE=1 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=1 DCC_INDEPENDENT_128B=1 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=3 handles=3 [0: pitch=19456 offset=0] [1: pitch=5120 offset=37355520] [2: pitch=5120 offset=37519360]
+[t=0.017s] new fb 428: 4864x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010437b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=1 DCC_RETILE=1 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=1 DCC_INDEPENDENT_128B=1 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=3 handles=3 [0: pitch=19456 offset=0] [1: pitch=5120 offset=37355520] [2: pitch=5120 offset=37519360]
+[t=0.033s] new fb 432: 4864x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010437b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=1 DCC_RETILE=1 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=1 DCC_INDEPENDENT_128B=1 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=3 handles=3 [0: pitch=19456 offset=0] [1: pitch=5120 offset=37355520] [2: pitch=5120 offset=37519360]
+
+== summary ==
+vblanks=599 changes=595 unique_fb_ids=3: 436 428 432
+mean_vblank_interval_ms=16.7123
+change intervals=594 p50_ms=16.712 p95_ms=16.716 outside_16.7+-1ms=0.005
+histogram (1 ms buckets, non-empty):
+  [16,17) ms: 591
+  [33,34) ms: 3

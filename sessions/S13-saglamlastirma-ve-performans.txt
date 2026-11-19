@@ -70,6 +70,9 @@ Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını,
 - Host CPU: senaryo başına ortalama.
 - Pil: `upower -i` ile 30 dk (a) tablet bağlı ve tipik kullanım, (b) bağlı değil. Fark raporlanır.
 - Boşta: vblank uyanışı 0, video baytı 0 (tekrar doğrulama).
+- **Laptop aktif / tablet durağan senaryosu (G3 bulgusu):** eDP'de çalışırken DP-5 için aynı içerikli kareler 60 fps kodlanıyor (117 B/kare, VCN çalışır). Bu senaryonun ek güç tüketimi ölçülür (`upower` + `/sys/class/drm/<amd>/device/gpu_busy_percent` + VCN saati).
+  - Ek tüketim > 1 W ise opsiyonel optimizasyon uygulanır: **GPU karo-farkı**. Önceki ve şimdiki scanout karesi bir compute veya VPP geçişiyle 64×64 karolar halinde karşılaştırılır (~0.5 ms). Değişiklik yoksa kodlama atlanır, FramePacer'a "değişmedi" bildirilir.
+  - Etkisi A/B ölçümle kanıtlanır ve karar.md K-05'e yazılır.
 
 [6] Metin kalitesi ince ayarı → `docs/olcumler/METIN-KALITESI.md`
 - `pattern.html` (S12) native ve 2× modda.

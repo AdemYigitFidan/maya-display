@@ -1,0 +1,340 @@
+card=/dev/dri/card2 render=/dev/dri/renderD129
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+VA-API 1.20 driver: Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-43-generic)
+== VA capability dump ==
+  profiles (10): 13 6 7 17 18 12 19 21 32 -1
+  HEVCMain/EncSlice: yes
+  VideoProc (VAProfileNone/VAEntrypointVideoProc): yes
+  AV1Profile0/EncSlice: yes
+  H264 High/EncSlice: yes
+  RTFormat = 0x00000001 [ YUV420]
+  RateControl = 0x00000416 [ CBR VBR CQP QVBR ]
+  EncPackedHeaders = 0x0000001f [ SEQUENCE PICTURE SLICE MISC RAW_DATA ]
+  EncMaxRefFrames = 0x00000001 (L0=1 L1=0)
+  EncSliceStructure = 0x00000026 [ ARBITRARY_MB EQUAL_ROWS EQUAL_MULTI_ROWS ]
+  EncQualityRange = 32 (levels 1..32)
+  MaxFrameSize = 0x1 (max_frame_size=1 multiple_pass=0)
+  EncIntraRefresh = 0x00010003 [ ROLLING_COLUMN ROLLING_ROW P_FRAME ]
+  EncHEVCFeatures = 0x10541050 (0=n/a 1=supported 2=required): scaling_lists=0 amp=1 sao=1 pcm=0 temporal_mvp=0 strong_intra=1 dep_slices=0 sign_hiding=0 constr_intra=1 transform_skip=1 cu_qp_delta=1 wp=0 transquant_bypass=0
+  EncHEVCBlockSizes = 0x000000cf: log2_max_ctb=6 log2_min_ctb=6 log2_min_cb=3 log2_max_tb=5 log2_min_tb=2 depth_inter[0..0] depth_intra[0..0]
+conn=DP-5 crtc=368 idx=1 plane=149
+first frame: fb=444 src=0,0 2944x1840 crtc=0,0 2944x1840
+  [import] fb=444 2944x1840 fourcc=BGRX modifier=0x0200000010401b04 flags=0x2 objects=1 planes=1
+           obj[0] fd=9 size=22806528 modifier=0x0200000010401b04
+           plane[0] obj=0 offset=0 pitch=11776
+  [import] vaCreateSurfaces(RGB32, DRM_PRIME_2) -> success (no error) (0)
+encoder: display 2944x1840 coded 2944x1840 ctb=64 tb_max=32 ctus=1334 amp=0 sao=0 strong_intra=1 cu_qp_delta=0 level=153 rc=cqp qp_mode=init packed=0
+frame 0 fb=444 new=1 qp=26 (init=26 delta=0) bytes=177192 imp=154 vpp=3044 enc=6148 tot=9525 us
+  [import] fb=443 2944x1840 fourcc=BGRX modifier=0x0200000010401b04 flags=0x2 objects=1 planes=1
+           obj[0] fd=10 size=22806528 modifier=0x0200000010401b04
+           plane[0] obj=0 offset=0 pitch=11776
+  [import] vaCreateSurfaces(RGB32, DRM_PRIME_2) -> success (no error) (0)
+frame 1 fb=443 new=1 qp=26 (init=26 delta=0) bytes=14564 imp=207 vpp=1108 enc=4358 tot=5675 us
+frame 2 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9535 imp=0 vpp=1297 enc=4231 tot=5530 us
+frame 3 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10115 imp=0 vpp=1333 enc=4358 tot=5693 us
+frame 4 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14245 imp=0 vpp=1233 enc=4110 tot=5344 us
+frame 5 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12611 imp=0 vpp=1192 enc=4070 tot=5263 us
+frame 6 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11643 imp=0 vpp=1208 enc=4140 tot=5349 us
+frame 7 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13327 imp=0 vpp=1293 enc=3942 tot=5236 us
+frame 8 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10437 imp=0 vpp=1252 enc=3967 tot=5221 us
+frame 9 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12407 imp=0 vpp=1156 enc=4053 tot=5210 us
+frame 10 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10199 imp=0 vpp=1159 enc=4205 tot=5365 us
+frame 11 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14140 imp=0 vpp=1182 enc=4197 tot=5379 us
+frame 12 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13677 imp=0 vpp=1213 enc=4062 tot=5275 us
+frame 13 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10912 imp=0 vpp=1130 enc=3979 tot=5110 us
+frame 14 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13027 imp=0 vpp=977 enc=4191 tot=5169 us
+frame 15 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12504 imp=0 vpp=1146 enc=7200 tot=8347 us
+frame 16 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12176 imp=0 vpp=9 enc=8155 tot=8165 us
+frame 17 fb=443 new=0 qp=26 (init=26 delta=0) bytes=7797 imp=0 vpp=10 enc=9009 tot=9020 us
+frame 18 fb=444 new=0 qp=26 (init=26 delta=0) bytes=6001 imp=0 vpp=13 enc=8985 tot=8998 us
+frame 19 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10389 imp=0 vpp=15 enc=9070 tot=9086 us
+frame 20 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10768 imp=0 vpp=15 enc=8958 tot=8973 us
+frame 21 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14768 imp=0 vpp=16 enc=9093 tot=9109 us
+frame 22 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13287 imp=0 vpp=10 enc=9075 tot=9086 us
+frame 23 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10522 imp=0 vpp=16 enc=9098 tot=9115 us
+frame 24 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10764 imp=0 vpp=6 enc=8895 tot=8902 us
+frame 25 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14720 imp=0 vpp=16 enc=9081 tot=9099 us
+frame 26 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12555 imp=0 vpp=4 enc=9078 tot=9083 us
+frame 27 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13713 imp=0 vpp=7 enc=9076 tot=9084 us
+frame 28 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13224 imp=0 vpp=5 enc=9014 tot=9020 us
+frame 29 fb=443 new=0 qp=26 (init=26 delta=0) bytes=5692 imp=0 vpp=4 enc=9004 tot=9009 us
+frame 30 fb=443 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=7 enc=8960 tot=8967 us
+frame 31 fb=444 new=0 qp=26 (init=26 delta=0) bytes=15843 imp=0 vpp=6 enc=9073 tot=9080 us
+frame 32 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12968 imp=0 vpp=6 enc=9057 tot=9063 us
+frame 33 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8309 imp=0 vpp=6 enc=8963 tot=8970 us
+frame 34 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10551 imp=0 vpp=8 enc=9033 tot=9042 us
+frame 35 fb=444 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=11 enc=8937 tot=8949 us
+frame 36 fb=443 new=0 qp=26 (init=26 delta=0) bytes=4921 imp=0 vpp=18 enc=9047 tot=9066 us
+frame 37 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14176 imp=0 vpp=7 enc=9006 tot=9015 us
+frame 38 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15060 imp=0 vpp=13 enc=9123 tot=9136 us
+frame 39 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11237 imp=0 vpp=6 enc=8952 tot=8959 us
+frame 40 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13999 imp=0 vpp=7 enc=9021 tot=9029 us
+frame 41 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13475 imp=0 vpp=4 enc=9035 tot=9039 us
+frame 42 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10643 imp=0 vpp=4 enc=8997 tot=9002 us
+frame 43 fb=444 new=0 qp=26 (init=26 delta=0) bytes=16776 imp=0 vpp=7 enc=9030 tot=9038 us
+frame 44 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11723 imp=0 vpp=11 enc=9053 tot=9065 us
+frame 45 fb=444 new=0 qp=26 (init=26 delta=0) bytes=7798 imp=0 vpp=11 enc=8992 tot=9005 us
+frame 46 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10981 imp=0 vpp=6 enc=9104 tot=9110 us
+frame 47 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12119 imp=0 vpp=16 enc=9129 tot=9147 us
+frame 48 fb=443 new=0 qp=26 (init=26 delta=0) bytes=124 imp=0 vpp=7 enc=9024 tot=9034 us
+frame 49 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13982 imp=0 vpp=25 enc=9201 tot=9228 us
+frame 50 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12265 imp=0 vpp=26 enc=9028 tot=9056 us
+frame 51 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10654 imp=0 vpp=7 enc=8956 tot=8964 us
+frame 52 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12651 imp=0 vpp=21 enc=8974 tot=8998 us
+frame 53 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9964 imp=0 vpp=9 enc=9117 tot=9127 us
+frame 54 fb=443 new=0 qp=26 (init=26 delta=0) bytes=17461 imp=0 vpp=18 enc=9115 tot=9138 us
+frame 55 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10226 imp=0 vpp=27 enc=9163 tot=9192 us
+frame 56 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12894 imp=0 vpp=22 enc=8998 tot=9022 us
+frame 57 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13879 imp=0 vpp=8 enc=9038 tot=9047 us
+frame 58 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13849 imp=0 vpp=8 enc=9062 tot=9073 us
+frame 59 fb=444 new=0 qp=26 (init=26 delta=0) bytes=116 imp=0 vpp=22 enc=9128 tot=9151 us
+frame 60 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13086 imp=0 vpp=18 enc=9067 tot=9087 us
+frame 61 fb=444 new=0 qp=26 (init=26 delta=0) bytes=6284 imp=0 vpp=16 enc=9180 tot=9198 us
+frame 62 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12735 imp=0 vpp=24 enc=9142 tot=9167 us
+frame 63 fb=444 new=0 qp=26 (init=26 delta=0) bytes=5545 imp=0 vpp=20 enc=9076 tot=9100 us
+frame 64 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12081 imp=0 vpp=7 enc=9008 tot=9017 us
+frame 65 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8725 imp=0 vpp=22 enc=9120 tot=9144 us
+frame 66 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14365 imp=0 vpp=21 enc=9032 tot=9055 us
+frame 67 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8217 imp=0 vpp=24 enc=9107 tot=9133 us
+frame 68 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14378 imp=0 vpp=7 enc=9003 tot=9011 us
+frame 69 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12557 imp=0 vpp=20 enc=9097 tot=9118 us
+frame 70 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14187 imp=0 vpp=20 enc=9149 tot=9171 us
+frame 71 fb=444 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=16 enc=8942 tot=8961 us
+frame 72 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14675 imp=0 vpp=21 enc=9042 tot=9065 us
+frame 73 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11071 imp=0 vpp=13 enc=9118 tot=9132 us
+frame 74 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13034 imp=0 vpp=6 enc=9169 tot=9178 us
+frame 75 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8468 imp=0 vpp=19 enc=9049 tot=9071 us
+frame 76 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11530 imp=0 vpp=23 enc=9070 tot=9094 us
+frame 77 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13846 imp=0 vpp=24 enc=9113 tot=9139 us
+frame 78 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13355 imp=0 vpp=22 enc=8989 tot=9012 us
+frame 79 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10626 imp=0 vpp=9 enc=8856 tot=8867 us
+frame 80 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11680 imp=0 vpp=7 enc=9023 tot=9031 us
+frame 81 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11662 imp=0 vpp=24 enc=9113 tot=9140 us
+frame 82 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12978 imp=0 vpp=26 enc=9158 tot=9185 us
+frame 83 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12641 imp=0 vpp=12 enc=9119 tot=9132 us
+frame 84 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9681 imp=0 vpp=6 enc=8975 tot=8982 us
+frame 85 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12824 imp=0 vpp=24 enc=9119 tot=9145 us
+frame 86 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12681 imp=0 vpp=19 enc=9075 tot=9095 us
+frame 87 fb=444 new=0 qp=26 (init=26 delta=0) bytes=5231 imp=0 vpp=9 enc=8893 tot=8903 us
+frame 88 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8827 imp=0 vpp=22 enc=9115 tot=9139 us
+frame 89 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13646 imp=0 vpp=18 enc=8973 tot=8992 us
+frame 90 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10409 imp=0 vpp=23 enc=9102 tot=9127 us
+frame 91 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12894 imp=0 vpp=7 enc=9083 tot=9091 us
+frame 92 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12029 imp=0 vpp=18 enc=9086 tot=9105 us
+frame 93 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14388 imp=0 vpp=25 enc=9012 tot=9039 us
+frame 94 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13631 imp=0 vpp=7 enc=9083 tot=9091 us
+frame 95 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12950 imp=0 vpp=11 enc=8989 tot=9001 us
+frame 96 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10321 imp=0 vpp=9 enc=9079 tot=9090 us
+frame 97 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8480 imp=0 vpp=8 enc=8994 tot=9004 us
+frame 98 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10855 imp=0 vpp=7 enc=8933 tot=8941 us
+frame 99 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11329 imp=0 vpp=23 enc=9061 tot=9086 us
+frame 100 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13145 imp=0 vpp=6 enc=9133 tot=9141 us
+frame 101 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11620 imp=0 vpp=7 enc=9056 tot=9064 us
+frame 102 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13013 imp=0 vpp=18 enc=9095 tot=9115 us
+frame 103 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8903 imp=0 vpp=7 enc=9122 tot=9132 us
+frame 104 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12250 imp=0 vpp=18 enc=9125 tot=9146 us
+frame 105 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14552 imp=0 vpp=18 enc=9087 tot=9106 us
+frame 106 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14310 imp=0 vpp=18 enc=9111 tot=9131 us
+frame 107 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13315 imp=0 vpp=24 enc=9214 tot=9240 us
+frame 108 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10367 imp=0 vpp=21 enc=9040 tot=9062 us
+frame 109 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14576 imp=0 vpp=13 enc=9125 tot=9140 us
+frame 110 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10905 imp=0 vpp=19 enc=9083 tot=9104 us
+frame 111 fb=444 new=0 qp=26 (init=26 delta=0) bytes=20092 imp=0 vpp=20 enc=9150 tot=9172 us
+frame 112 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12620 imp=0 vpp=8 enc=9030 tot=9039 us
+frame 113 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11865 imp=0 vpp=8 enc=8986 tot=8996 us
+frame 114 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13701 imp=0 vpp=23 enc=9138 tot=9163 us
+frame 115 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12223 imp=0 vpp=22 enc=9032 tot=9056 us
+frame 116 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11148 imp=0 vpp=17 enc=9131 tot=9149 us
+frame 117 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13092 imp=0 vpp=8 enc=8842 tot=8851 us
+frame 118 fb=443 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=6 enc=8973 tot=8980 us
+frame 119 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12189 imp=0 vpp=12 enc=9089 tot=9106 us
+frame 120 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12781 imp=0 vpp=6 enc=9033 tot=9041 us
+frame 121 fb=444 new=0 qp=26 (init=26 delta=0) bytes=15151 imp=0 vpp=9 enc=8865 tot=8875 us
+frame 122 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11892 imp=0 vpp=9 enc=8843 tot=8854 us
+frame 123 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11301 imp=0 vpp=23 enc=9060 tot=9085 us
+frame 124 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13763 imp=0 vpp=8 enc=9174 tot=9185 us
+frame 125 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9308 imp=0 vpp=20 enc=9095 tot=9117 us
+frame 126 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15168 imp=0 vpp=13 enc=9158 tot=9173 us
+frame 127 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11585 imp=0 vpp=20 enc=9038 tot=9060 us
+frame 128 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13695 imp=0 vpp=23 enc=9046 tot=9072 us
+frame 129 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12302 imp=0 vpp=23 enc=9133 tot=9158 us
+frame 130 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11053 imp=0 vpp=9 enc=9094 tot=9105 us
+frame 131 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11792 imp=0 vpp=20 enc=9123 tot=9145 us
+frame 132 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10505 imp=0 vpp=27 enc=9094 tot=9123 us
+frame 133 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11894 imp=0 vpp=19 enc=9091 tot=9111 us
+frame 134 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13841 imp=0 vpp=9 enc=9065 tot=9075 us
+frame 135 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12907 imp=0 vpp=14 enc=9081 tot=9096 us
+frame 136 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12777 imp=0 vpp=9 enc=9012 tot=9022 us
+frame 137 fb=444 new=0 qp=26 (init=26 delta=0) bytes=15583 imp=0 vpp=15 enc=9096 tot=9113 us
+frame 138 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11815 imp=0 vpp=18 enc=9124 tot=9144 us
+frame 139 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10456 imp=0 vpp=6 enc=9078 tot=9085 us
+frame 140 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13825 imp=0 vpp=25 enc=8991 tot=9018 us
+frame 141 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13341 imp=0 vpp=20 enc=9064 tot=9086 us
+frame 142 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9953 imp=0 vpp=6 enc=9065 tot=9072 us
+frame 143 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13041 imp=0 vpp=7 enc=9078 tot=9085 us
+frame 144 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10267 imp=0 vpp=8 enc=9011 tot=9019 us
+frame 145 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12439 imp=0 vpp=20 enc=9114 tot=9136 us
+frame 146 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15199 imp=0 vpp=19 enc=9158 tot=9179 us
+frame 147 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9879 imp=0 vpp=6 enc=9061 tot=9068 us
+frame 148 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11371 imp=0 vpp=19 enc=9141 tot=9163 us
+frame 149 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14062 imp=0 vpp=27 enc=9012 tot=9041 us
+frame 150 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10760 imp=0 vpp=12 enc=9091 tot=9104 us
+frame 151 fb=444 new=0 qp=26 (init=26 delta=0) bytes=6453 imp=0 vpp=17 enc=9070 tot=9088 us
+frame 152 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14266 imp=0 vpp=7 enc=9051 tot=9058 us
+frame 153 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11352 imp=0 vpp=13 enc=9104 tot=9119 us
+frame 154 fb=443 new=0 qp=26 (init=26 delta=0) bytes=16396 imp=0 vpp=16 enc=9011 tot=9029 us
+frame 155 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10191 imp=0 vpp=8 enc=9040 tot=9050 us
+frame 156 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12969 imp=0 vpp=47 enc=9126 tot=9174 us
+frame 157 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9357 imp=0 vpp=21 enc=9075 tot=9097 us
+frame 158 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12109 imp=0 vpp=19 enc=9094 tot=9114 us
+frame 159 fb=444 new=0 qp=26 (init=26 delta=0) bytes=6605 imp=0 vpp=12 enc=9140 tot=9153 us
+frame 160 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12467 imp=0 vpp=23 enc=9049 tot=9074 us
+frame 161 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14077 imp=0 vpp=14 enc=9079 tot=9094 us
+frame 162 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12047 imp=0 vpp=18 enc=9094 tot=9113 us
+frame 163 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13989 imp=0 vpp=18 enc=9098 tot=9117 us
+frame 164 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8735 imp=0 vpp=12 enc=8973 tot=8986 us
+frame 165 fb=444 new=0 qp=26 (init=26 delta=0) bytes=7664 imp=0 vpp=18 enc=8964 tot=8984 us
+frame 166 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14254 imp=0 vpp=24 enc=9053 tot=9079 us
+frame 167 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12132 imp=0 vpp=21 enc=9003 tot=9027 us
+frame 168 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13401 imp=0 vpp=14 enc=9088 tot=9103 us
+frame 169 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13712 imp=0 vpp=12 enc=9007 tot=9021 us
+frame 170 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11054 imp=0 vpp=17 enc=9086 tot=9105 us
+frame 171 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14099 imp=0 vpp=8 enc=9099 tot=9109 us
+frame 172 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11372 imp=0 vpp=11 enc=9017 tot=9031 us
+frame 173 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12902 imp=0 vpp=17 enc=9162 tot=9180 us
+frame 174 fb=443 new=0 qp=26 (init=26 delta=0) bytes=7879 imp=0 vpp=15 enc=9092 tot=9110 us
+frame 175 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13851 imp=0 vpp=17 enc=9149 tot=9167 us
+frame 176 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12687 imp=0 vpp=20 enc=9132 tot=9154 us
+frame 177 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13975 imp=0 vpp=19 enc=9082 tot=9102 us
+frame 178 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8190 imp=0 vpp=6 enc=9082 tot=9091 us
+frame 179 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14229 imp=0 vpp=10 enc=9098 tot=9109 us
+frame 180 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9756 imp=0 vpp=28 enc=9085 tot=9115 us
+frame 181 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12439 imp=0 vpp=22 enc=9052 tot=9076 us
+frame 182 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11804 imp=0 vpp=19 enc=8942 tot=8962 us
+frame 183 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11812 imp=0 vpp=16 enc=9153 tot=9171 us
+frame 184 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10380 imp=0 vpp=20 enc=9143 tot=9165 us
+frame 185 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9084 imp=0 vpp=8 enc=9029 tot=9038 us
+frame 186 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12846 imp=0 vpp=9 enc=8846 tot=8857 us
+frame 187 fb=444 new=0 qp=26 (init=26 delta=0) bytes=144 imp=0 vpp=22 enc=9020 tot=9044 us
+frame 188 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15503 imp=0 vpp=22 enc=9108 tot=9132 us
+frame 189 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11367 imp=0 vpp=7 enc=9077 tot=9085 us
+frame 190 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13274 imp=0 vpp=20 enc=9075 tot=9096 us
+frame 191 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13225 imp=0 vpp=6 enc=9082 tot=9089 us
+frame 192 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12811 imp=0 vpp=19 enc=9058 tot=9077 us
+frame 193 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13728 imp=0 vpp=21 enc=9175 tot=9198 us
+frame 194 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10438 imp=0 vpp=18 enc=9117 tot=9138 us
+frame 195 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13829 imp=0 vpp=23 enc=9105 tot=9131 us
+frame 196 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13094 imp=0 vpp=8 enc=9097 tot=9106 us
+frame 197 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9643 imp=0 vpp=10 enc=9047 tot=9059 us
+frame 198 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12458 imp=0 vpp=29 enc=9170 tot=9201 us
+frame 199 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12518 imp=0 vpp=8 enc=9096 tot=9105 us
+frame 200 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15580 imp=0 vpp=15 enc=9105 tot=9121 us
+frame 201 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12418 imp=0 vpp=7 enc=9071 tot=9079 us
+frame 202 fb=443 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=6 enc=8998 tot=9005 us
+frame 203 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11532 imp=0 vpp=18 enc=9151 tot=9171 us
+frame 204 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12453 imp=0 vpp=17 enc=9125 tot=9144 us
+frame 205 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13288 imp=0 vpp=16 enc=9112 tot=9129 us
+frame 206 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12109 imp=0 vpp=14 enc=9166 tot=9182 us
+frame 207 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11057 imp=0 vpp=20 enc=9130 tot=9153 us
+frame 208 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13036 imp=0 vpp=20 enc=9083 tot=9104 us
+frame 209 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10145 imp=0 vpp=9 enc=9102 tot=9111 us
+frame 210 fb=443 new=0 qp=26 (init=26 delta=0) bytes=5971 imp=0 vpp=9 enc=9018 tot=9027 us
+frame 211 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8351 imp=0 vpp=7 enc=9030 tot=9038 us
+frame 212 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14207 imp=0 vpp=13 enc=9111 tot=9126 us
+frame 213 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10089 imp=0 vpp=12 enc=9119 tot=9132 us
+frame 214 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11080 imp=0 vpp=4 enc=9045 tot=9050 us
+frame 215 fb=444 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=8 enc=9019 tot=9031 us
+frame 216 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13032 imp=0 vpp=22 enc=9110 tot=9133 us
+frame 217 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11755 imp=0 vpp=17 enc=8975 tot=8994 us
+frame 218 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10875 imp=0 vpp=8 enc=8978 tot=8987 us
+frame 219 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13706 imp=0 vpp=20 enc=9120 tot=9142 us
+frame 220 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8622 imp=0 vpp=7 enc=9068 tot=9075 us
+frame 221 fb=444 new=0 qp=26 (init=26 delta=0) bytes=6487 imp=0 vpp=13 enc=9037 tot=9051 us
+frame 222 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9671 imp=0 vpp=21 enc=9140 tot=9162 us
+frame 223 fb=444 new=0 qp=26 (init=26 delta=0) bytes=19933 imp=0 vpp=20 enc=9164 tot=9186 us
+frame 224 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11884 imp=0 vpp=18 enc=9090 tot=9110 us
+frame 225 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13744 imp=0 vpp=8 enc=9090 tot=9099 us
+frame 226 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12066 imp=0 vpp=19 enc=9115 tot=9137 us
+frame 227 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12987 imp=0 vpp=23 enc=9117 tot=9142 us
+frame 228 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10547 imp=0 vpp=21 enc=9173 tot=9195 us
+frame 229 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8668 imp=0 vpp=21 enc=9151 tot=9173 us
+frame 230 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11817 imp=0 vpp=21 enc=9091 tot=9114 us
+frame 231 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12559 imp=0 vpp=9 enc=8995 tot=9006 us
+frame 232 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10969 imp=0 vpp=7 enc=9073 tot=9081 us
+frame 233 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9817 imp=0 vpp=8 enc=8909 tot=8918 us
+frame 234 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9317 imp=0 vpp=18 enc=8994 tot=9014 us
+frame 235 fb=444 new=0 qp=26 (init=26 delta=0) bytes=15492 imp=0 vpp=23 enc=9041 tot=9065 us
+frame 236 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11312 imp=0 vpp=21 enc=9090 tot=9112 us
+frame 237 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10640 imp=0 vpp=7 enc=9081 tot=9090 us
+frame 238 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13143 imp=0 vpp=15 enc=9118 tot=9135 us
+frame 239 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14721 imp=0 vpp=20 enc=9168 tot=9190 us
+frame 240 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9619 imp=0 vpp=9 enc=9124 tot=9134 us
+frame 241 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14015 imp=0 vpp=21 enc=9169 tot=9191 us
+frame 242 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14641 imp=0 vpp=20 enc=9141 tot=9164 us
+frame 243 fb=444 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=24 enc=9124 tot=9150 us
+frame 244 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14208 imp=0 vpp=17 enc=9109 tot=9128 us
+frame 245 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11255 imp=0 vpp=14 enc=9076 tot=9092 us
+frame 246 fb=443 new=0 qp=26 (init=26 delta=0) bytes=16616 imp=0 vpp=24 enc=9097 tot=9123 us
+frame 247 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9940 imp=0 vpp=6 enc=9032 tot=9039 us
+frame 248 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12883 imp=0 vpp=6 enc=9085 tot=9093 us
+frame 249 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13222 imp=0 vpp=10 enc=9162 tot=9173 us
+frame 250 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10250 imp=0 vpp=27 enc=9138 tot=9166 us
+frame 251 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11289 imp=0 vpp=8 enc=8953 tot=8962 us
+frame 252 fb=443 new=0 qp=26 (init=26 delta=0) bytes=7938 imp=0 vpp=7 enc=9027 tot=9035 us
+frame 253 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9659 imp=0 vpp=6 enc=9015 tot=9023 us
+frame 254 fb=443 new=0 qp=26 (init=26 delta=0) bytes=14180 imp=0 vpp=20 enc=9103 tot=9125 us
+frame 255 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11700 imp=0 vpp=21 enc=9027 tot=9050 us
+frame 256 fb=443 new=0 qp=26 (init=26 delta=0) bytes=8187 imp=0 vpp=8 enc=9085 tot=9095 us
+frame 257 fb=444 new=0 qp=26 (init=26 delta=0) bytes=17676 imp=0 vpp=23 enc=9038 tot=9064 us
+frame 258 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9380 imp=0 vpp=5 enc=9012 tot=9018 us
+frame 259 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8130 imp=0 vpp=8 enc=9072 tot=9081 us
+frame 260 fb=443 new=0 qp=26 (init=26 delta=0) bytes=6866 imp=0 vpp=8 enc=9068 tot=9077 us
+frame 261 fb=444 new=0 qp=26 (init=26 delta=0) bytes=13257 imp=0 vpp=19 enc=8985 tot=9007 us
+frame 262 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13488 imp=0 vpp=19 enc=9116 tot=9137 us
+frame 263 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11732 imp=0 vpp=10 enc=9102 tot=9113 us
+frame 264 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9931 imp=0 vpp=8 enc=9104 tot=9114 us
+frame 265 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14943 imp=0 vpp=19 enc=9087 tot=9107 us
+frame 266 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11452 imp=0 vpp=17 enc=9016 tot=9034 us
+frame 267 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8178 imp=0 vpp=26 enc=9066 tot=9093 us
+frame 268 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15602 imp=0 vpp=13 enc=9077 tot=9091 us
+frame 269 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12483 imp=0 vpp=21 enc=9084 tot=9107 us
+frame 270 fb=443 new=0 qp=26 (init=26 delta=0) bytes=9743 imp=0 vpp=8 enc=8928 tot=8938 us
+frame 271 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10719 imp=0 vpp=26 enc=9124 tot=9152 us
+frame 272 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11901 imp=0 vpp=23 enc=9119 tot=9144 us
+frame 273 fb=444 new=0 qp=26 (init=26 delta=0) bytes=14845 imp=0 vpp=13 enc=9181 tot=9195 us
+frame 274 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13730 imp=0 vpp=12 enc=9161 tot=9175 us
+frame 275 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12720 imp=0 vpp=10 enc=9082 tot=9093 us
+frame 276 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10913 imp=0 vpp=10 enc=9191 tot=9204 us
+frame 277 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10491 imp=0 vpp=11 enc=8970 tot=8982 us
+frame 278 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11327 imp=0 vpp=7 enc=8907 tot=8915 us
+frame 279 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11247 imp=0 vpp=21 enc=9120 tot=9143 us
+frame 280 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15369 imp=0 vpp=23 enc=9003 tot=9028 us
+frame 281 fb=444 new=0 qp=26 (init=26 delta=0) bytes=10658 imp=0 vpp=7 enc=9026 tot=9035 us
+frame 282 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12536 imp=0 vpp=9 enc=8866 tot=8877 us
+frame 283 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11016 imp=0 vpp=22 enc=9085 tot=9109 us
+frame 284 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12691 imp=0 vpp=9 enc=9055 tot=9065 us
+frame 285 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12719 imp=0 vpp=23 enc=9104 tot=9135 us
+frame 286 fb=443 new=0 qp=26 (init=26 delta=0) bytes=13756 imp=0 vpp=8 enc=9092 tot=9100 us
+frame 287 fb=444 new=0 qp=26 (init=26 delta=0) bytes=8512 imp=0 vpp=20 enc=9093 tot=9115 us
+frame 288 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12624 imp=0 vpp=18 enc=9046 tot=9066 us
+frame 289 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11976 imp=0 vpp=7 enc=9001 tot=9009 us
+frame 290 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12276 imp=0 vpp=7 enc=9096 tot=9104 us
+frame 291 fb=444 new=0 qp=26 (init=26 delta=0) bytes=115 imp=0 vpp=17 enc=9014 tot=9033 us
+frame 292 fb=443 new=0 qp=26 (init=26 delta=0) bytes=11634 imp=0 vpp=21 enc=9102 tot=9125 us
+frame 293 fb=444 new=0 qp=26 (init=26 delta=0) bytes=16846 imp=0 vpp=7 enc=9056 tot=9064 us
+frame 294 fb=443 new=0 qp=26 (init=26 delta=0) bytes=10128 imp=0 vpp=9 enc=9016 tot=9026 us
+frame 295 fb=444 new=0 qp=26 (init=26 delta=0) bytes=11618 imp=0 vpp=20 enc=9118 tot=9140 us
+frame 296 fb=443 new=0 qp=26 (init=26 delta=0) bytes=12297 imp=0 vpp=25 enc=9158 tot=9185 us
+frame 297 fb=444 new=0 qp=26 (init=26 delta=0) bytes=9117 imp=0 vpp=8 enc=9015 tot=9025 us
+frame 298 fb=443 new=0 qp=26 (init=26 delta=0) bytes=15170 imp=0 vpp=22 enc=8995 tot=9020 us
+frame 299 fb=444 new=0 qp=26 (init=26 delta=0) bytes=12902 imp=0 vpp=8 enc=9056 tot=9066 us
+== summary (299 frames, first excluded) ==
+  t_import  p50=     207 p95=     207 max=     207 us (n=1)
+  t_vpp     p50=      16 p95=      47 max=    1333 us (n=299)
+  t_encode  p50=    9076 p95=    9162 max=    9214 us (n=299)
+  t_total   p50=    9089 p95=    9182 max=    9240 us (n=299)
+  P-frame bytes min=115 mean=11527 max=20092
+  IDR bytes=177192

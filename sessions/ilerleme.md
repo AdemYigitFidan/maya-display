@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|
 | Faz 1 | Mimari kararlar (karar.md) + plan | ✅ | 2026-11-19 | karar.md, CLAUDE.md, sessions/ | Ön oturum |
 | S01 | Altyapı + sanal ekran fizibilitesi (G1, G2) | ✅ | 2026-11-19 | 8/8 | G1 GEÇTİ (Yol A, reboot yok). DP-5 |
-| S02 | Yakalama/kodlama fizibilitesi (G3, G4, G5, G11, G12, G13) | ⏳ | | | |
+| S02 | Yakalama/kodlama fizibilitesi (G3, G4, G5, G11, G12, G13) | ✅ | 2026-11-19 | 7/7 | 6 kapı GEÇTİ (G3/G5 koşullu). Mutter tam ekran hasarı ve VCN saat bulguları |
 | S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ⏳ | | | |
 | S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ⏳ | | | |
 | S05 | Protokol + host iskeleti | ⏳ | | | |
@@ -32,10 +32,10 @@
 | Seçilen sanal konnektör (DRM adı / xrandr adı) | **DP-5 / DisplayPort-4** (bu açılışta CRTC 368, index 1) | S01 |
 | Sanal çıkış etkinleştirme yolu (çalışma zamanı / açılış) | **Çalışma zamanı (Yol A):** firmware + `edid_firmware` param + `status=on`. Kapatma: RandR `--off` + `status=off` (**`detect` değil**) | S01 |
 | Eklenen kernel parametreleri ve geri alma | **Yok.** `edid_firmware` çalışma zamanında yazılıyor ve reboot'ta sıfırlanıyor. Kalıcılık S11'de (`maya-edid.service` önerisi) | S01 |
-| Scanout FB formatı / modifier | — | S02 |
-| VA import yolu (DRM_PRIME_2 / EGL) | — | S02 |
-| SPS yolu (packed / rewrite) | — | S02 |
-| Hız kontrolü yolu (CQP / VBR) | — | S02 |
+| Scanout FB formatı / modifier | TearFree on: XR24, 2944×1840, `0x0200000010401b04` (GFX11 TILE 27, **DCC yok**, 1 düzlem, pitch 11776), 2 buffer. TearFree off/auto: ortak 4864×1840, 3 düzlem DCC (desteklenmez) | S02 |
+| VA import yolu (DRM_PRIME_2 / EGL) | **DRM_PRIME_2 doğrudan** (descriptor.fourcc = VA_FOURCC_BGRX + PixelFormat özniteliği). EGL gereksiz | S02 |
+| SPS yolu (packed / rewrite) | **Packed VPS/SPS/PPS + her karede packed slice header** (Mesa slice header olmadan hiç header yazmıyor). Rewrite yok. Hizalama 64×16 | S02 |
+| Hız kontrolü yolu (CQP / VBR) | **CQP + host RC** (kare başı QP doğrulandı). VBR yedeği ince ayarsız | S02 |
 | Tablet modeli / Android sürümü / SoC | Lenovo Idea Tab Pro / ? / Dimensity 8300 | Faz 1, S03 |
 | Tablet HEVC çözücü adı | — | S03 |
 | Codec (HEVC / AV1) | HEVC (geçici) | S03 |
@@ -43,7 +43,8 @@
 | Panel modu (120 / 60 Hz) | — | S03 |
 | Taşıma (adb / AOA) | adb (geçici) | S04 |
 | Android SDK / NDK / AGP sürümleri | — | S03 |
-| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info` | Her oturum |
+| VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
+| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool` | Her oturum |
 
 ## Oturum Kayıtları
 
@@ -68,6 +69,59 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S02 — Yakalama ve kodlama fizibilitesi — 2026-11-19 — ✅
+**Yapılanlar:**
+- Spike'lar:
+  - `spikes/S02-common/` (`kms_util.h`, `activity.sh`, `vout.sh`)
+  - `S02-fbprobe` (fbprobe + `run_g3.sh`, `run_g13.sh`)
+  - `S02-vaenc` (libva HEVC probe + `run_g5_modes.sh`)
+  - `S02-xdamage`
+  - `S02-setup` (ayrıcalık kurulumu, `recap.sh`, `dpm_high_test.sh`)
+  - `S02-streams` (test akışı üretici)
+- vaenc'teki iki hata düzeltildi: VA fourcc (BGRX), packed header sırası. Asıl kök neden Mesa'nın slice header şartı.
+- Mesa 25.2.8 kaynağı incelendi: `radeon_vcn_enc.c`, `picture_hevc_enc.c`, `radeon_vcn_enc_1_2.c`.
+- 6 ölçüm belgesi (G3, G4, G5, G11, G12, G13) ve 18 test akışı (`docs/olcumler/test-akislari/`, README commit'li) üretildi.
+- karar.md: K-04, K-05, K-08, K-09, K-10, K-23, §3.2, §6, §13. planlama.md §3.4 ve §4 S07 güncellendi. S06, S07 ve S13 prompt'ları güncellendi.
+
+**Kanıt (komut → sonuç):**
+- G4: kmsgrab → hevc_vaapi, 1199 kare/20 s, CPU %4.6. Kare PNG'si görsel olarak doğru.
+- G5: `run_g5_modes.sh` → native p50 9.09 ms (auto), `dpm_high_test.sh` → 3.81 ms. 1472×920: 2.76 / 1.32 ms.
+- G11: FFmpeg çıktısının trace_headers'ında `sps_max_dec_pic_buffering_minus1=1`, `reorder=0`, `latency=0`, BT.709 limited.
+- G12: QP 22/30/40 → 82/34/7 KB.
+- G13: tekrar %0.67 (eDP 144) / %0.44 (eDP 60).
+- Durağan masaüstü: 25 s'de 56 flip (%3.7, kısa patlamalar).
+
+**Ölçüm özetleri:** `docs/olcumler/G3-scanout-fb.md`, `G4-va-import.md`, `G5-encode-suresi.md`, `G11-sps-vui.md`, `G12-kare-basi-qp.md`, `G13-karisik-kadans.md`, `test-akislari/README.md`, `ekler/vainfo-amd.txt`
+
+**Önemli bulgular (mimariyi etkiledi):**
+1. **Mutter X11 tam ekran hasarı:** eDP'deki her hareket DP-5 flip'i üretiyor, XDamage de ayırt etmiyor. Aynı içerikli kare 117 B. K-05 güncellendi. GPU karo-farkı S13'te opsiyonel.
+2. **VCN saati darboğaz:** DPM auto'da vclk 800 MHz'te kalıyor (native 9.1 ms). Yüksek saatte 3.8 ms. S07'de `ClockBoost` mekanizması.
+3. **Mesa VCN parametre setlerini kendisi yazmıyor:** packed VPS/SPS/PPS + **packed slice header** şart. Mesa SPS alanlarını ayrıştırıp yeniden yazıyor, DPB ve VUI kontrolü bizde.
+4. **Hizalama 64×16.** FFmpeg 6.1 hevc_vaapi 2208×1380'de kırpmayı yanlış yazıyor (2240×1388). Kendi header yazıcımız doğru yazmalı (S07 doğrulaması).
+5. **AV1 kodlaması HEVC'den ≈%10 hızlı** (kaba). Codec kararı S03'te G6 ile.
+6. vblank `EBUSY` çıkış açıldıktan sonra geçici, yeniden deneme gerekir. S01'deki "sudo gerekli" yorumu düzeltildi.
+
+**Yapılamayanlar / nedenleri:**
+- Doğrudan libva AV1 spike'ı yazılmadı. FFmpeg ile kaba karşılaştırma yapıldı, belgelendi.
+- vaenc packed slice header göndermiyor, bu yüzden çıktısı çözülemiyor. G11 kanıtı FFmpeg çıktısı ve Mesa kaynağından geldi. Tam header yazıcısı S07'de.
+- VBR yedeği ince ayarlanmadı (birincil CQP).
+
+**Açık sorunlar / riskler:**
+1. VCN saat yükseltme mekanizması belirsiz (stable-pstate ioctl yetkisi / sysfs manual). S07'de denenir.
+2. Kendi conformance window yazımımızın Mesa tarafından doğru uygulanması S07'de doğrulanmalı.
+3. Laptop aktifken VCN'nin sürekli çalışmasının güç maliyeti S13'te ölçülecek.
+
+**Sistemde bırakılan değişiklikler + geri alma:**
+- `spikes/S02-fbprobe/build/fbprobe`, `spikes/S02-vaenc/build/vaenc`, `spikes/S02-setup/build/ffmpeg-kms` üzerinde `cap_sys_admin=ep`. Reboot'ta KALIR (dosya yeteneği). Geri alma: `sudo setcap -r <dosya>` ya da build dizinlerini silmek.
+- `card2-DP-5/status` sahibi `vertex` (reboot'ta root'a döner).
+- `edid_firmware` parametresi set (reboot'ta sıfırlanır). Sanal çıkış KAPALI (`status=off`). eDP 144 Hz. DPM `auto`.
+- apt: `libva-dev`, `vainfo`, `xdotool`.
+
+**Bir sonraki oturuma notlar:**
+- S03 için test akışları hazır: `docs/olcumler/test-akislari/` (yerel, 54 MB). Reboot sonrası da duruyor. Gerekirse `spikes/S02-streams/gen_test_streams.sh` ile yeniden üretilir. Ön koşul: S02 setup betiği yeniden çalıştırılmalı, çünkü chown reboot'ta gider.
+- Sudo adımları betiklenip kullanıcının terminalinde çalıştırılıyor. Dosya yetenekleri yeniden derlemede kaybolur (`recap.sh`).
+- Sıradaki: `sessions/S03-tablet-fizibilitesi.txt`. Tablet USB 3 kabloyla takılı ve USB hata ayıklama açık olmalı.
 
 ### S01 — Altyapı + sanal ekran fizibilitesi — 2026-11-19 — ✅
 **Yapılanlar:**

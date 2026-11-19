@@ -31,7 +31,7 @@
 | S04 | `S04-tasima-fizibilitesi-ve-faz0-kapanisi.txt` | adb vs AOA ölçümü, Faz 0 kapanışı, karar.md kesinleştirme | M0d | G7 | S02, S03 |
 | S05 | `S05-protokol-ve-host-iskeleti.txt` | `maya_proto`, host CMake iskeleti, ortak altyapı, test araçları | M1a | — | S04 |
 | S06 | `S06-host-sanal-cikis-yakalama-kare-saati.txt` | VirtualOutput, KmsPlaneCapture, FramePacer | M1b | — | S05 |
-| S07 | `S07-host-renk-kodlama-hiz-kontrolu.txt` | VA import/VPP, HEVC encoder, RateController, SpsRewriter | M1c | — | S06 |
+| S07 | `S07-host-renk-kodlama-hiz-kontrolu.txt` | VA import/VPP, HEVC encoder, RateController, HevcHeaderWriter (packed VPS/SPS/PPS/slice), VCN saat yükseltme | M1c | — | S06 |
 | S08 | `S08-host-tasima-kontrol-imlec.txt` | AdbClient, soketler, VideoSender, ControlChannel, CursorTracker, Session | M1d + M2 (host) | — | S07 |
 | S09 | `S09-android-istemci-cekirdegi.txt` | Android uygulaması: ağ, çözücü, render, kontrol | M1e + M2 (istemci) | — | S05 (S08 ile paralel olabilir) |
 | S10 | `S10-uctan-uca-entegrasyon-ve-kpi.txt` | E2E birleştirme, telemetri, ilk KPI ölçümü | M1 + M2 kapanışı | — | S08, S09 |
@@ -111,7 +111,7 @@ maya_mirror/
 │   ├── src/output/           # virtual_output.hpp/.cpp
 │   ├── src/capture/          # kms_plane_capture.hpp/.cpp
 │   ├── src/clock/            # frame_pacer.* (saf durum makinesi), frame_loop.* (epoll: XDamage + vblank)
-│   ├── src/encode/           # va_context, frame_converter (IFrameConverter), va_dmabuf_converter | egl_converter, encoder (IEncoder), hevc_encoder, bitio, sps_rewriter, rate_controller, encode_pipeline
+│   ├── src/encode/           # va_context, frame_converter (IFrameConverter), va_dmabuf_converter | egl_converter, encoder (IEncoder), hevc_encoder, bitio, hevc_headers, hevc_sps_parse, rate_controller, gpu_clock_boost, encode_pipeline
 │   ├── src/cursor/           # cursor_tracker.hpp/.cpp
 │   ├── src/transport/        # adb_client, stream_server, video_sender
 │   ├── src/control/          # control_channel.hpp/.cpp
@@ -162,7 +162,10 @@ maya_mirror/
 | Modlar (hepsi @60, CVT-RB) | **2944×1840 (varsayılan, DTD#1, 352.25 MHz)**, 2208×1380 (201.50 MHz), 1960×1224 (160.00 MHz), 1472×920 (92.50 MHz) |
 | Codec | HEVC Main 8-bit 4:2:0. B=0, 1 referans, sonsuz GOP. IDR yalnızca oturum başı, mod değişimi ve `REQUEST_IDR` |
 | SPS / VUI | SPS: `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`. VUI: BT.709 (1/1/1), `video_full_range_flag=0` (G8 aksini göstermedikçe) |
-| Boyut hizalaması | MinCb=8. 1380 → 1384 + conformance window kırpması |
+| Boyut hizalaması | VCN4: coded = align(w,64) × align(h,16) (G11). 2208×1380→2240×1392, 1960×1224→1984×1232, 1472×920→1472×928. Kırpma host'un packed SPS conformance window'unda |
+| Header yolu | Packed VPS+SPS+PPS (IDR) + **her karede packed slice header** (G11). Mesa SPS alanlarını ayrıştırıp yeniden yazar |
+| VCN saati | Akış aktifken yükseltilir (G5: native 9.1 → 3.8 ms). Mekanizma S07'de (stable-pstate ioctl → sysfs manual vclk → yok) |
+| Aynı içerikli kareler | Mutter X11 tam ekran hasarı yüzünden eDP hareketi DP-5 karesi üretir (G3). Kodlanıp gönderilir (117 B). GPU karo-farkı S13'te opsiyonel |
 | DRM kartı | `card2` sabit yazılmaz. AMD (PCI vendor `0x1002`) kartı dinamik bulunur |
 | Hız kontrolü | Host tarafı, VA CQP + kare başı QP (G12 başarısızsa VBR yedeği) |
 | Ortalama hedef | `max(20, 40 × r)` Mbps, burada `r = (w·h)/(2944·1840)` |
@@ -283,9 +286,10 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
     - Low-delay P, B=0, sonsuz GOP
     - `request_idr()`, kare başı QP (CQP)
     - MaxFrameSize yalnızca VBR yedeğinde (G12 CQP'yi doğrulamadıysa)
-    - packed header ya da `SpsRewriter` (G11'e göre)
+    - packed VPS/SPS/PPS + her karede packed slice header (`HevcHeaderWriter`, G11)
+    - VCN saat yükseltme `ClockBoost` (G5)
   - `RateController`: saf algoritma, TDD. Hedef/tavan formülleri §3.4. IDR ve iyileştirme muafiyeti. QP sınırları.
-  - `BitWriter` / `SpsRewriter`: TDD. Yazılan SPS geri ayrıştırılır ve VUI alanları doğrulanır.
+  - `BitWriter` / `HevcHeaderWriter` / SPS ayrıştırıcı (doğrulayıcı): TDD. Yazılan SPS geri ayrıştırılır, DPB, VUI ve kırpma alanları doğrulanır.
   - Entegrasyon testi `encode_smoke`: yakala → kodla → `.hevc` dosyası
   - `ffprobe -show_frames` ve `trace_headers` ile doğrulama: B-kare yok, VUI doğru, P-kare tavanı aşılmıyor
   - Kare başı süre logu

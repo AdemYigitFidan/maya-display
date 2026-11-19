@@ -1,0 +1,141 @@
+Splitting the commandline.
+Reading option '-hide_banner' ... matched as option 'hide_banner' (do not show program banner) with argument '1'.
+Reading option '-v' ... matched as option 'v' (set logging level) with argument 'debug'.
+Reading option '-y' ... matched as option 'y' (overwrite output files) with argument '1'.
+Reading option '-device' ... matched as AVOption 'device' with argument '/dev/dri/card2'.
+Reading option '-f' ... matched as option 'f' (force format) with argument 'kmsgrab'.
+Reading option '-crtc_id' ... matched as AVOption 'crtc_id' with argument '368'.
+Reading option '-framerate' ... matched as AVOption 'framerate' with argument '60'.
+Reading option '-i' ... matched as output url with argument '-'.
+Reading option '-vf' ... matched as option 'vf' (set video filters) with argument 'hwmap=derive_device=vaapi,scale_vaapi=format=nv12'.
+Reading option '-c:v' ... matched as option 'c' (codec name) with argument 'hevc_vaapi'.
+Reading option '-bf' ... matched as AVOption 'bf' with argument '0'.
+Reading option '-g' ... matched as AVOption 'g' with argument '100000'.
+Reading option '-rc_mode' ... matched as AVOption 'rc_mode' with argument 'CQP'.
+Reading option '-qp' ... matched as AVOption 'qp' with argument '24'.
+Reading option '-async_depth' ... matched as AVOption 'async_depth' with argument '1'.
+Reading option '-t' ... matched as option 't' (record or transcode "duration" seconds of audio/video) with argument '20'.
+Reading option '/tmp/claude-1000/-home-vertex-dev-project-maya-mirror/1418fc2b-c582-4865-bd3c-0751553a0b96/scratchpad/s02/g4.hevc' ... matched as output url.
+Finished splitting the commandline.
+Parsing a group of options: global .
+Applying option hide_banner (do not show program banner) with argument 1.
+Applying option v (set logging level) with argument debug.
+Applying option y (overwrite output files) with argument 1.
+Successfully parsed a group of options.
+Parsing a group of options: input url -.
+Applying option f (force format) with argument kmsgrab.
+Successfully parsed a group of options.
+Opening an input file: -.
+[AVHWDeviceContext @ 0x5f939f630480] Opened DRM device /dev/dri/card2: driver amdgpu version 3.64.0.
+[kmsgrab @ 0x5f939f62ffc0] Plane 43: CRTC 0 FB 0.
+[kmsgrab @ 0x5f939f62ffc0] Plane 96: CRTC 0 FB 0.
+[kmsgrab @ 0x5f939f62ffc0] Plane 149: CRTC 368 FB 443.
+[kmsgrab @ 0x5f939f62ffc0] Using plane 149 to locate framebuffers.
+[kmsgrab @ 0x5f939f62ffc0] Template framebuffer is 443: 2944x1840 format 34325258 modifier 200000010401b04 flags 2.
+[kmsgrab @ 0x5f939f62ffc0] Format is bgr0, from DRM format 34325258 modifier 200000010401b04.
+[kmsgrab @ 0x5f939f62ffc0] All info found
+[kmsgrab @ 0x5f939f62ffc0] rfps: 59.000000 0.005018
+    Last message repeated 1 times
+[kmsgrab @ 0x5f939f62ffc0] rfps: 60.000000 0.000661
+    Last message repeated 1 times
+[kmsgrab @ 0x5f939f62ffc0] rfps: 120.000000 0.002644
+    Last message repeated 1 times
+[kmsgrab @ 0x5f939f62ffc0] rfps: 240.000000 0.010575
+[kmsgrab @ 0x5f939f62ffc0] rfps: 59.940060 0.000397
+    Last message repeated 1 times
+Input #0, kmsgrab, from 'fd:':
+  Duration: N/A, start: 1795104352.709170, bitrate: N/A
+  Stream #0:0, 21, 1/1000000: Video: wrapped_avframe, 1 reference frame, drm_prime, 2944x1840, 0/1, 59.94 tbr, 1000k tbn
+Successfully opened the file.
+Parsing a group of options: output url /tmp/claude-1000/-home-vertex-dev-project-maya-mirror/1418fc2b-c582-4865-bd3c-0751553a0b96/scratchpad/s02/g4.hevc.
+Applying option vf (set video filters) with argument hwmap=derive_device=vaapi,scale_vaapi=format=nv12.
+Applying option c:v (codec name) with argument hevc_vaapi.
+Applying option t (record or transcode "duration" seconds of audio/video) with argument 20.
+Successfully parsed a group of options.
+Opening an output file: /tmp/claude-1000/-home-vertex-dev-project-maya-mirror/1418fc2b-c582-4865-bd3c-0751553a0b96/scratchpad/s02/g4.hevc.
+[out#0/hevc @ 0x5f939f632200] No explicit maps, mapping streams automatically...
+[vost#0:0/hevc_vaapi @ 0x5f939f6338c0] Created video stream from input stream 0:0
+[AVFilterGraph @ 0x5f939f634600] Setting 'derive_device' to value 'vaapi'
+[AVFilterGraph @ 0x5f939f634600] Setting 'format' to value 'nv12'
+[file @ 0x5f939f63e680] Setting default whitelist 'file,crypto,data'
+Successfully opened the file.
+Stream mapping:
+  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> hevc (hevc_vaapi))
+[AVFilterGraph @ 0x5f939f6359c0] Setting 'derive_device' to value 'vaapi'
+[AVFilterGraph @ 0x5f939f6359c0] Setting 'format' to value 'nv12'
+detected 16 logical cores
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] Setting 'video_size' to value '2944x1840'
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] Setting 'pix_fmt' to value '179'
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] Setting 'time_base' to value '1/1000000'
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] Setting 'pixel_aspect' to value '0/1'
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] Setting 'frame_rate' to value '60000/1001'
+[graph 0 input from stream 0:0 @ 0x5f939f641e00] w:2944 h:1840 pixfmt:drm_prime tb:1/1000000 fr:60000/1001 sar:0/1
+[format @ 0x5f939f642500] Setting 'pix_fmts' to value 'vaapi'
+[AVFilterGraph @ 0x5f939f6359c0] query_formats: 6 queried, 5 merged, 0 already done, 0 delayed
+[Parsed_hwmap_0 @ 0x5f939f634a00] Configure hwmap drm_prime -> vaapi.
+[AVHWDeviceContext @ 0x5f939f634c40] Using render node /dev/dri/renderD129 in place of non-render DRM device.
+[AVHWDeviceContext @ 0x5f939f634c40] libva: VA-API version 1.20.0
+[AVHWDeviceContext @ 0x5f939f634c40] libva: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+[AVHWDeviceContext @ 0x5f939f634c40] libva: Found init function __vaDriverInit_1_20
+[AVHWDeviceContext @ 0x5f939f634c40] libva: va_openDriver() returns 0
+... [trimmed: 34169 lines total; kept kmsgrab/hwmap/format lines + tail] ...
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19722268).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19738995).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19738995).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19755726).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19755726).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19772461).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19772461).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19789190).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19789190).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19805922).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19805922).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19822647).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19822647).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19839376).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19839376).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19856123).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19856123).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19872867).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19872867).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19889598).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19889598).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19906324).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19906324).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19923053).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19923053).
+frame= 1194 fps= 61 q=-0.0 size=    9728kB time=00:00:19.91 bitrate=4000.6kbits/s dup=12 drop=0 speed=1.02x    [hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19939781).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19939781).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19956509).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19956509).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19973246).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19973246).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (19989975).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (19989975).
+[hwmap @ 0x5f939f634500] Filter input: drm_prime, 2944x1840 (20006705).
+[hwmap @ 0x5f939f634500] Filter output: vaapi, 2944x1840 (20006705).
+frame= 1199 fps= 61 q=-0.0 Lsize=   10021kB time=00:00:19.98 bitrate=4107.3kbits/s dup=12 drop=0 speed=1.02x    
+[in#0/kmsgrab @ 0x5f939f62fec0] Terminating demuxer thread
+[in#0/kmsgrab @ 0x5f939f62fec0] Input file #0 (fd:):
+[in#0/kmsgrab @ 0x5f939f62fec0]   Input stream #0:0 (video): 1189 packets read (570720 bytes); 1188 frames decoded; 0 decode errors; 
+[in#0/kmsgrab @ 0x5f939f62fec0]   Total: 1189 packets (570720 bytes) demuxed
+[AVHWFramesContext @ 0x5f939f8533c0] Destroy surface 0x14.
+[Parsed_scale_vaapi_1 @ 0x5f939f641b00] Filter output: vaapi, 2944x1840 (20006705), mode: HQ.
+[out_0_0 @ 0x5f939f642380] EOF on sink link out_0_0:default.
+No more output streams to write to, finishing.
+[vist#0:0/wrapped_avframe @ 0x5f939f632800] Decoder thread received EOF packet
+[vist#0:0/wrapped_avframe @ 0x5f939f632800] Decoder returned EOF, finishing
+[vist#0:0/wrapped_avframe @ 0x5f939f632800] Terminating decoder thread
+[out#0/hevc @ 0x5f939f632200] All streams finished
+[out#0/hevc @ 0x5f939f632200] Terminating muxer thread
+[AVIOContext @ 0x5f939f634600] Statistics: 10261401 bytes written, 0 seeks, 40 writeouts
+[out#0/hevc @ 0x5f939f632200] Output file #0 (/tmp/claude-1000/-home-vertex-dev-project-maya-mirror/1418fc2b-c582-4865-bd3c-0751553a0b96/scratchpad/s02/g4.hevc):
+[out#0/hevc @ 0x5f939f632200]   Output stream #0:0 (video): 1199 frames encoded; 1199 packets muxed (10261401 bytes); 
+[out#0/hevc @ 0x5f939f632200]   Total: 1199 packets (10261401 bytes) muxed
+[out#0/hevc @ 0x5f939f632200] video:10021kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: 0.000000%
+frame= 1199 fps= 61 q=-0.0 Lsize=   10021kB time=00:00:19.98 bitrate=4107.3kbits/s dup=12 drop=0 speed=1.02x    
+[hevc_vaapi @ 0x5f939f633cc0] Freed output buffer 0x10
+[in#0/kmsgrab @ 0x5f939f62fec0] Terminating demuxer thread
+[in#0/kmsgrab @ 0x5f939f62fec0] Input file #0 (fd:):
+[in#0/kmsgrab @ 0x5f939f62fec0]   Input stream #0:0 (video): 1189 packets read (570720 bytes); 1188 frames decoded; 0 decode errors; 
+[in#0/kmsgrab @ 0x5f939f62fec0]   Total: 1189 packets (570720 bytes) demuxed

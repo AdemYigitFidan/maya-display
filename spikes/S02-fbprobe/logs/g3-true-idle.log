@@ -1,0 +1,20 @@
+card=/dev/dri/card2 conn=DP-5 crtc_id=368 crtc_index=1 plane_id=149
+crtc x=0 y=0 mode= 2944x1840@60
+[t=0.000s] plane src=0,0 2944x1840 -> crtc=0,0 2944x1840
+[t=0.000s] new fb 445: 2944x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010401b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=0 DCC_RETILE=0 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=0 DCC_INDEPENDENT_128B=0 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=1 handles=1 [0: pitch=11776 offset=0]
+[t=11.414s] new fb 437: 2944x1840 fourcc=XR24 flags=0x2 modifier=0x0200000010401b04
+  AMD: TILE_VERSION=4 TILE=27 DCC=0 DCC_RETILE=0 DCC_PIPE_ALIGN=0 DCC_INDEPENDENT_64B=0 DCC_INDEPENDENT_128B=0 DCC_MAX_COMPRESSED_BLOCK=0 DCC_CONSTANT_ENCODE=0 PIPE_XOR_BITS=2 BANK_XOR_BITS=0 PACKERS=2 RB=0 PIPE=0
+  planes(pitches)=1 handles=1 [0: pitch=11776 offset=0]
+
+== summary ==
+vblanks=1497 changes=56 unique_fb_ids=2: 445 437
+mean_vblank_interval_ms=16.7111
+change intervals=55 p50_ms=16.711 p95_ms=16.719 outside_16.7+-1ms=0.055
+histogram (1 ms buckets, non-empty):
+  [16,17) ms: 52
+  [50,51) ms: 1
+  [868,869) ms: 1
+  [5999,6000) ms: 1
+damage events=3 hit_virtual_rect=3 full_screen_rects=3 area_all_MP=26.8 area_hit_MP=16.3
