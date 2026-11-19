@@ -1,0 +1,67 @@
+===== aoa all chunk=65536
+[aoa] candidate 17ef:201c serial='HA2A6G5W'
+[aoa] GET_PROTOCOL (51) -> version 2
+[aoa] SEND_STRING (52) idx 0 manufacturer = "MayaMirror" -> ok
+[aoa] SEND_STRING (52) idx 1 model        = "Bench" -> ok
+[aoa] SEND_STRING (52) idx 2 description  = "maya bench" -> ok
+[aoa] SEND_STRING (52) idx 3 version      = "1" -> ok
+[aoa] SEND_STRING (52) idx 4 uri          = "" -> ok
+[aoa] SEND_STRING (52) idx 5 serial       = "0" -> ok
+[aoa] START (53) -> ok
+[aoa] waiting for re-enumeration as 18d1:2d00/2d01 ...
+[aoa] found accessory device 18d1:2d01 bus 1 addr 10
+[aoa] claimed interface 0, bulk IN 0x81, bulk OUT 0x01, speed 480 Mbps (high, USB2)
+connected: aoa (libusb bulk), 480 Mbps (high, USB2)
+
+== tbench  mode=aoa  chunk=65536  [aoa (libusb bulk), 480 Mbps (high, USB2)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+rtt:rtt_us                           1000        203        567       1146    4363597     1.1    4.4
+burst_256000:ack_latency_us           500      19279      30605      98181     161467     2.4   11.1
+burst_1.04858e+06:ack_latency_us      500      94541     199685     353994     394935     2.0   59.4
+burst_2.09715e+06:ack_latency_us      500     207277     344909     492099     545171     2.5  116.5
+throughput:                        blocks=138.00 MB_per_s=9.63 MiB_per_s=9.18 elapsed_s=30.06   cpu=2.1% wall=30.1s
+cursor:ctrl_rtt_during_video_us      2939       6044      41971      87719     168285     3.8   27.7
+cursor:ctrl_rtt_idle_us               380       1306      19214      49238      63429     3.8   27.7
+cursor:video_ack_latency_us           100     226589     347635     457294     589117     3.8   27.7
+wrote results/aoa-all-chunk65536.json
+===== aoa all chunk=0
+[aoa] found accessory device 18d1:2d01 bus 1 addr 10
+[aoa] device already in accessory mode, skipping handshake
+[aoa] claimed interface 0, bulk IN 0x81, bulk OUT 0x01, speed 480 Mbps (high, USB2)
+connected: aoa (libusb bulk), 480 Mbps (high, USB2)
+
+== tbench  mode=aoa  chunk=0  [aoa (libusb bulk), 480 Mbps (high, USB2)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+rtt:rtt_us                           1000       1147       6555      55789      60036     5.5    2.0
+burst_256000:ack_latency_us           500      18189      65182     164085     318493     1.4   14.7
+burst_1.04858e+06:ack_latency_us      500      85312     184040     296997     440361     0.7   53.1
+burst_2.09715e+06:ack_latency_us      500     188506     333503     460822     534111     0.7  107.8
+throughput:                        blocks=146.00 MB_per_s=10.20 MiB_per_s=9.73 elapsed_s=30.01   cpu=0.7% wall=30.0s
+cursor:ctrl_rtt_during_video_us      2755     121765     269800     407076     505834     2.2   27.2
+cursor:ctrl_rtt_idle_us               515       1671      19224      51463      71233     2.2   27.2
+cursor:video_ack_latency_us           100     200702     356187     471474     507634     2.2   27.2
+wrote results/aoa-all-chunk0.json
+===== aoa cursor chunk=32768
+[aoa] found accessory device 18d1:2d01 bus 1 addr 10
+[aoa] device already in accessory mode, skipping handshake
+[aoa] claimed interface 0, bulk IN 0x81, bulk OUT 0x01, speed 480 Mbps (high, USB2)
+connected: aoa (libusb bulk), 480 Mbps (high, USB2)
+
+== tbench  mode=aoa  chunk=32768  [aoa (libusb bulk), 480 Mbps (high, USB2)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+cursor:ctrl_rtt_during_video_us      3205       4135      38152      80870     118465     5.3   29.8
+cursor:ctrl_rtt_idle_us               373       1268      18915      54490      75809     5.3   29.8
+cursor:video_ack_latency_us           100     260869     376615     411302     450983     5.3   29.8
+wrote results/aoa-cursor-chunk32768.json
+===== aoa cursor chunk=131072
+[aoa] found accessory device 18d1:2d01 bus 1 addr 10
+[aoa] device already in accessory mode, skipping handshake
+[aoa] claimed interface 0, bulk IN 0x81, bulk OUT 0x01, speed 480 Mbps (high, USB2)
+connected: aoa (libusb bulk), 480 Mbps (high, USB2)
+
+== tbench  mode=aoa  chunk=131072  [aoa (libusb bulk), 480 Mbps (high, USB2)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+cursor:ctrl_rtt_during_video_us      3012      10390      57886     120641     186239     3.9   28.2
+cursor:ctrl_rtt_idle_us               372       1441      24669      56125      68416     3.9   28.2
+cursor:video_ack_latency_us           100     211839     367453     540697     580073     3.9   28.2
+wrote results/aoa-cursor-chunk131072.json

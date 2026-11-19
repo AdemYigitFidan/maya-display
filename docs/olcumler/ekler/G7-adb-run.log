@@ -1,0 +1,84 @@
+===== adb all chunk=65536
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27183 tcp:27183 -> exit 0
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27184 tcp:27184 -> exit 0
+Stopping: dev.mayamirror.bench
+Starting: Intent { cmp=dev.mayamirror.bench/.BenchActivity (has extras) }
+[adb] launched dev.mayamirror.bench -> exit 0
+waiting for tablet (video 127.0.0.1:27183, control 127.0.0.1:27184, up to 60 s) ...
+[adb] video connected
+[adb] control connected
+connected: adb (TCP via adb reverse)
+
+== tbench  mode=adb  chunk=65536  [adb (TCP via adb reverse)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+rtt:rtt_us                           1000       1682       4809       8180      12364     4.0    2.0
+burst_256000:ack_latency_us           500      11631      14142      18672      27123     2.6    6.0
+burst_1.04858e+06:ack_latency_us      500      39594      41946      44811      47557     2.3   19.9
+burst_2.09715e+06:ack_latency_us      500      94479      98659     105005     133503     1.4   46.0
+throughput:                        blocks=358.00 MB_per_s=24.70 MiB_per_s=23.55 elapsed_s=30.40   cpu=1.3% wall=30.4s
+cursor:ctrl_rtt_during_video_us      1125      41373      70789      84549      90363     2.6   12.5
+cursor:ctrl_rtt_idle_us               374       3855       7772      59747      61500     2.6   12.5
+cursor:video_ack_latency_us           100      95448     100886     105347     107237     2.6   12.5
+wrote results/adb-all-chunk65536.json
+===== adb all chunk=0
+27183
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27183 tcp:27183 -> exit 0
+27184
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27184 tcp:27184 -> exit 0
+Stopping: dev.mayamirror.bench
+Starting: Intent { cmp=dev.mayamirror.bench/.BenchActivity (has extras) }
+[adb] launched dev.mayamirror.bench -> exit 0
+waiting for tablet (video 127.0.0.1:27183, control 127.0.0.1:27184, up to 60 s) ...
+[adb] video connected
+[adb] control connected
+connected: adb (TCP via adb reverse)
+
+== tbench  mode=adb  chunk=0  [adb (TCP via adb reverse)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+rtt:rtt_us                           1000       1356       3918       6653      11356     2.5    2.0
+burst_256000:ack_latency_us           500      11479      13497      16837      20876     2.5    6.0
+burst_1.04858e+06:ack_latency_us      500      39886      41633      47286      62716     1.7   20.1
+burst_2.09715e+06:ack_latency_us      500      91413      94284      98991     101195     1.2   44.9
+throughput:                        blocks=351.00 MB_per_s=24.24 MiB_per_s=23.12 elapsed_s=30.36   cpu=1.0% wall=30.4s
+cursor:ctrl_rtt_during_video_us      1140      42120      72994      85108      96060     2.4   12.6
+cursor:ctrl_rtt_idle_us               367       4069      20458      60454      64807     2.4   12.6
+cursor:video_ack_latency_us           100      94817      99487     107612     108496     2.4   12.6
+wrote results/adb-all-chunk0.json
+===== adb cursor chunk=32768
+27183
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27183 tcp:27183 -> exit 0
+27184
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27184 tcp:27184 -> exit 0
+Stopping: dev.mayamirror.bench
+Starting: Intent { cmp=dev.mayamirror.bench/.BenchActivity (has extras) }
+[adb] launched dev.mayamirror.bench -> exit 0
+waiting for tablet (video 127.0.0.1:27183, control 127.0.0.1:27184, up to 60 s) ...
+[adb] video connected
+[adb] control connected
+connected: adb (TCP via adb reverse)
+
+== tbench  mode=adb  chunk=32768  [adb (TCP via adb reverse)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+cursor:ctrl_rtt_during_video_us       936      34564      59639      69660      74803     2.8   10.9
+cursor:ctrl_rtt_idle_us               377       3712       7171      51420      57778     2.8   10.9
+cursor:video_ack_latency_us           100      78731      82355      89101      89640     2.8   10.9
+wrote results/adb-cursor-chunk32768.json
+===== adb cursor chunk=131072
+27183
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27183 tcp:27183 -> exit 0
+27184
+[adb] /home/vertex/Android/Sdk/platform-tools/adb -s HA2A6G5W reverse tcp:27184 tcp:27184 -> exit 0
+Stopping: dev.mayamirror.bench
+Starting: Intent { cmp=dev.mayamirror.bench/.BenchActivity (has extras) }
+[adb] launched dev.mayamirror.bench -> exit 0
+waiting for tablet (video 127.0.0.1:27183, control 127.0.0.1:27184, up to 60 s) ...
+[adb] video connected
+[adb] control connected
+connected: adb (TCP via adb reverse)
+
+== tbench  mode=adb  chunk=131072  [adb (TCP via adb reverse)]
+test / metric (us)                      n        p50        p90        p99        max   cpu%  wall_s
+cursor:ctrl_rtt_during_video_us       943      34506      59049      69385      75991     2.6   11.0
+cursor:ctrl_rtt_idle_us               374       3755      14377      51901      56056     2.6   11.0
+cursor:video_ack_latency_us           100      78857      83443      88956     111347     2.6   11.0
+wrote results/adb-cursor-chunk131072.json

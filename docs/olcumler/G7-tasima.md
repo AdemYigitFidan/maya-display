@@ -9,7 +9,7 @@
 - **Araçlar:**
   - `spikes/S04-transport/host/tbench` (C++20)
   - `spikes/S04-transport/android` (`dev.mayamirror.bench`)
-  - ham sonuçlar: `spikes/S04-transport/host/results/*.json|log`
+  - ham sonuçlar: `spikes/S04-transport/host/results/` (yerel, gitignore) ve özet loglar `docs/olcumler/ekler/G7-adb-run.log`, `G7-aoa-run.log`
 - **Sonuç:** ❌ **Ölçütler USB 2.0'da fizik gereği tutmuyor** (her iki taşıma için). K-12 tek seçim ölçütüne göre **adb birincil** (AOA hiçbir ölçütü karşılamıyor, adb'den daha kötü). **Ek karar:** bağlantı hızına duyarlı hız kontrolü profili (aşağıda).
 
 ## Sonuçlar (µs → ms, 500 örnek; RTT 1000; imleç 100 × 2 MB IDR)
