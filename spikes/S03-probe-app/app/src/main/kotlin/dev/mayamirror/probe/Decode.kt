@@ -75,12 +75,14 @@ object Decode {
             f.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             f.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
             applied.put("max-input-size=4MiB").put("bt709/limited/sdr")
-            if (p.cfg >= 1) { f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1); applied.put("low-latency=1") }
-            if (p.cfg >= 2) {
-                f.setInteger("vdec-lowlatency", 1); applied.put("vdec-lowlatency=1")
+            // cfg: 0 none | 1 low-latency | 2 low-latency+vdec-lowlatency+operating-rate | 3 = 2 + MTK cpu boost | 4 operating-rate only
+            if (p.cfg in 1..3) { f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1); applied.put("low-latency=1") }
+            if (p.cfg in 2..3) { f.setInteger("vdec-lowlatency", 1); applied.put("vdec-lowlatency=1") }
+            if (p.cfg in 2..4) {
                 if (!retryPriority) { f.setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt()); applied.put("operating-rate=32767") }
                 else { f.setInteger(MediaFormat.KEY_PRIORITY, 0); applied.put("priority=0 (operating-rate rejected)") }
             }
+            if (p.cfg == 3) { f.setInteger("vendor.mtk.vdec.cpu.boost.mode.value", 1); applied.put("vendor.mtk.vdec.cpu.boost.mode.value=1") }
             return f
         }
 

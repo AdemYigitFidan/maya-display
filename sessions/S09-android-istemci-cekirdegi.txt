@@ -67,14 +67,16 @@ Tablet uygulamasının sıcak yolunu yazmak: soket → AMediaCodec (düşük gec
   - Video okuma iş parçacığı (`setpriority` / `THREAD_PRIORITY_URGENT_DISPLAY` eşdeğeri): `StreamReassembler` + 4 × 2 MB havuz.
   - VIDEO_AU → SPSC kuyruk (kapasite 4) → decoder. Kontrol mesajları → `control_client`.
 - `decoder.{hpp,cpp}`:
-  - `AMediaCodec_createCodecByName` (DecoderSelector sonucu, ör. `c2.mtk.hevc.decoder`)
+  - `AMediaCodec_createCodecByName` (DecoderSelector sonucu: **`c2.mtk.hevc.decoder.lowlatency`**, yedek `c2.mtk.hevc.decoder`; G6)
   - AMediaFormat:
     - mime, width/height = CONFIG enc_w/h
     - `"low-latency"=1`, `"vdec-lowlatency"=1`
     - `"operating-rate"=32767` (desteklenmiyorsa `"priority"=0`)
     - `"max-input-size"=2097152`
     - `color-standard` BT709, `color-range` (K-07), `color-transfer` SDR
-    - S03'te bulunan ek `vendor.mtk.*` anahtarları (K-16)
+    - S03 bulgusu: doğrudan bir vendor low-latency anahtarı yok. Asıl etki `operating-rate`'ten geliyor. `vendor.mtk.vdec.cpu.boost.mode.value` S13'e bırakıldı. `vendor.mtk.ext.vdec.vpp.*` kapalı kalır.
+    - S03 probe referansları: `spikes/S03-probe-app/app/src/main/kotlin/dev/mayamirror/probe/{Decode,Parser,Caps}.kt`. AU sınırı: VCL + `first_slice_segment_in_pic_flag`; NAL 36/37/38/40 mevcut AU'ya aittir.
+    - **Yeniden doğrulama (G8, zorunlu):** `color_bars_{limited,full}_tag` desenleri GLES (AImageReader/EGLImage/OES) yolunda screencap ile ölçülür (`spikes/S03-probe-app/analyze_png.py color`). Full yanlışsa karar.md K-07 limited'e çevrilir ve host VPP/VUI bayrağı değişir.
   - Çıkış yüzeyi = AImageReader'ın ANativeWindow'u.
   - Async: `AMediaCodec_setAsyncNotifyCallback`. Input hazır → kuyruktan AU, PTS = seq.
   - Hata veya bozuk kare → flush + REQUEST_IDR (reason = 1).

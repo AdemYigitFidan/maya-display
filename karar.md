@@ -67,7 +67,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 
 **Kritik oran:** Tablet PPI / laptop PPI = 273.4 / 136.8 ≈ **2.0**. Tablette 1:1 gösterilen bir arayüz, laptoptakinin fiziksel olarak tam yarısı boyutunda görünür. Büyütme kararı (K-03) bu orana dayanır.
 
-**Dimensity 8300 çözücüsü:** MediaTek ürün sayfasına göre H.264, HEVC, VP9 ve **4K AV1** donanım çözme destekleniyor [DOĞRULANDI]. 2944×1840@60 saniyede 325 MP eder, bu da 4K60'tan (498 MP/s) düşüktür. Gerçek `areSizeAndRateSupported` sonucu cihazda ölçülecek [FAZ-0 TESTİ].
+**Dimensity 8300 çözücüsü:** MediaTek ürün sayfasına göre H.264, HEVC, VP9 ve **4K AV1** donanım çözme destekleniyor [DOĞRULANDI]. 2944×1840@60 saniyede 325 MP eder, bu da 4K60'tan (498 MP/s) düşüktür. Cihazda ölçüldü [DOĞRULANDI, G6]: Android 16 (API 36), `mt6897`/MT8792. HEVC, AV1 ve H.264 için 4 modun hepsi 60 fps donanımda çözülüyor. Ayrı düşük gecikmeli bileşenler var: `c2.mtk.{hevc,av1,avc}.decoder.lowlatency`.
 
 ---
 
@@ -123,7 +123,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 | vblank → yakalama başlangıcı | < 0.5 ms | < 0.5 ms |
 | VPP + HEVC encode (VCN4) — **ölçüldü (G5):** VCN saati yüksekken / varsayılan DPM'de | **3.8 / 9.1 ms** (p50) | **1.3 / 2.8 ms** |
 | USB transfer (tipik P-kare 20–150 KB) | 0.5–2 ms | < 1 ms |
-| HEVC decode (Dimensity 8300) | 4–8 ms | 2–4 ms |
+| HEVC decode (Dimensity 8300) — **ölçüldü (G6)**, cfg2, p50 / p95 | **≈10 / 13 ms** | **≈7 / 10 ms** |
 | GLES geçişi → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) | 1–2 ms | 1–2 ms |
 | SurfaceFlinger + panel vblank (120 Hz) (**KPI dışı**, ekrana çıkış) | 1–8 ms | 1–8 ms |
 | **KPI kapsamı (DP-N vblank → swap)** | **~11–22 ms** | **~6–12 ms** |
@@ -284,8 +284,9 @@ Hedef KPI'lar Bölüm 5'te.
 
 **Karar:**
 - Dönüşüm: **VA-VPP** (radeonsi, GPU shader) ile XRGB8888/ARGB8888'den **NV12**'ye.
-- Varsayılan renk: **BT.709, limited range**. Kodlayıcı VUI'sine (`colour_primaries/transfer/matrix = 1`, `video_full_range_flag = 0`) yazılır. Android çözücüye `KEY_COLOR_STANDARD = BT709` ve `KEY_COLOR_RANGE = LIMITED` verilir.
-- Full range: Faz 0'da Dimensity 8300 + AImageReader/EGL zincirinin `full_range` bayrağını doğru işlediği doğrulanırsa full range'e geçilir [FAZ-0 TESTİ].
+- Varsayılan renk [G8, S03]: **BT.709, full range**. Kodlayıcı VUI'sine (`colour_primaries/transfer/matrix = 1`, `video_full_range_flag = 1`) yazılır. VPP çıkışı `VA_SOURCE_RANGE_FULL`. Android çözücüye `KEY_COLOR_STANDARD = BT709` ve `KEY_COLOR_RANGE = FULL` verilir.
+- Full range [DOĞRULANDI (SurfaceView yolu), G8]: MTK çözücü + HWC, bit akışındaki `video_full_range_flag`'i doğru işliyor. Full etiketli akışta 0/235/255 ayrı seviyelerde, limited akışta 16→0 ve 235→255. Bayrak, `MediaFormat` ipucundan önce geliyor.
+- **Koşul:** Ürünün AImageReader → EGLImage → OES (GLES) yolu için aynı desenle **S09'da yeniden doğrulanır**. Orada yanlışsa tek bayrakla limited'e dönülür.
 - Kroma 4:2:0. VCN4 4:4:4 kodlamaz. Renkli metin saçaklanması, yüksek bit hızı tavanı, idle iyileştirme karesi (K-05) ve 2× tamsayı ölçek ile en aza indirilir.
 
 **Gerekçe:** Limited range, Android çözücü ve render zincirinde en güvenilir yoldur. Full range'in getirdiği küçük doğruluk kazancı, yanlış yorumlanırsa oluşacak bozuk kontrast riskine değmez.
@@ -318,7 +319,11 @@ Hedef KPI'lar Bölüm 5'te.
 
 ### K-09 Codec
 
-**Karar:** **HEVC Main (8-bit, 4:2:0).** Yedekler:
+**Karar [DOĞRULANDI, G5 + G6, S03]:** **HEVC Main (8-bit, 4:2:0).** S03 ölçümleri:
+- AV1, HEVC'ye göre çözmede ≈0 ms, kodlamada ≈0.6 ms iyi. ≥ 2 ms kuralını karşılamıyor.
+- H.264 çözmede ≈1.5–2 ms hızlı, ama aynı SSIM için ≈2–2.3 kat bit gerektiriyor (G6 kalite tablosu). Hareketli içerikte aktarım ve P-kare tavanı kaybı kazancı yiyor.
+
+Yedekler:
 - **AV1:** Faz 0'da A/B ölçülür. Dimensity 8300 AV1 çözüyor, VCN4 AV1 kodluyor. Gecikme ve metin kalitesinde ölçülebilir bir üstünlük çıkarsa birincil olur.
 - **H.264 High @ Level 5.2:** Son çare uyumluluk yedeği.
 
@@ -489,7 +494,12 @@ struct MsgHeader {          // 24 bayt
 
 ### K-16 Çözücü yapılandırması (MediaCodec)
 
-**Karar:** `c2.mtk.hevc.decoder` (donanım) açıkça seçilir. `isHardwareAccelerated` ve `areSizeAndRateSupported(w, h, 60)` kontrol edilir. MediaFormat:
+**Karar [DOĞRULANDI, G6]:** **`c2.mtk.hevc.decoder.lowlatency`** açıkça seçilir. Yalnız bu bileşen `FEATURE_LowLatency` bildiriyor; gecikmesi normal bileşenle eşit. Yedek: `c2.mtk.hevc.decoder`. `isHardwareAccelerated` ve `areSizeAndRateSupported(w, h, 60)` kontrol edilir.
+- Ölçüm (native, cfg2): p50 ≈10, p95 ≈13 ms; 1472×920: ≈7 / 10 ms. Tutulan kare 1–2.
+- Gecikmeyi asıl düşüren **operating-rate** (yokken ≈16–19 ms). `low-latency` anahtarı tek başına etkisiz.
+- 87 koşuda bir kez `CodecException 0x80000000` (çözücü Released) görüldü. CodecException'da codec yeniden oluşturulur ve `REQUEST_IDR` gönderilir (K-14), **zorunlu**.
+
+MediaFormat:
 
 | Anahtar | Değer | Kaynak |
 |---|---|---|
@@ -497,10 +507,10 @@ struct MsgHeader {          // 24 bayt
 | `vdec-lowlatency` | 1, **MediaTek düşük gecikme anahtarı** | Moonlight `MediaCodecHelper.java` [DOĞRULANDI] |
 | `KEY_OPERATING_RATE` | `Short.MAX_VALUE` (destekliyorsa), yoksa `KEY_PRIORITY = 0` | Moonlight [DOĞRULANDI] |
 | `KEY_MAX_INPUT_SIZE` | ≥ tepe IDR boyutu (≈2 MB) | |
-| `KEY_COLOR_STANDARD/RANGE/TRANSFER` | BT709 / LIMITED / SDR | K-07 |
+| `KEY_COLOR_STANDARD/RANGE/TRANSFER` | BT709 / FULL / SDR | K-07 (G8). Bit akışı VUI'si zaten belirleyici |
 | Codec config | IDR önünde in-band VPS/SPS/PPS + ilk açılışta `csd-0` | |
 
-Faz 0'da `getSupportedVendorParameters()` ile cihazdaki gerçek `vendor.mtk.*` anahtarları listelenir ve ek düşük gecikme anahtarı varsa eklenir [FAZ-0 TESTİ].
+Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mtk.ext.vdec.*` var, doğrudan bir low-latency anahtarı yok. `vendor.mtk.vdec.cpu.boost.mode.value=1` ≈0.5 ms kazandırıyor (gürültü sınırında). Güç etkisiyle birlikte S13'te değerlendirilir. `vendor.mtk.ext.vdec.vpp.*` (kare enterpolasyonu/ölçekleyici) **kapalı kalmalı** (varsayılan).
 
 ---
 
@@ -625,11 +635,11 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 | G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma. **SONUÇ (S02): ✅ koşullu.** FB 2944×1840 tek düzlem DCC'siz, 2 buffer. Ancak Mutter X11 her karede tam ekran hasar üretiyor: eDP hareketi de DP-5 flip'i tetikliyor, XDamage de ayırt etmiyor → K-05 güncellendi |
 | G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek). **SONUÇ (S02): ✅** DRM_PRIME_2 doğrudan import, 1199 kare/20 s, CPU %4.6, EGL gerekmedi |
 | G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar). **SONUÇ (S02): ✅ koşullu.** Native p95 9.18 ms (varsayılan DPM, 800 MHz) / **4.12 ms** (vclk 2400 MHz); 2× 2.89 / 1.51 ms. Koşul: VCN saat yükseltme (K-08, S07). Varsayılan mod native kalır |
-| G6 | Idea Tab Pro: `MediaCodecList`, `areSizeAndRateSupported` (4 mod × HEVC/AV1/H.264), `FEATURE_LowLatency`, `getSupportedVendorParameters()`, decode süresi | HEVC 2944×1840@60 destekleniyor, decode ≤ 8 ms | Native modu kaldır, 2208×1380 tavan |
+| G6 | Idea Tab Pro: `MediaCodecList`, `areSizeAndRateSupported` (4 mod × HEVC/AV1/H.264), `FEATURE_LowLatency`, `getSupportedVendorParameters()`, decode süresi | HEVC 2944×1840@60 destekleniyor, decode ≤ 8 ms | Native modu kaldır, 2208×1380 tavan. **SONUÇ (S03): ✅ koşullu.** 4 mod × 3 codec 60 fps, 0 hata (60+27 koşu). Native HEVC p50 ≈10 / p95 ≈13 ms (hedef aşıldı, KPI bütçesi tutuyor). Düşük modlar belirgin hızlı değil (2208: 8.7/11.8), yani mod düşürme etkili bir yedek değil. Çözücü `.lowlatency` + operating-rate |
 | G7 | adb reverse vs AOA: 250 KB (P-kare tavanı), 1 MB (iyileştirme) ve 2 MB (IDR) burst p50/p99 tek yön gecikme, verim (USB 3 kablo ile). Ayrıca **2 MB IDR aktarılırken kontrol soketindeki imleç mesajı gecikmesi** (64 KB parçalama ile ve parçalamasız) | adb: 250 KB p99 ≤ 5 ms, 2 MB p99 ≤ 30 ms, IDR sırasında imleç p99 ≤ 3 ms | K-12'deki tek seçim ölçütü uygulanır (AOA birincil olabilir) |
-| G8 | Renk: full vs limited range doğruluğu (test deseni) | Limited doğru. Full doğruysa full'e geç | Limited'de kal |
-| G9 | 120 Hz panel modu ve `setFrameRate` davranışı | 120 Hz seçilir | 60 Hz |
-| G10 | HEVC conformance window kırpması 4 modda (özellikle 1380→1384 kırpma) çözücüde doğru mu | Kenar artefaktı yok | Hizalı kodlama + GLES'te kırpma |
+| G8 | Renk: full vs limited range doğruluğu (test deseni) | Limited doğru. Full doğruysa full'e geç | Limited'de kal. **SONUÇ (S03): ✅** ikisi de doğru (SurfaceView). Varsayılan **full**, GLES yolu S09'da doğrulanır |
+| G9 | 120 Hz panel modu ve `setFrameRate` davranışı | 120 Hz seçilir | 60 Hz. **SONUÇ (S03): ✅** `preferredDisplayModeId` → SF 120 Hz. Yalnız `setFrameRate(60)` → SF 60 Hz |
+| G10 | HEVC conformance window kırpması 4 modda (özellikle 1380→1384 kırpma) çözücüde doğru mu | Kenar artefaktı yok | Hizalı kodlama + GLES'te kırpma. **SONUÇ (S03): ✅** 4 modda dört kenar simetrik, çöp satır yok |
 | G11 | radeonsi HEVC: packed SPS başlığı kabul ediliyor mu? Çıktı SPS'inde `sps_max_num_reorder_pics=0`, `sps_max_dec_pic_buffering_minus1=1` ve VUI renk alanları (BT.709) var mı (`ffmpeg -bsf:v trace_headers`)? Etkisi: tablette decode çıkış gecikmesi | SPS ve VUI değerleri çıktıda istenen gibi | Host tarafı SPS NAL değiştirme (K-10). **SONUÇ (S02): ✅** packed VPS/SPS/PPS + **packed slice header** ile alanlar aynen yazılıyor (Mesa kaynağı + FFmpeg çıktısı); rewrite gerekmez. Hizalama 64×16, FFmpeg kırpma hatası notu |
 | G12 | radeonsi VA CQP modunda **kare başı QP** değişikliği çalışıyor mu? (VBR yedeği için ayrıca `MaxFrameSize` desteği ölçülür) | Kare başı QP çalışıyor | VBR yedeği (K-10). **SONUÇ (S02): ✅** QP 22/30/40 → 82/34/7 KB. VBR yedeği ince ayarsız (20 Mbps hedefe 41 Mbps), MaxFrameSize yaklaşık uygulanıyor |
 | G13 | eDP 144 Hz + DP-N 60 Hz karışık kadans: kaydırma testinde FB_ID aralık dağılımı (16.7 ms'den sapma) | Sapma görsel olarak fark edilmiyor | K-23 kilidinin varsayılanını "açık" yap. **SONUÇ (S02): ✅** flip p50 16.712 ms; 60 fps videoda tekrar %0.67 (144 Hz) ve %0.44 (60 Hz). K-23 varsayılanı **kapalı** |
@@ -781,3 +791,4 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-01, K-20, G1, G2 | **S01 sonucu:** konnektör DP-5 / DisplayPort-4. Yol A (çalışma zamanı, reboot yok) çalışıyor. Kapatma `status=off` (detect değil). Kalıcılık için `maya-edid.service` önerisi. Sistematik −%0.19 pixel-clock sapması | G1/G2 ölçümleri | S06, S11, S14 |
 | 2026-11-19 | K-02 | EDID: 640×480 (VIC1) + VCDB + underscan, yatay aralık 30–120 kHz, üretici `MYA` → `MMR` | `edid-decode --check` PASS; MYA kayıtlı bir firma | S12, S14 |
 | 2026-11-19 | K-04, K-05, K-08, K-09, K-10, K-23, §3.2, G3/G4/G5/G11/G12/G13 | **S02 sonuçları:** VA doğrudan import (EGL yok, TearFree on zorunlu). Mutter X11 tam ekran hasarı nedeniyle FB_ID/XDamage DP-5'i ayırt etmiyor; aynı kareler kodlanıp gönderilir (117 B), opsiyonel GPU karo-farkı S13'te. VCN süresi saate bağlı (9.1 → 3.8 ms), saat yükseltme mekanizması S07'de. SPS yolu packed + **slice header** (rewrite yok). Hizalama 64×16. RC CQP host. Kalite kademesi yok. K-23 kapalı | G3–G13 ölçümleri | S06, S07, S08, S13 |
+| 2026-11-19 | K-07, K-09, K-16, K-18, §2, §3.2, G6/G8/G9/G10 | **S03 sonuçları:** HEVC birincil kaldı (AV1 kazancı yok; H.264 çözmede ≈1.7 ms hızlı ama ≈2× bit). Çözücü `c2.mtk.hevc.decoder.lowlatency` + operating-rate (asıl etki). Native decode ≈10/13 ms. Renk varsayılanı **full range** (GLES yolu S09'da doğrulanacak). 120 Hz `preferredDisplayModeId` ile doğrulandı. Kırpma doğru. Android 16 / API 36 | G6–G10 ölçümleri | S07, S09, S13 |

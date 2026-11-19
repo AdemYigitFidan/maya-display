@@ -161,7 +161,7 @@ maya_mirror/
 |---|---|
 | Modlar (hepsi @60, CVT-RB) | **2944×1840 (varsayılan, DTD#1, 352.25 MHz)**, 2208×1380 (201.50 MHz), 1960×1224 (160.00 MHz), 1472×920 (92.50 MHz) |
 | Codec | HEVC Main 8-bit 4:2:0. B=0, 1 referans, sonsuz GOP. IDR yalnızca oturum başı, mod değişimi ve `REQUEST_IDR` |
-| SPS / VUI | SPS: `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`. VUI: BT.709 (1/1/1), `video_full_range_flag=0` (G8 aksini göstermedikçe) |
+| SPS / VUI | SPS: `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`. VUI: BT.709 (1/1/1), `video_full_range_flag=1` (**full range**, G8; S09'da GLES yolunda doğrulanır, değilse 0) |
 | Boyut hizalaması | VCN4: coded = align(w,64) × align(h,16) (G11). 2208×1380→2240×1392, 1960×1224→1984×1232, 1472×920→1472×928. Kırpma host'un packed SPS conformance window'unda |
 | Header yolu | Packed VPS+SPS+PPS (IDR) + **her karede packed slice header** (G11). Mesa SPS alanlarını ayrıştırıp yeniden yazar |
 | VCN saati | Akış aktifken yükseltilir (G5: native 9.1 → 3.8 ms). Mekanizma S07'de (stable-pstate ioctl → sysfs manual vclk → yok) |
@@ -174,7 +174,7 @@ maya_mirror/
 | İyileştirme karesi | 150 ms durağanlık sonrası, QP 18–20 |
 | Video yazma parçası | ≤ 64 KB |
 | Uçuştaki kare | En fazla 1 (K-14) |
-| Android | `minSdk 34`. `KEY_MAX_INPUT_SIZE = 2 MB`. `low-latency=1`, `vdec-lowlatency=1`, `KEY_OPERATING_RATE=Short.MAX_VALUE` (yoksa `KEY_PRIORITY=0`) |
+| Android | Cihaz Android 16 / API 36. `minSdk 34`, compile/target 36. Araçlar: AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0, NDK 27.3.13750724, CMake 3.31.6, build-tools 36.1.0. Çözücü **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). `KEY_MAX_INPUT_SIZE = 2 MB`. `low-latency=1`, `vdec-lowlatency=1`, `KEY_OPERATING_RATE=Short.MAX_VALUE` (yoksa `KEY_PRIORITY=0`) — asıl etki operating-rate'te (G6). `color-range` FULL. adb yalnızca `~/Android/Sdk/platform-tools/adb` (37.0.1) |
 | Panel | 120 Hz tercih, yoksa 60 Hz (K-18) |
 | Zoom | 1×–6× |
 | KPI | karar.md §5 (tek bağlayıcı tablo) |

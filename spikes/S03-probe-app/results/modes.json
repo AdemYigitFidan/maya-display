@@ -1,0 +1,158 @@
+{
+ "display": {
+  "supportedModes": [
+   {
+    "id": 1,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 144.00001525878906
+   },
+   {
+    "id": 2,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 120.00000762939453
+   },
+   {
+    "id": 3,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 60
+   },
+   {
+    "id": 4,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 30.000001907348633
+   }
+  ],
+  "current": {
+   "id": 2,
+   "w": 1840,
+   "h": 2944,
+   "refresh": 120.00000762939453
+  }
+ },
+ "available_rates_at_panel_res": [
+  144.00001525878906,
+  120.00000762939453,
+  60,
+  30.000001907348633
+ ],
+ "preferred_b": {
+  "id": 2,
+  "w": 1840,
+  "h": 2944,
+  "refresh": 120.00000762939453
+ },
+ "preferred_c": {
+  "id": 3,
+  "w": 1840,
+  "h": 2944,
+  "refresh": 60
+ },
+ "phases": {
+  "a_setFrameRate60": {
+   "before": {
+    "id": 2,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 120.00000762939453
+   },
+   "during": [
+    {
+     "id": 2,
+     "w": 1840,
+     "h": 2944,
+     "refresh": 120.00000762939453
+    }
+   ],
+   "decode_summary": {
+    "decoder": "c2.mtk.hevc.decoder.lowlatency",
+    "frames_out": 240,
+    "out_fps": 60.26485774593799,
+    "decode_us": {
+     "n": 235,
+     "p50": 9912,
+     "p95": 12630,
+     "p99": 23030,
+     "max": 30453
+    }
+   },
+   "after": {
+    "id": 3,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 60
+   }
+  },
+  "b_preferred120": {
+   "before": {
+    "id": 2,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 120.00000762939453
+   },
+   "during": [
+    {
+     "id": 2,
+     "w": 1840,
+     "h": 2944,
+     "refresh": 120.00000762939453
+    }
+   ],
+   "decode_summary": {
+    "decoder": "c2.mtk.hevc.decoder.lowlatency",
+    "frames_out": 240,
+    "out_fps": 60.436353578099244,
+    "decode_us": {
+     "n": 235,
+     "p50": 9579,
+     "p95": 13602,
+     "p99": 21028,
+     "max": 29574
+    }
+   },
+   "after": {
+    "id": 2,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 120.00000762939453
+   }
+  },
+  "c_preferred60": {
+   "before": {
+    "id": 3,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 60
+   },
+   "during": [
+    {
+     "id": 3,
+     "w": 1840,
+     "h": 2944,
+     "refresh": 60
+    }
+   ],
+   "decode_summary": {
+    "decoder": "c2.mtk.hevc.decoder.lowlatency",
+    "frames_out": 240,
+    "out_fps": 60.432690671686785,
+    "decode_us": {
+     "n": 235,
+     "p50": 9112,
+     "p95": 11026,
+     "p99": 15941,
+     "max": 27835
+    }
+   },
+   "after": {
+    "id": 3,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 60
+   }
+  }
+ }
+}

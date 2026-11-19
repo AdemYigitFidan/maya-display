@@ -1,0 +1,241 @@
+11-19 19:55:43.830 22656 22750 I MAYAPROBE: SUMMARY desktop_2944x1840.hevc c2.mtk.hevc.decoder cfg=0 out=600/600 dec_p50=15721us p95=18990us rend_p50=15731us held=1 inflight=2 stalls=0 fps=60.11 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.hevc_c0_plain.json: 1 file pulled, 0 skipped. 2.7 MB/s (11945 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.hevc_c0_plain.json
+11-19 19:55:55.554 22925 22954 I MAYAPROBE: SUMMARY desktop_2944x1840.hevc c2.mtk.hevc.decoder cfg=1 out=600/600 dec_p50=16482us p95=19144us rend_p50=16496us held=1 inflight=2 stalls=0 fps=60.08 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.hevc_c1_plain.json: 1 file pulled, 0 skipped. 2.4 MB/s (12007 bytes in 0.005s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.hevc_c1_plain.json
+11-19 19:56:07.230 23123 23161 I MAYAPROBE: SUMMARY desktop_2944x1840.hevc c2.mtk.hevc.decoder cfg=2 out=600/600 dec_p50=9951us p95=13868us rend_p50=9954us held=1 inflight=2 stalls=0 fps=60.14 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.hevc_c2_plain.json: 1 file pulled, 0 skipped. 6.4 MB/s (11493 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.hevc_c2_plain.json
+11-19 19:56:18.880 23325 23355 I MAYAPROBE: SUMMARY desktop_2944x1840.hevc c2.mtk.hevc.decoder.lowlatency cfg=0 out=600/600 dec_p50=16390us p95=19703us rend_p50=16415us held=2 inflight=3 stalls=0 fps=60.16 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.hevc_c0_ll.json: 1 file pulled, 0 skipped. 5.6 MB/s (11963 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.hevc_c0_ll.json
+11-19 19:56:30.696 23518 23590 I MAYAPROBE: SUMMARY desktop_2944x1840.hevc c2.mtk.hevc.decoder.lowlatency cfg=2 out=600/600 dec_p50=10503us p95=13693us rend_p50=10506us held=2 inflight=3 stalls=0 fps=60.15 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.hevc_c2_ll.json: 1 file pulled, 0 skipped. 0.3 MB/s (11711 bytes in 0.043s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.hevc_c2_ll.json
+11-19 19:56:41.944 23770 23798 I MAYAPROBE: SUMMARY desktop_2944x1840.ivf c2.mtk.av1.decoder cfg=0 out=600/600 dec_p50=19014us p95=22224us rend_p50=19018us held=3 inflight=4 stalls=0 fps=60.21 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.ivf_c0_plain.json: 1 file pulled, 0 skipped. 0.3 MB/s (11913 bytes in 0.043s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.ivf_c0_plain.json
+11-19 19:56:53.221 23972 24004 I MAYAPROBE: SUMMARY desktop_2944x1840.ivf c2.mtk.av1.decoder cfg=1 out=600/600 dec_p50=18762us p95=21762us rend_p50=18773us held=3 inflight=4 stalls=0 fps=60.22 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.ivf_c1_plain.json: 1 file pulled, 0 skipped. 1.9 MB/s (11976 bytes in 0.006s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.ivf_c1_plain.json
+11-19 19:57:05.000 24243 24270 I MAYAPROBE: SUMMARY desktop_2944x1840.ivf c2.mtk.av1.decoder cfg=2 out=600/600 dec_p50=10341us p95=12979us rend_p50=10346us held=2 inflight=3 stalls=0 fps=60.21 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.ivf_c2_plain.json: 1 file pulled, 0 skipped. 2.7 MB/s (11638 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.ivf_c2_plain.json
+11-19 19:57:16.498 24433 24460 I MAYAPROBE: SUMMARY desktop_2944x1840.ivf c2.mtk.av1.decoder.lowlatency cfg=0 out=600/600 dec_p50=18835us p95=22254us rend_p50=18843us held=3 inflight=4 stalls=0 fps=60.24 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.ivf_c0_ll.json: 1 file pulled, 0 skipped. 0.3 MB/s (11917 bytes in 0.043s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.ivf_c0_ll.json
+11-19 19:57:27.892 24615 24646 I MAYAPROBE: SUMMARY desktop_2944x1840.ivf c2.mtk.av1.decoder.lowlatency cfg=2 out=600/600 dec_p50=11099us p95=13121us rend_p50=11103us held=2 inflight=3 stalls=0 fps=60.24 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.ivf_c2_ll.json: 1 file pulled, 0 skipped. 5.0 MB/s (11865 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.ivf_c2_ll.json
+11-19 19:57:39.797 24821 24855 I MAYAPROBE: SUMMARY desktop_2944x1840.h264 c2.mtk.avc.decoder cfg=0 out=600/600 dec_p50=17358us p95=20383us rend_p50=17363us held=2 inflight=3 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.h264_c0_plain.json: 1 file pulled, 0 skipped. 0.3 MB/s (11940 bytes in 0.044s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.h264_c0_plain.json
+11-19 19:57:51.608 25050 25083 I MAYAPROBE: SUMMARY desktop_2944x1840.h264 c2.mtk.avc.decoder cfg=1 out=600/600 dec_p50=16752us p95=20526us rend_p50=16768us held=1 inflight=2 stalls=0 fps=60.06 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.h264_c1_plain.json: 1 file pulled, 0 skipped. 2.8 MB/s (11989 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.h264_c1_plain.json
+11-19 19:58:03.359 25303 25330 I MAYAPROBE: SUMMARY desktop_2944x1840.h264 c2.mtk.avc.decoder cfg=2 out=600/600 dec_p50=8582us p95=11903us rend_p50=8587us held=1 inflight=3 stalls=0 fps=60.14 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.h264_c2_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (11091 bytes in 0.044s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.h264_c2_plain.json
+11-19 19:58:15.007 25484 25509 I MAYAPROBE: SUMMARY desktop_2944x1840.h264 c2.mtk.avc.decoder.lowlatency cfg=0 out=600/600 dec_p50=16989us p95=20381us rend_p50=17013us held=2 inflight=3 stalls=0 fps=60.10 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.h264_c0_ll.json: 1 file pulled, 0 skipped. 4.9 MB/s (11942 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.h264_c0_ll.json
+11-19 19:58:26.816 25660 25687 I MAYAPROBE: SUMMARY desktop_2944x1840.h264 c2.mtk.avc.decoder.lowlatency cfg=2 out=600/600 dec_p50=8633us p95=12241us rend_p50=8637us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2944x1840.h264_c2_ll.json: 1 file pulled, 0 skipped. 4.4 MB/s (11152 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2944x1840.h264_c2_ll.json
+11-19 19:58:38.928 25876 25902 I MAYAPROBE: SUMMARY desktop_2208x1380.hevc c2.mtk.hevc.decoder cfg=0 out=600/600 dec_p50=15136us p95=19967us rend_p50=15143us held=1 inflight=2 stalls=0 fps=60.10 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.hevc_c0_plain.json: 1 file pulled, 0 skipped. 4.5 MB/s (11925 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.hevc_c0_plain.json
+11-19 19:58:50.662 26129 26171 I MAYAPROBE: SUMMARY desktop_2208x1380.hevc c2.mtk.hevc.decoder cfg=1 out=600/600 dec_p50=15514us p95=18753us rend_p50=15521us held=1 inflight=2 stalls=0 fps=60.08 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.hevc_c1_plain.json: 1 file pulled, 0 skipped. 4.0 MB/s (11993 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.hevc_c1_plain.json
+11-19 19:59:02.397 26342 26368 I MAYAPROBE: SUMMARY desktop_2208x1380.hevc c2.mtk.hevc.decoder cfg=2 out=600/600 dec_p50=8743us p95=11820us rend_p50=8749us held=1 inflight=2 stalls=0 fps=60.12 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.hevc_c2_plain.json: 1 file pulled, 0 skipped. 4.5 MB/s (11165 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.hevc_c2_plain.json
+11-19 19:59:13.949 26538 26575 I MAYAPROBE: SUMMARY desktop_2208x1380.hevc c2.mtk.hevc.decoder.lowlatency cfg=0 out=600/600 dec_p50=15441us p95=20520us rend_p50=15449us held=1 inflight=2 stalls=0 fps=60.06 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.hevc_c0_ll.json: 1 file pulled, 0 skipped. 3.4 MB/s (11936 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.hevc_c0_ll.json
+11-19 19:59:25.656 26742 26800 I MAYAPROBE: SUMMARY desktop_2208x1380.hevc c2.mtk.hevc.decoder.lowlatency cfg=2 out=600/600 dec_p50=8836us p95=12964us rend_p50=8840us held=1 inflight=3 stalls=0 fps=60.16 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.hevc_c2_ll.json: 1 file pulled, 0 skipped. 4.5 MB/s (11201 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.hevc_c2_ll.json
+11-19 19:59:37.440 27012 27036 I MAYAPROBE: SUMMARY desktop_2208x1380.ivf c2.mtk.av1.decoder cfg=0 out=600/600 dec_p50=15616us p95=18994us rend_p50=15622us held=2 inflight=3 stalls=0 fps=60.15 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.ivf_c0_plain.json: 1 file pulled, 0 skipped. 5.4 MB/s (11908 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.ivf_c0_plain.json
+11-19 19:59:49.203 27224 27270 I MAYAPROBE: SUMMARY desktop_2208x1380.ivf c2.mtk.av1.decoder cfg=1 out=600/600 dec_p50=15818us p95=19736us rend_p50=15827us held=2 inflight=3 stalls=0 fps=60.15 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.ivf_c1_plain.json: 1 file pulled, 0 skipped. 2.9 MB/s (11967 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.ivf_c1_plain.json
+11-19 20:00:00.506 27462 27487 I MAYAPROBE: SUMMARY desktop_2208x1380.ivf c2.mtk.av1.decoder cfg=2 out=600/600 dec_p50=9757us p95=13054us rend_p50=9762us held=2 inflight=3 stalls=0 fps=60.15 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.ivf_c2_plain.json: 1 file pulled, 0 skipped. 6.2 MB/s (11424 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.ivf_c2_plain.json
+11-19 20:00:11.986 27691 27719 I MAYAPROBE: SUMMARY desktop_2208x1380.ivf c2.mtk.av1.decoder.lowlatency cfg=0 out=600/600 dec_p50=16039us p95=19700us rend_p50=16046us held=2 inflight=3 stalls=0 fps=60.17 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.ivf_c0_ll.json: 1 file pulled, 0 skipped. 2.8 MB/s (11910 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.ivf_c0_ll.json
+11-19 20:00:23.250 27869 27901 I MAYAPROBE: SUMMARY desktop_2208x1380.ivf c2.mtk.av1.decoder.lowlatency cfg=2 out=600/600 dec_p50=10148us p95=13521us rend_p50=10155us held=2 inflight=3 stalls=0 fps=60.25 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.ivf_c2_ll.json: 1 file pulled, 0 skipped. 5.9 MB/s (11570 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.ivf_c2_ll.json
+11-19 20:00:35.252 28053 28080 I MAYAPROBE: SUMMARY desktop_2208x1380.h264 c2.mtk.avc.decoder cfg=0 out=600/600 dec_p50=14081us p95=17327us rend_p50=14085us held=2 inflight=3 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.h264_c0_plain.json: 1 file pulled, 0 skipped. 3.1 MB/s (11877 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.h264_c0_plain.json
+11-19 20:00:47.001 28283 28313 I MAYAPROBE: SUMMARY desktop_2208x1380.h264 c2.mtk.avc.decoder cfg=1 out=600/600 dec_p50=13894us p95=16933us rend_p50=13903us held=1 inflight=2 stalls=0 fps=60.10 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.h264_c1_plain.json: 1 file pulled, 0 skipped. 4.5 MB/s (11918 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.h264_c1_plain.json
+11-19 20:00:58.719 28467 28492 I MAYAPROBE: SUMMARY desktop_2208x1380.h264 c2.mtk.avc.decoder cfg=2 out=600/600 dec_p50=7557us p95=9773us rend_p50=7563us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.h264_c2_plain.json: 1 file pulled, 0 skipped. 4.4 MB/s (10958 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.h264_c2_plain.json
+11-19 20:01:10.805 28674 28700 I MAYAPROBE: SUMMARY desktop_2208x1380.h264 c2.mtk.avc.decoder.lowlatency cfg=0 out=600/600 dec_p50=14049us p95=17692us rend_p50=14058us held=1 inflight=2 stalls=0 fps=60.06 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.h264_c0_ll.json: 1 file pulled, 0 skipped. 3.3 MB/s (11913 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.h264_c0_ll.json
+11-19 20:01:22.545 28854 28880 I MAYAPROBE: SUMMARY desktop_2208x1380.h264 c2.mtk.avc.decoder.lowlatency cfg=2 out=600/600 dec_p50=7205us p95=9720us rend_p50=7212us held=1 inflight=2 stalls=0 fps=60.11 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_2208x1380.h264_c2_ll.json: 1 file pulled, 0 skipped. 4.8 MB/s (10964 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_2208x1380.h264_c2_ll.json
+11-19 20:01:34.139 29025 29051 I MAYAPROBE: SUMMARY desktop_1960x1224.hevc c2.mtk.hevc.decoder cfg=0 out=600/600 dec_p50=14988us p95=19700us rend_p50=14993us held=1 inflight=2 stalls=0 fps=60.08 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.hevc_c0_plain.json: 1 file pulled, 0 skipped. 3.9 MB/s (11911 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.hevc_c0_plain.json
+11-19 20:01:45.946 29199 29224 I MAYAPROBE: SUMMARY desktop_1960x1224.hevc c2.mtk.hevc.decoder cfg=1 out=600/600 dec_p50=14761us p95=19059us rend_p50=14770us held=1 inflight=2 stalls=0 fps=60.09 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.hevc_c1_plain.json: 1 file pulled, 0 skipped. 4.1 MB/s (11973 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.hevc_c1_plain.json
+11-19 20:01:57.638 29372 29396 I MAYAPROBE: SUMMARY desktop_1960x1224.hevc c2.mtk.hevc.decoder cfg=2 out=600/600 dec_p50=8298us p95=11784us rend_p50=8301us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.hevc_c2_plain.json: 1 file pulled, 0 skipped. 4.8 MB/s (11150 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.hevc_c2_plain.json
+11-19 20:02:09.748 29557 29583 I MAYAPROBE: SUMMARY desktop_1960x1224.hevc c2.mtk.hevc.decoder.lowlatency cfg=0 out=600/600 dec_p50=14862us p95=19008us rend_p50=14869us held=2 inflight=3 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.hevc_c0_ll.json: 1 file pulled, 0 skipped. 4.9 MB/s (11917 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.hevc_c0_ll.json
+11-19 20:02:21.548 29752 29780 I MAYAPROBE: SUMMARY desktop_1960x1224.hevc c2.mtk.hevc.decoder.lowlatency cfg=2 out=600/600 dec_p50=8261us p95=11548us rend_p50=8265us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.hevc_c2_ll.json: 1 file pulled, 0 skipped. 2.5 MB/s (11092 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.hevc_c2_ll.json
+11-19 20:02:32.748 29937 29961 I MAYAPROBE: SUMMARY desktop_1960x1224.ivf c2.mtk.av1.decoder cfg=0 out=600/600 dec_p50=15060us p95=18051us rend_p50=15069us held=2 inflight=3 stalls=0 fps=60.19 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.ivf_c0_plain.json: 1 file pulled, 0 skipped. 3.9 MB/s (11897 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.ivf_c0_plain.json
+11-19 20:02:44.016 30128 30209 I MAYAPROBE: SUMMARY desktop_1960x1224.ivf c2.mtk.av1.decoder cfg=1 out=600/600 dec_p50=14561us p95=19105us rend_p50=14568us held=2 inflight=3 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.ivf_c1_plain.json: 1 file pulled, 0 skipped. 4.5 MB/s (11947 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.ivf_c1_plain.json
+11-19 20:02:55.704 30480 30528 I MAYAPROBE: SUMMARY desktop_1960x1224.ivf c2.mtk.av1.decoder cfg=2 out=600/600 dec_p50=9224us p95=12568us rend_p50=9228us held=2 inflight=3 stalls=0 fps=60.18 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.ivf_c2_plain.json: 1 file pulled, 0 skipped. 3.1 MB/s (11283 bytes in 0.004s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.ivf_c2_plain.json
+11-19 20:03:07.279 30738 30769 I MAYAPROBE: SUMMARY desktop_1960x1224.ivf c2.mtk.av1.decoder.lowlatency cfg=0 out=600/600 dec_p50=14175us p95=18240us rend_p50=14182us held=2 inflight=3 stalls=0 fps=60.12 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.ivf_c0_ll.json: 1 file pulled, 0 skipped. 0.3 MB/s (11881 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.ivf_c0_ll.json
+11-19 20:03:18.620 30929 30956 I MAYAPROBE: SUMMARY desktop_1960x1224.ivf c2.mtk.av1.decoder.lowlatency cfg=2 out=600/600 dec_p50=9119us p95=12902us rend_p50=9123us held=2 inflight=3 stalls=0 fps=60.19 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.ivf_c2_ll.json: 1 file pulled, 0 skipped. 0.3 MB/s (11272 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.ivf_c2_ll.json
+11-19 20:03:30.598 31183 31208 I MAYAPROBE: SUMMARY desktop_1960x1224.h264 c2.mtk.avc.decoder cfg=0 out=600/600 dec_p50=12676us p95=15143us rend_p50=12684us held=1 inflight=2 stalls=0 fps=60.07 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.h264_c0_plain.json: 1 file pulled, 0 skipped. 5.5 MB/s (11856 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.h264_c0_plain.json
+11-19 20:03:42.429 31356 31394 I MAYAPROBE: SUMMARY desktop_1960x1224.h264 c2.mtk.avc.decoder cfg=1 out=600/600 dec_p50=12899us p95=15338us rend_p50=12906us held=1 inflight=2 stalls=0 fps=60.11 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.h264_c1_plain.json: 1 file pulled, 0 skipped. 2.0 MB/s (11895 bytes in 0.006s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.h264_c1_plain.json
+11-19 20:03:54.081 31550 31578 I MAYAPROBE: SUMMARY desktop_1960x1224.h264 c2.mtk.avc.decoder cfg=2 out=600/600 dec_p50=6700us p95=9807us rend_p50=6705us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.h264_c2_plain.json: 1 file pulled, 0 skipped. 6.3 MB/s (10952 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.h264_c2_plain.json
+11-19 20:04:05.717 31733 31758 I MAYAPROBE: SUMMARY desktop_1960x1224.h264 c2.mtk.avc.decoder.lowlatency cfg=0 out=600/600 dec_p50=12841us p95=17675us rend_p50=12847us held=1 inflight=2 stalls=0 fps=60.05 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.h264_c0_ll.json: 1 file pulled, 0 skipped. 5.6 MB/s (11841 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.h264_c0_ll.json
+11-19 20:04:17.477 31905 31931 I MAYAPROBE: SUMMARY desktop_1960x1224.h264 c2.mtk.avc.decoder.lowlatency cfg=2 out=600/600 dec_p50=6744us p95=9236us rend_p50=6746us held=1 inflight=2 stalls=0 fps=60.08 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1960x1224.h264_c2_ll.json: 1 file pulled, 0 skipped. 4.5 MB/s (10962 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1960x1224.h264_c2_ll.json
+11-19 20:04:29.077 32120 32159 I MAYAPROBE: SUMMARY desktop_1472x920.hevc c2.mtk.hevc.decoder cfg=0 out=600/600 dec_p50=6473us p95=7914us rend_p50=6477us held=1 inflight=2 stalls=0 fps=60.09 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.hevc_c0_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (10794 bytes in 0.043s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.hevc_c0_plain.json
+11-19 20:04:41.164 32368 32394 I MAYAPROBE: SUMMARY desktop_1472x920.hevc c2.mtk.hevc.decoder cfg=1 out=600/600 dec_p50=9904us p95=12928us rend_p50=9910us held=1 inflight=2 stalls=0 fps=60.09 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.hevc_c1_plain.json: 1 file pulled, 0 skipped. 7.8 MB/s (11431 bytes in 0.001s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.hevc_c1_plain.json
+11-19 20:04:52.922 32551 32578 I MAYAPROBE: SUMMARY desktop_1472x920.hevc c2.mtk.hevc.decoder cfg=2 out=600/600 dec_p50=6779us p95=10418us rend_p50=6785us held=1 inflight=2 stalls=0 fps=60.07 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.hevc_c2_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (10970 bytes in 0.044s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.hevc_c2_plain.json
+11-19 20:05:04.787   847   941 I MAYAPROBE: SUMMARY desktop_1472x920.hevc c2.mtk.hevc.decoder.lowlatency cfg=0 out=600/600 dec_p50=13134us p95=18412us rend_p50=13142us held=1 inflight=2 stalls=0 fps=60.07 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.hevc_c0_ll.json: 1 file pulled, 0 skipped. 0.3 MB/s (11789 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.hevc_c0_ll.json
+11-19 20:05:16.633  1518  1559 I MAYAPROBE: SUMMARY desktop_1472x920.hevc c2.mtk.hevc.decoder.lowlatency cfg=2 out=600/600 dec_p50=7698us p95=11235us rend_p50=7703us held=1 inflight=2 stalls=0 fps=60.08 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.hevc_c2_ll.json: 1 file pulled, 0 skipped. 3.7 MB/s (11035 bytes in 0.003s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.hevc_c2_ll.json
+11-19 20:05:28.053  1909  1975 I MAYAPROBE: SUMMARY desktop_1472x920.ivf c2.mtk.av1.decoder cfg=0 out=600/600 dec_p50=12609us p95=17623us rend_p50=12615us held=1 inflight=2 stalls=0 fps=60.15 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.ivf_c0_plain.json: 1 file pulled, 0 skipped. 0.3 MB/s (11783 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.ivf_c0_plain.json
+11-19 20:05:39.739  2241  2269 I MAYAPROBE: SUMMARY desktop_1472x920.ivf c2.mtk.av1.decoder cfg=1 out=600/600 dec_p50=10216us p95=12701us rend_p50=10224us held=1 inflight=2 stalls=0 fps=60.13 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.ivf_c1_plain.json: 1 file pulled, 0 skipped. 0.3 MB/s (11516 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.ivf_c1_plain.json
+11-19 20:05:51.419  2459  2482 I MAYAPROBE: SUMMARY desktop_1472x920.ivf c2.mtk.av1.decoder cfg=2 out=600/600 dec_p50=7012us p95=9945us rend_p50=7016us held=1 inflight=2 stalls=0 fps=60.14 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.ivf_c2_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (10957 bytes in 0.042s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.ivf_c2_plain.json
+11-19 20:06:03.223  2694  2719 I MAYAPROBE: SUMMARY desktop_1472x920.ivf c2.mtk.av1.decoder.lowlatency cfg=0 out=600/600 dec_p50=8155us p95=11466us rend_p50=8163us held=3 inflight=4 stalls=0 fps=60.32 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.ivf_c0_ll.json: 1 file pulled, 0 skipped. 5.0 MB/s (11004 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.ivf_c0_ll.json
+11-19 20:06:14.598  3439  3474 I MAYAPROBE: SUMMARY desktop_1472x920.ivf c2.mtk.av1.decoder.lowlatency cfg=2 out=600/600 dec_p50=6906us p95=10043us rend_p50=6909us held=1 inflight=2 stalls=0 fps=60.10 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.ivf_c2_ll.json: 1 file pulled, 0 skipped. 6.0 MB/s (10972 bytes in 0.002s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.ivf_c2_ll.json
+11-19 20:06:26.353  3837  3865 I MAYAPROBE: SUMMARY desktop_1472x920.h264 c2.mtk.avc.decoder cfg=0 out=600/600 dec_p50=10824us p95=15267us rend_p50=10839us held=1 inflight=2 stalls=0 fps=60.06 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.h264_c0_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (11598 bytes in 0.045s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.h264_c0_plain.json
+11-19 20:06:38.099  4110  4146 I MAYAPROBE: SUMMARY desktop_1472x920.h264 c2.mtk.avc.decoder cfg=1 out=600/600 dec_p50=8624us p95=10915us rend_p50=8630us held=1 inflight=2 stalls=0 fps=60.12 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.h264_c1_plain.json: 1 file pulled, 0 skipped. 7.7 MB/s (11027 bytes in 0.001s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.h264_c1_plain.json
+11-19 20:06:49.785  4338  4378 I MAYAPROBE: SUMMARY desktop_1472x920.h264 c2.mtk.avc.decoder cfg=2 out=600/600 dec_p50=6255us p95=10294us rend_p50=6263us held=1 inflight=3 stalls=0 fps=60.07 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.h264_c2_plain.json: 1 file pulled, 0 skipped. 0.2 MB/s (10956 bytes in 0.043s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.h264_c2_plain.json
+11-19 20:07:01.471  4575  4599 I MAYAPROBE: SUMMARY desktop_1472x920.h264 c2.mtk.avc.decoder.lowlatency cfg=0 out=600/600 dec_p50=10752us p95=14654us rend_p50=10760us held=1 inflight=2 stalls=0 fps=60.05 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.h264_c0_ll.json: 1 file pulled, 0 skipped. 0.2 MB/s (11581 bytes in 0.044s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.h264_c0_ll.json
+11-19 20:07:13.341  4761  4790 I MAYAPROBE: SUMMARY desktop_1472x920.h264 c2.mtk.avc.decoder.lowlatency cfg=2 out=600/600 dec_p50=6347us p95=9512us rend_p50=6354us held=1 inflight=2 stalls=0 fps=60.10 errors=0
+/sdcard/Android/data/dev.mayamirror.probe/files/decode_desktop_1472x920.h264_c2_ll.json: 1 file pulled, 0 skipped. 0.2 MB/s (10947 bytes in 0.044s)
+/home/vertex/dev/project/maya_mirror/spikes/S03-probe-app/results/decode_desktop_1472x920.h264_c2_ll.json
+mode       codec cfg decoder                            p50ms   p95ms held    fps err  out
+2944x1840  h264  0   c2.mtk.avc.decoder                 17.36   20.38    2   60.1   0  600
+2944x1840  h264  1   c2.mtk.avc.decoder                 16.75   20.53    1   60.1   0  600
+2944x1840  h264  2   c2.mtk.avc.decoder                  8.58   11.90    1   60.1   0  600
+2944x1840  h264  0   c2.mtk.avc.decoder.lowlatency      16.99   20.38    2   60.1   0  600
+2944x1840  h264  2   c2.mtk.avc.decoder.lowlatency       8.63   12.24    1   60.1   0  600
+2944x1840  hevc  0   c2.mtk.hevc.decoder                15.72   18.99    1   60.1   0  600
+2944x1840  hevc  1   c2.mtk.hevc.decoder                16.48   19.14    1   60.1   0  600
+2944x1840  hevc  2   c2.mtk.hevc.decoder                 9.95   13.87    1   60.1   0  600
+2944x1840  hevc  0   c2.mtk.hevc.decoder.lowlatency     16.39   19.70    2   60.2   0  600
+2944x1840  hevc  2   c2.mtk.hevc.decoder.lowlatency     10.50   13.69    2   60.1   0  600
+2944x1840  ivf   0   c2.mtk.av1.decoder                 19.01   22.22    3   60.2   0  600
+2944x1840  ivf   1   c2.mtk.av1.decoder                 18.76   21.76    3   60.2   0  600
+2944x1840  ivf   2   c2.mtk.av1.decoder                 10.34   12.98    2   60.2   0  600
+2944x1840  ivf   0   c2.mtk.av1.decoder.lowlatency      18.84   22.25    3   60.2   0  600
+2944x1840  ivf   2   c2.mtk.av1.decoder.lowlatency      11.10   13.12    2   60.2   0  600
+2208x1380  h264  0   c2.mtk.avc.decoder                 14.08   17.33    2   60.1   0  600
+2208x1380  h264  1   c2.mtk.avc.decoder                 13.89   16.93    1   60.1   0  600
+2208x1380  h264  2   c2.mtk.avc.decoder                  7.56    9.77    1   60.1   0  600
+2208x1380  h264  0   c2.mtk.avc.decoder.lowlatency      14.05   17.69    1   60.1   0  600
+2208x1380  h264  2   c2.mtk.avc.decoder.lowlatency       7.21    9.72    1   60.1   0  600
+2208x1380  hevc  0   c2.mtk.hevc.decoder                15.14   19.97    1   60.1   0  600
+2208x1380  hevc  1   c2.mtk.hevc.decoder                15.51   18.75    1   60.1   0  600
+2208x1380  hevc  2   c2.mtk.hevc.decoder                 8.74   11.82    1   60.1   0  600
+2208x1380  hevc  0   c2.mtk.hevc.decoder.lowlatency     15.44   20.52    1   60.1   0  600
+2208x1380  hevc  2   c2.mtk.hevc.decoder.lowlatency      8.84   12.96    1   60.2   0  600
+2208x1380  ivf   0   c2.mtk.av1.decoder                 15.62   18.99    2   60.1   0  600
+2208x1380  ivf   1   c2.mtk.av1.decoder                 15.82   19.74    2   60.1   0  600
+2208x1380  ivf   2   c2.mtk.av1.decoder                  9.76   13.05    2   60.1   0  600
+2208x1380  ivf   0   c2.mtk.av1.decoder.lowlatency      16.04   19.70    2   60.2   0  600
+2208x1380  ivf   2   c2.mtk.av1.decoder.lowlatency      10.15   13.52    2   60.3   0  600
+1960x1224  h264  0   c2.mtk.avc.decoder                 12.68   15.14    1   60.1   0  600
+1960x1224  h264  1   c2.mtk.avc.decoder                 12.90   15.34    1   60.1   0  600
+1960x1224  h264  2   c2.mtk.avc.decoder                  6.70    9.81    1   60.1   0  600
+1960x1224  h264  0   c2.mtk.avc.decoder.lowlatency      12.84   17.68    1   60.1   0  600
+1960x1224  h264  2   c2.mtk.avc.decoder.lowlatency       6.74    9.24    1   60.1   0  600
+1960x1224  hevc  0   c2.mtk.hevc.decoder                14.99   19.70    1   60.1   0  600
+1960x1224  hevc  1   c2.mtk.hevc.decoder                14.76   19.06    1   60.1   0  600
+1960x1224  hevc  2   c2.mtk.hevc.decoder                 8.30   11.78    1   60.1   0  600
+1960x1224  hevc  0   c2.mtk.hevc.decoder.lowlatency     14.86   19.01    2   60.1   0  600
+1960x1224  hevc  2   c2.mtk.hevc.decoder.lowlatency      8.26   11.55    1   60.1   0  600
+1960x1224  ivf   0   c2.mtk.av1.decoder                 15.06   18.05    2   60.2   0  600
+1960x1224  ivf   1   c2.mtk.av1.decoder                 14.56   19.11    2   60.1   0  600
+1960x1224  ivf   2   c2.mtk.av1.decoder                  9.22   12.57    2   60.2   0  600
+1960x1224  ivf   0   c2.mtk.av1.decoder.lowlatency      14.18   18.24    2   60.1   0  600
+1960x1224  ivf   2   c2.mtk.av1.decoder.lowlatency       9.12   12.90    2   60.2   0  600
+1472x920   h264  0   c2.mtk.avc.decoder                 10.82   15.27    1   60.1   0  600
+1472x920   h264  1   c2.mtk.avc.decoder                  8.62   10.91    1   60.1   0  600
+1472x920   h264  2   c2.mtk.avc.decoder                  6.25   10.29    1   60.1   0  600
+1472x920   h264  0   c2.mtk.avc.decoder.lowlatency      10.75   14.65    1   60.0   0  600
+1472x920   h264  2   c2.mtk.avc.decoder.lowlatency       6.35    9.51    1   60.1   0  600
+1472x920   hevc  0   c2.mtk.hevc.decoder                 6.47    7.91    1   60.1   0  600
+1472x920   hevc  1   c2.mtk.hevc.decoder                 9.90   12.93    1   60.1   0  600
+1472x920   hevc  2   c2.mtk.hevc.decoder                 6.78   10.42    1   60.1   0  600
+1472x920   hevc  0   c2.mtk.hevc.decoder.lowlatency     13.13   18.41    1   60.1   0  600
+1472x920   hevc  2   c2.mtk.hevc.decoder.lowlatency      7.70   11.23    1   60.1   0  600
+1472x920   ivf   0   c2.mtk.av1.decoder                 12.61   17.62    1   60.1   0  600
+1472x920   ivf   1   c2.mtk.av1.decoder                 10.22   12.70    1   60.1   0  600
+1472x920   ivf   2   c2.mtk.av1.decoder                  7.01    9.95    1   60.1   0  600
+1472x920   ivf   0   c2.mtk.av1.decoder.lowlatency       8.15   11.47    3   60.3   0  600
+1472x920   ivf   2   c2.mtk.av1.decoder.lowlatency       6.91   10.04    1   60.1   0  600

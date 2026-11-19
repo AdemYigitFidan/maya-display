@@ -1,0 +1,2388 @@
+{
+ "build": {
+  "MODEL": "TB373FU",
+  "SOC_MODEL": "MT8792",
+  "SDK_INT": 36,
+  "DISPLAY": "TB373FU_ROW_OPEN_USER_M21.814_A16_ZUI_17.5.10.107_ST_260908"
+ },
+ "display": {
+  "supportedModes": [
+   {
+    "id": 1,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 144.00001525878906
+   },
+   {
+    "id": 2,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 120.00000762939453
+   },
+   {
+    "id": 3,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 60
+   },
+   {
+    "id": 4,
+    "w": 1840,
+    "h": 2944,
+    "refresh": 30.000001907348633
+   }
+  ],
+  "current": {
+   "id": 2,
+   "w": 1840,
+   "h": 2944,
+   "refresh": 120.00000762939453
+  }
+ },
+ "mimes": {
+  "video\/hevc": [
+   {
+    "name": "c2.mtk.hevc.decoder",
+    "canonicalName": "c2.mtk.hevc.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/131072",
+     "4\/131072",
+     "2\/131072",
+     "4096\/131072"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       53.59168241965973,
+       116.37051039697542
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       27.866066966516744,
+       61.84907546226887
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       35.324675324675326,
+       78.40354767184036
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       49.250374812593705,
+       107.94602698650675
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.mtk.hevc.decoder.lowlatency",
+    "canonicalName": "c2.mtk.hevc.decoder.lowlatency",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": true,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/131072",
+     "4\/131072",
+     "2\/131072",
+     "4096\/131072"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       53.59168241965973,
+       116.37051039697542
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       27.866066966516744,
+       61.84907546226887
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       35.324675324675326,
+       78.40354767184036
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       49.250374812593705,
+       107.94602698650675
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.android.hevc.decoder",
+    "canonicalName": "c2.android.hevc.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": false,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1088
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/524288",
+     "4\/524288"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": [
+       140.86956521739128,
+       144.27221172022684
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   },
+   {
+    "name": "OMX.MTK.VIDEO.DECODER.HEVC",
+    "canonicalName": "c2.mtk.hevc.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": true,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/131072",
+     "4\/131072",
+     "2\/131072",
+     "4096\/131072"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       53.59168241965973,
+       116.37051039697542
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       27.866066966516744,
+       61.84907546226887
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       35.324675324675326,
+       78.40354767184036
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       49.250374812593705,
+       107.94602698650675
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "OMX.google.hevc.decoder",
+    "canonicalName": "c2.android.hevc.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": true,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1088
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/524288",
+     "4\/524288"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": [
+       140.86956521739128,
+       144.27221172022684
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   }
+  ],
+  "video\/av01": [
+   {
+    "name": "c2.mtk.av1.decoder",
+    "canonicalName": "c2.mtk.av1.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/8192",
+     "4096\/8192",
+     "2\/8192"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       25.45179584120983,
+       55.916824196597354
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       44.857571214392806,
+       98.55072463768117
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       56.86411149825784,
+       124.92872980677859
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       52.62368815592204,
+       116.04197901049476
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.mtk.av1.decoder.lowlatency",
+    "canonicalName": "c2.mtk.av1.decoder.lowlatency",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": true,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/8192",
+     "4096\/8192",
+     "2\/8192"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       25.45179584120983,
+       55.916824196597354
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       44.857571214392806,
+       98.55072463768117
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       56.86411149825784,
+       124.92872980677859
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       52.62368815592204,
+       116.04197901049476
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.android.av1-dav1d.decoder",
+    "canonicalName": "c2.android.av1-dav1d.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": false,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1088
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": true,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/32768",
+     "4096\/32768",
+     "8192\/32768",
+     "2\/32768"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": [
+       103.22338830584708,
+       107.94602698650675
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   },
+   {
+    "name": "c2.android.av1.decoder",
+    "canonicalName": "c2.android.av1.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": false,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1072
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": true,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/32768",
+     "4096\/32768",
+     "8192\/32768",
+     "2\/32768"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       55.322338830584705,
+       122.11394302848575
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   },
+   {
+    "name": "OMX.MTK.VIDEO.DECODER.AV1",
+    "canonicalName": "c2.mtk.av1.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": true,
+    "supportedWidths": [
+     16,
+     4096
+    ],
+    "supportedHeights": [
+     16,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/8192",
+     "4096\/8192",
+     "2\/8192"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       25.45179584120983,
+       55.916824196597354
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       44.857571214392806,
+       98.55072463768117
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       56.86411149825784,
+       124.92872980677859
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       52.62368815592204,
+       116.04197901049476
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   }
+  ],
+  "video\/avc": [
+   {
+    "name": "c2.mtk.avc.decoder",
+    "canonicalName": "c2.mtk.avc.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     64,
+     4096
+    ],
+    "supportedHeights": [
+     64,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/65536",
+     "65536\/65536",
+     "2\/65536",
+     "8\/65536",
+     "16\/65536"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       43.5765595463138,
+       95.63705103969755
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       76.8015992003998,
+       168.55572213893055
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       97.35825150459297,
+       213.67120684193856
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       125.48725637181408,
+       275.9370314842579
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.mtk.avc.decoder.lowlatency",
+    "canonicalName": "c2.mtk.avc.decoder.lowlatency",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": false,
+    "supportedWidths": [
+     64,
+     4096
+    ],
+    "supportedHeights": [
+     64,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": true,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/65536",
+     "65536\/65536",
+     "2\/65536",
+     "8\/65536",
+     "16\/65536"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       43.5765595463138,
+       95.63705103969755
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       76.8015992003998,
+       168.55572213893055
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       97.35825150459297,
+       213.67120684193856
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       125.48725637181408,
+       275.9370314842579
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "c2.android.avc.decoder",
+    "canonicalName": "c2.android.avc.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": false,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1088
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "65536\/65536",
+     "1\/65536",
+     "2\/65536",
+     "524288\/65536",
+     "8\/65536"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       65.44227886056971,
+       145.05247376311843
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   },
+   {
+    "name": "OMX.MTK.VIDEO.DECODER.AVC",
+    "canonicalName": "c2.mtk.avc.decoder",
+    "isHardwareAccelerated": true,
+    "isSoftwareOnly": false,
+    "isVendor": true,
+    "isAlias": true,
+    "supportedWidths": [
+     64,
+     4096
+    ],
+    "supportedHeights": [
+     64,
+     2176
+    ],
+    "maxInstances": 15,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "1\/65536",
+     "65536\/65536",
+     "2\/65536",
+     "8\/65536",
+     "16\/65536"
+    ],
+    "performancePoints": [
+     "PerformancePoint(3840x2160@60)"
+    ],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       43.5765595463138,
+       95.63705103969755
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       76.8015992003998,
+       168.55572213893055
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       97.35825150459297,
+       213.67120684193856
+      ],
+      "perfPointCovers60": true
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       125.48725637181408,
+       275.9370314842579
+      ],
+      "perfPointCovers60": true
+     }
+    ],
+    "vendorParameters": {
+     "configuredSize": "2944x1840",
+     "params": [
+      {
+       "name": "vendor.mtk.ext.vdec.force.output.cc.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.hdr2sdr.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.heif.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.svp.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.error-handle-mode",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vilte.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.motion-intpl",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.quality-tuner",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.independent.disabled.resolution-scaler",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-copy",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.fallback-level",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.max-conversion-rate",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.motion.intpl.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.quality.tuner.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.disabled.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.domain-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.feature-on",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-height",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.max-frame-width",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.pixel-format",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.quality-index",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.ext.vdec.vpp.resolution.scaler.scale-ratio",
+       "type": 3
+      },
+      {
+       "name": "vendor.mtk.intfimpl.thiz.value",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.output.buffer.alloc.config.usage",
+       "type": 2
+      },
+      {
+       "name": "vendor.mtk.vdec.bq.guard.interval.time.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.buffer.fetch.timeout.ms.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.cpu.boost.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.decode.warning.mode.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.force.pixel.format.value",
+       "type": 1
+      },
+      {
+       "name": "vendor.mtk.vdec.thumbnail.mode.value",
+       "type": 1
+      }
+     ]
+    }
+   },
+   {
+    "name": "OMX.google.h264.decoder",
+    "canonicalName": "c2.android.avc.decoder",
+    "isHardwareAccelerated": false,
+    "isSoftwareOnly": true,
+    "isVendor": false,
+    "isAlias": true,
+    "supportedWidths": [
+     2,
+     1920
+    ],
+    "supportedHeights": [
+     2,
+     1088
+    ],
+    "maxInstances": 32,
+    "FEATURE_LowLatency": false,
+    "FEATURE_LowLatency_required": false,
+    "FEATURE_AdaptivePlayback": true,
+    "profileLevels": [
+     "65536\/65536",
+     "1\/65536",
+     "2\/65536",
+     "524288\/65536",
+     "8\/65536"
+    ],
+    "performancePoints": [],
+    "modes": [
+     {
+      "w": 2944,
+      "h": 1840,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 2208,
+      "h": 1380,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1960,
+      "h": 1224,
+      "areSizeAndRateSupported60": false,
+      "achievableFps": "ERR java.lang.IllegalArgumentException: unsupported size",
+      "perfPointCovers60": null
+     },
+     {
+      "w": 1472,
+      "h": 920,
+      "areSizeAndRateSupported60": true,
+      "achievableFps": [
+       65.44227886056971,
+       145.05247376311843
+      ],
+      "perfPointCovers60": null
+     }
+    ]
+   }
+  ]
+ }
+}

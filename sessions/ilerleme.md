@@ -10,7 +10,7 @@
 | Faz 1 | Mimari kararlar (karar.md) + plan | ✅ | 2026-11-19 | karar.md, CLAUDE.md, sessions/ | Ön oturum |
 | S01 | Altyapı + sanal ekran fizibilitesi (G1, G2) | ✅ | 2026-11-19 | 8/8 | G1 GEÇTİ (Yol A, reboot yok). DP-5 |
 | S02 | Yakalama/kodlama fizibilitesi (G3, G4, G5, G11, G12, G13) | ✅ | 2026-11-19 | 7/7 | 6 kapı GEÇTİ (G3/G5 koşullu). Mutter tam ekran hasarı ve VCN saat bulguları |
-| S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ⏳ | | | |
+| S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ✅ | 2026-11-19 | 6/6 | 4 kapı GEÇTİ (G6 koşullu: decode ≈10/13 ms). HEVC + .lowlatency, full range, 120 Hz |
 | S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ⏳ | | | |
 | S05 | Protokol + host iskeleti | ⏳ | | | |
 | S06 | Host: sanal çıkış + yakalama + kare saati | ⏳ | | | |
@@ -36,13 +36,13 @@
 | VA import yolu (DRM_PRIME_2 / EGL) | **DRM_PRIME_2 doğrudan** (descriptor.fourcc = VA_FOURCC_BGRX + PixelFormat özniteliği). EGL gereksiz | S02 |
 | SPS yolu (packed / rewrite) | **Packed VPS/SPS/PPS + her karede packed slice header** (Mesa slice header olmadan hiç header yazmıyor). Rewrite yok. Hizalama 64×16 | S02 |
 | Hız kontrolü yolu (CQP / VBR) | **CQP + host RC** (kare başı QP doğrulandı). VBR yedeği ince ayarsız | S02 |
-| Tablet modeli / Android sürümü / SoC | Lenovo Idea Tab Pro / ? / Dimensity 8300 | Faz 1, S03 |
-| Tablet HEVC çözücü adı | — | S03 |
-| Codec (HEVC / AV1) | HEVC (geçici) | S03 |
-| Renk aralığı | limited (geçici) | S03 |
-| Panel modu (120 / 60 Hz) | — | S03 |
+| Tablet modeli / Android sürümü / SoC | Lenovo Idea Tab Pro **TB373FU** / **Android 16 (API 36)** / mt6897 (MT8792, Dimensity 8300 ailesi). Build ZUI 17.5.10.107. adb seri `HA2A6G5W` | Faz 1, S03 |
+| Tablet HEVC çözücü adı | **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). Anahtarlar: low-latency, vdec-lowlatency, operating-rate=32767 | S03 |
+| Codec (HEVC / AV1) | **HEVC** (kesin; AV1 kazancı yok, H.264 ≈2× bit) | S03 |
+| Renk aralığı | **full** (SurfaceView doğrulandı; GLES yolu S09'da doğrulanacak) | S03 |
+| Panel modu (120 / 60 Hz) | **120 Hz** (`preferredDisplayModeId`; Display id 2 / SF hwcId 1). Yalnız `setFrameRate(60)` → 60 Hz | S03 |
 | Taşıma (adb / AOA) | adb (geçici) | S04 |
-| Android SDK / NDK / AGP sürümleri | — | S03 |
+| Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
 | VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
 | Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool` | Her oturum |
 
@@ -69,6 +69,56 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S03 — Tablet fizibilitesi — 2026-11-19 — ✅
+**Yapılanlar:**
+- Android SDK kuruldu: Google repo index → cmdline-tools (SHA1 doğrulandı) → sdkmanager paketleri. Lisanslar S03 talimatıyla kabul edildi.
+- adb sunucusu SDK 37.0.1 sürümüyle yeniden başlatıldı. Sistemdeki `/usr/bin/adb` (34.0.4) kullanılmıyor.
+- `spikes/S03-probe-app` (AGP 9.5.0, Gradle 9.6.0, Sonnet alt ajan):
+  - komutlar: caps / decode / show / modes
+  - `run_probe.sh`
+  - `analyze_png.py` (orkestra şefi)
+  - cfg 3 ve 4 eklendi (cpu boost ve yalnız operating-rate)
+- Ölçümler:
+  - G6 matrisi (4 mod × 3 codec × 5 yapılandırma = 60 koşu) + odaklı tekrar (27 koşu)
+  - VCN4 HEVC/H.264 SSIM-bit karşılaştırması
+  - G8 renk, G10 kırpma (screencap), G9 panel modu (+ SurfaceFlinger)
+- Tablet `media_codecs_c2.xml` ve `media_codecs_performance.xml` → `docs/olcumler/ekler/`
+- karar.md: §2, §3.2, K-07, K-09, K-16, K-18, §6, §13. planlama.md §3.4 ve S07, S09 prompt'ları güncellendi.
+
+**Kanıt (komut → sonuç):**
+- `run_probe.sh decode-matrix` → 60/60 koşu 600/600 kare, ≈60.1 fps, 0 hata. Native HEVC cfg2 p50 9.95 / p95 13.87 ms.
+- Odaklı (3 koşu ort., native cfg2): H.264 8.54/11.43, HEVC 10.11/13.30, AV1 9.88/13.31 ms.
+- SSIM ≈0.9955: HEVC 4.9 Mbps, H.264 11.6 Mbps.
+- G8: limited → (0, 255, 0, 255), full → (20, 235, 0, 255).
+- G10: native `RRGGKK` 4 kenar; ölçekli modlarda simetrik ve ölçekle orantılı.
+- G9: `preferredDisplayModeId` → SF 120 Hz; yalnız `setFrameRate(60)` → SF 60 Hz.
+
+**Ölçüm özetleri:** `docs/olcumler/G6-tablet-cozucu.md`, `G8-renk-araligi.md`, `G9-panel-modu.md`, `G10-kirpma.md`, `ekler/tablet-caps.json`, `ekler/tablet-modes.json`
+
+**Önemli bulgular:**
+1. Ayrı `c2.mtk.*.decoder.lowlatency` bileşenleri var. Gecikmeyi asıl düşüren operating-rate (yokken ≈16–19 ms). `low-latency` tek başına etkisiz.
+2. Native çözme ≈10/13 ms, hedef 8 ms aşıldı. Düşük modlar belirgin hızlı değil, yani mod düşürme gecikme yedeği değil. KPI bütçesi yine tutuyor (S10'da ölçülecek).
+3. Çözücü 87 koşuda bir kez CodecException ile düştü. Kurtarma yolu zorunlu (K-14/K-16).
+4. **USB bağlantısı 480 Mbps (USB 2.0):** mevcut C-C kablo büyük olasılıkla USB 2.0. S04 öncesi USB 3 kablo veya A-C kablo ile USB-A 3.x portu denenmeli.
+
+**Yapılamayanlar / nedenleri:**
+- GLES (AImageReader) yolunda renk aralığı doğrulaması: ürün renderer'ı S09'da. Orada zorunlu görev olarak eklendi.
+
+**Açık sorunlar / riskler:**
+1. USB 2.0 kablo, S04 taşıma ölçümlerini geçersiz kılar. Kullanıcıdan USB 3 bağlantı istenecek.
+2. Decode p95 ≈13 ms. S13'te cpu boost ve ADPF ile iyileştirme denenecek.
+
+**Sistemde bırakılan değişiklikler + geri alma:**
+- `~/Android/Sdk` (≈ birkaç GB). Silmek için `rm -rf ~/Android/Sdk`.
+- Tablette `dev.mayamirror.probe` kurulu. Kaldırmak için `adb uninstall dev.mayamirror.probe`. Test akışları `/sdcard/Android/data/dev.mayamirror.probe/files/` altında, uygulamayla birlikte silinir.
+- Tabletin sistem ayarlarına dokunulmadı. Yalnızca kullanıcı USB hata ayıklamayı açtı.
+- `.bashrc` değişmedi.
+
+**Bir sonraki oturuma notlar:**
+- adb: `~/Android/Sdk/platform-tools/adb` (tam yol). `export ANDROID_HOME=$HOME/Android/Sdk`.
+- Tablet ekranı kilitliyken yüzey oluşmuyor. Probe `KEYCODE_WAKEUP` gönderiyor, kullanıcı kilidi açık tutmalı.
+- Sıradaki: `sessions/S04-tasima-fizibilitesi-ve-faz0-kapanisi.txt`. **Önce USB 3 bağlantı** (speed=5000) sağlanmalı.
 
 ### S02 — Yakalama ve kodlama fizibilitesi — 2026-11-19 — ✅
 **Yapılanlar:**

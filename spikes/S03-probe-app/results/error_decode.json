@@ -1,4 +1,0 @@
-{
- "cmd": "decode",
- "error": "java.lang.IllegalArgumentException: The surface has been released"
-}

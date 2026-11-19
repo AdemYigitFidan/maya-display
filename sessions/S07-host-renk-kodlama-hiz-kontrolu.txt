@@ -44,7 +44,7 @@ Yakalanan dmabuf'ı, CPU piksel kopyası olmadan, VCN4'te düşük gecikmeli HEV
     - `vaCreateSurfaces` + `VADRMPRIMESurfaceDescriptor` (`DRM_PRIME_2`, modifier dahil)
     - RGB VASurface önbelleği fb_id ile, `on_evict`'te `vaDestroySurfaces`
     - VPP (`VAEntrypointVideoProc`): NV12 çıkış havuzu (3 yüzey)
-    - `VAProcPipelineParameterBuffer`: giriş/çıkış renk standardı BT.709, çıkış aralığı K-07'ye göre (`VAProcColorProperties`, limited varsayılan)
+    - `VAProcPipelineParameterBuffer`: giriş/çıkış renk standardı BT.709, çıkış aralığı K-07ye göre (`VAProcColorProperties`, **full range varsayılan**: `VA_SOURCE_RANGE_FULL`, VUI `video_full_range_flag=1`; S09 GLES doğrulaması başarısızsa limited)
   (b) `EglConverter`: **GEREKMİYOR.** G4, DRM_PRIME_2 doğrudan import'u doğruladı. Yazılmaz.
   - S02 dersleri:
     - `VADRMPRIMESurfaceDescriptor.fourcc` = **VA fourcc** (XR24 → `VA_FOURCC_BGRX`), `layers[0].drm_format` = DRM fourcc
