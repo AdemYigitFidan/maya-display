@@ -1,0 +1,164 @@
+############################################################################
+# maya_mirror — OTURUM S05 / 14  (+ S15 koşullu)
+# Başlık : Uygulama protokolü (maya-proto v1) + Host C++ iskeleti + test araçları
+# Kilometre taşı: M1a (ÜRÜN KODUNUN BAŞLANGICI)
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+- Bu ilk ÜRÜN KODU oturumu. Burada konan isimler ve arayüzler sonraki tüm oturumların kontratıdır. Özenli ol.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — tamamı (NİHAİ). Özellikle K-11, K-13, K-14, K-22, §5, §13.
+3. sessions/planlama.md — §2, §3 (TAMAMI: dizinler, isimler, protokol, sabitler), §4 "S05".
+4. sessions/ilerleme.md — Kalıcı Bilgiler (taşıma adb mi AOA mı?)
+5. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S04 ✅, M0 ✅, `grep -c 'FAZ-0 TESTİ' karar.md` → 0.
+- Taşıma S04'te AOA seçildiyse bu dosyadaki testsend/testrecv maddeleri S04'te güncellenmiş olmalı. Güncellenmemişse dur ve kullanıcıya sor.
+
+=== AMAÇ ===
+- Host ile tablet arasındaki protokolü tek bir paylaşılan başlıkta tanımlamak ve TDD ile test etmek.
+- Host C++ projesinin derleme, test ve ortak altyapı iskeletini kurmak.
+- Gerçek encoder ve tablet olmadan uçtan uca protokol akışını sınayan iki araç yazmak: `maya-testsend`, `maya-testrecv`.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s05-protokol-iskelet.md`. Her görev TDD adımlı, tam yollar ve imzalarla. Kullanıcı onayı al.
+
+[2] Kurulum (onay ile)
+- `sudo apt install pkg-config libva-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-damage0-dev libxcb-xinput-dev libudev-dev clang-format clang-tidy`
+- S02'de EGL yolu seçildiyse ek olarak `libegl-dev libgles-dev`.
+- ilerleme.md'ye yaz.
+
+[3] protocol/maya_proto.h (C11 uyumlu; host C++20 ve NDK C++20 aynı dosyayı kullanır)
+- Sabitler (planlama.md §3.3'ten AYNEN):
+  - `MAYA_PROTO_VERSION=1`, `MAYA_PORT_VIDEO=27183`, `MAYA_PORT_CONTROL=27184`
+  - tipler: HELLO 0x01, CONFIG 0x02, VIDEO_AU 0x10, CURSOR_SHAPE 0x20, CURSOR_POS 0x21, PING 0x30, PONG 0x31, REQUEST_IDR 0x40, STATS 0x41, BYE 0x7F
+  - bayraklar: KEYFRAME 1<<0, CODEC_CONFIG 1<<1, REFINEMENT 1<<2
+  - `MAYA_MAX_PAYLOAD = 0xFFFFFF`
+- `MayaMsgHeader` (24 bayt, little-endian): `u32 type_len` (üst 8 bit tip, alt 24 bit uzunluk), `u32 seq`, `u64 t_capture_us`, `u32 flags`, `u32 reserved`. Boyut `static_assert` ile 24.
+- Payload yapıları (sabit boyutlu, LE, açık padding; her biri için static_assert):
+  - `MayaHello`:
+    - proto_version, android_api, panel_w, panel_h, panel_ppi_x10
+    - refresh_rates[8] (Hz×100), n_refresh
+    - n_codecs + `MayaCodecCap[8]`: fourcc ('hvc1' / 'av01' / 'avc1'), max_w, max_h, flags (bit0 = native@60 destekli, bit1 = low-latency feature)
+    - decoder_name[64]
+  - `MayaConfig`:
+    - session_id, codec_fourcc
+    - enc_w, enc_h (kodlanan, kırpılmış görünür boyut)
+    - logical_w, logical_h
+    - color_standard (1 = BT.709), color_range (0 = limited, 1 = full)
+    - scale_filter_hint (0 = auto)
+  - `MayaCursorShape`: shape_id, w, h, hot_x, hot_y, ardından w*h*4 bayt ARGB8888 (premultiplied değil)
+  - `MayaCursorPos`: shape_id, x, y (i32, kodlanan çözünürlükte), visible (u8)
+  - `MayaPing { u64 t0_host_us }`, `MayaPong { u64 t0_host_us, t1_client_rx_us, t2_client_tx_us }`
+  - `MayaRequestIdr { u32 reason }` (1 = decoder_error, 2 = start, 3 = config_change)
+  - `MayaStats`:
+    - interval_ms
+    - frames_recv, frames_decoded, frames_rendered, frames_dropped
+    - decode_us_p50/p95, render_us_p50/p95
+    - n_samples + `MayaFrameSample[32]`: seq, t_recv_us, t_decoded_us, t_swap_us (client saatinde)
+  - `MayaBye { u32 reason }`
+- `protocol/PROTOCOL.md`: her mesajın alan tablosu, akış sıralaması (bağlan → HELLO → CONFIG → IDR → …), hata davranışı (bilinmeyen tip atlanır, uzunluk > MAX → bağlantı kapatılır).
+
+[4] protocol/maya_proto_codec.hpp (header-only C++20, istisnasız, tahsissiz)
+- `std::array<uint8_t, 24> encode_header(uint8_t type, uint32_t len, uint32_t seq, uint64_t t_us, uint32_t flags)`
+- `bool decode_header(std::span<const uint8_t, 24>, MayaMsgHeaderView& out)`
+- `template<class T> void write_payload(const T&, std::span<uint8_t>)` / `bool read_payload(std::span<const uint8_t>, T&)` (LE dönüşümleri)
+- `class StreamReassembler`:
+  - `explicit StreamReassembler(std::span<uint8_t> scratch)`
+  - `void feed(std::span<const uint8_t>)`
+  - `bool next(MessageView& out)`
+  - `ProtoError error() const`
+  - Kısmi okumaları birleştirir, bilinmeyen tipi atlar, MAX aşımında hata verir.
+- Testler `protocol/tests/test_proto.cpp` (GoogleTest), ÖNCE yazılır:
+  - header round-trip (tüm tipler, sınır uzunluklar 0 ve 0xFFFFFF)
+  - `sizeof` kontrolleri
+  - 1 bayt bayt besleme ile reassembly
+  - iki mesaj tek feed'de
+  - bilinmeyen tip atlama
+  - aşırı uzunluk hatası
+  - tüm payload yapıları için round-trip
+
+[5] host/ CMake iskeleti
+- `host/CMakeLists.txt` (CMake ≥ 3.28, C++20, Ninja), `host/CMakePresets.json`:
+  - `debug`: ASan + UBSan, `-O0 -g`
+  - `release`: `-O2`, `-DNDEBUG`
+  - `relwithdebinfo`
+- Ortak bayraklar `-Wall -Wextra -Werror -Wconversion` (3. parti başlıklar `SYSTEM` include).
+- Hedefler:
+  - `maya_core` (static): şimdilik `src/common`
+  - `maya-hostd`: `src/daemon/main.cpp`, yalnızca `--version` ve `--help`. Gerçek iş S08'de.
+  - `maya_tests`: GoogleTest, `gtest_discover_tests`. protocol/tests de buraya eklenir (`add_subdirectory(../protocol …)`).
+  - `maya-testsend`, `maya-testrecv`
+- pkg-config ile bağımlılık bulma (libdrm, libva, libva-drm, xcb*, libudev). Henüz kullanılmasalar da bulunmaları kontrol edilir.
+- ctest etiketleri: `unit` (varsayılan), `hw` (donanım gerektirir; `ctest -L hw` ile ayrı çalışır).
+
+[6] host/src/common (TDD)
+- `log.hpp`: seviyeler (trace…error), stderr'e "zaman seviye modül: mesaj". `MAYA_LOG(level, module, fmt, ...)`. Sıcak yolda tahsis yok, sabit buffer kullanılır.
+- `clock.hpp`: `uint64_t now_us()` (CLOCK_MONOTONIC)
+- `unique_fd.hpp`: RAII fd
+- `result.hpp`: `template<class T> class Result` + `Error{code, message}` (istisna yok)
+- `config.hpp/.cpp`: `~/.config/maya/hostd.conf` key=value, `#` yorum.
+  - `Result<Config> load_config(path)`
+  - Bilinen anahtarlar ve varsayılanlar:
+    - `connector` (zorunlu; S01'deki değer)
+    - `video_port=27183`, `control_port=27184`
+    - `log_level=info`
+    - `lock_edp_60hz=false`
+    - `stats_dir=~/.local/state/maya`
+  - Bilinmeyen anahtar → uyarı. Testler: boş dosya, yorum, eksik zorunlu anahtar, tip hatası.
+
+[7] Araçlar
+- `host/tools/testsend/`: `maya-testsend --file X.hevc [--fps 60] [--loop]`
+  - Ürün host'u gibi 127.0.0.1:27183/27184'te dinler.
+  - Kontrol kanalında HELLO bekler, CONFIG gönderir (enc_w/h CLI'dan veya SPS'ten).
+  - Annex-B'yi AU'lara böler: `annexb.hpp`, TDD, ilk `first_slice_segment_in_pic_flag`'li VCL NAL'dan böler. VPS/SPS/PPS IDR'ye eklenir.
+  - VIDEO_AU'ları 60 fps zamanlamayla ≤ 64 KB parçalarla gönderir. PING gönderir, PONG ile RTT basar.
+- `host/tools/testrecv/`: `maya-testrecv --out Y.hevc [--throttle-bps N]`
+  - Tablet gibi davranır: portlara bağlanır, HELLO gönderir (sahte yetenekler), CONFIG alır.
+  - AU'ları dosyaya yazar, seq sürekliliğini ve başlıkları doğrular. PONG ve STATS (sahte) gönderir.
+  - `--throttle-bps` yavaş alıcı simülasyonudur (S08 geri basınç testi için).
+- Entegrasyon testi (ctest `unit`, localhost):
+  - S02'nin küçük test akışı veya repo'ya eklenen ≤ 1 MB'lık kısa akış `host/tests/data/short_1472x920.hevc` kullanılır.
+  - testsend → testrecv → `cmp` ile AU içeriği birebir aynı.
+
+[8] Biçim ve belgeler
+- Kök `.clang-format`: LLVM tabanlı, 100 sütun, 4 boşluk.
+- README'ye "Host derleme" bölümü: `cmake --preset debug && cmake --build --preset debug && ctest --preset debug`.
+
+=== YAPILMAYACAKLAR ===
+- DRM, VA, X veya udev KODU yazılmaz (sadece pkg-config ile bulunurlar). Bunlar S06–S08'in işi.
+- Android projesi yok (S09). Ancak protokol başlığı NDK'da derlenecek şekilde taşınabilir yazılır: yalnızca `<stdint.h>` ve `<span>`/`<array>`, platform başlığı yok.
+- planlama.md §3.3'teki tip ve bayrak değerleri DEĞİŞTİRİLMEZ. Değişmesi şartsa önce karar.md §13 ve planlama.md güncellenir.
+- FFmpeg veya GStreamer bağımlılığı eklenmez.
+
+=== KURALLAR ===
+- TDD zorunlu: her birim için önce başarısız test, sonra kod.
+- Sıcak yol (reassembler, header codec) tahsissizdir. Testte `operator new` sayacıyla doğrula.
+- superpowers:subagent-driven-development: her görev için uygulayıcı ve gözden geçirici alt ajan (sonnet / medium).
+- Commit'ler küçük ve görev başınadır. Conventional commit + Co-Authored-By satırı.
+
+=== ÇIKTILAR ===
+- `protocol/{maya_proto.h, maya_proto_codec.hpp, PROTOCOL.md, tests/}`
+- `host/{CMakeLists.txt, CMakePresets.json, src/common/*, src/daemon/main.cpp, tests/*, tools/testsend/*, tools/testrecv/*}`
+- `.clang-format`, README güncel
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] `cd host && cmake --preset debug && cmake --build --preset debug && ctest --preset debug` → hepsi yeşil (ASan/UBSan temiz)
+[ ] `cmake --preset release && cmake --build --preset release` → uyarısız
+[ ] testsend → testrecv entegrasyon testi birebir aynı çıktı
+[ ] `clang-format --dry-run --Werror` temiz
+[ ] PROTOCOL.md her mesajı ve akışı belgeliyor, maya_proto.h ile birebir uyumlu
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S05 ✅ ve tam kayıt (hangi protokol alanları eklendi; S08/S09 için notlar).
+- Kullanıcıya rapor. Sıradaki: `sessions/S06-host-sanal-cikis-yakalama-kare-saati.txt`. S09 bundan sonra paralel başlayabilir.

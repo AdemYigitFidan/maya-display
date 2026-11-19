@@ -1,0 +1,69 @@
+############################################################################
+# maya_mirror — OTURUM S15 (KOŞULLU / OPSİYONEL)
+# Başlık : Ölçümle kanıtlanmış iyileştirmeler — AOA arka ucu / AV1 / doğrudan SurfaceView geçiş modu
+# Kilometre taşı: M6   |   Kararlar: K-09, K-12, K-17
+############################################################################
+
+=== BU OTURUM NE ZAMAN YAPILIR? ===
+Yalnızca ilerleme.md'deki S15 satırı "⏳" ise ve S04 (Faz 0 kapanışı) ya da S13 (KPI-r2) bir iyileştirme için SAYISAL KANIT gösterdiyse. Kanıt yoksa bu oturum ATLANIR (⏭). v1.0.0 bu oturuma bağlı değildir.
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-09, K-12, K-17, §5, §6 (G5, G6, G7 sonuçları), §13.
+3. sessions/planlama.md — §2, §4 "S15".
+4. sessions/ilerleme.md — S04 ve S13 kayıtları (S15 kapsamı ve gerekçesi).
+5. docs/olcumler/G5, G6, G7, KPI-r2
+6. `git status`, `git log --oneline -15`, `git describe --tags` (v1.0.0 olmalı)
+Kullanıcıya: hangi iyileştirmeler kapsamda, beklenen kazanç ne (rakamla). Kapsamı onaylat.
+
+=== AMAÇ ===
+v1.0.0'ı bozmadan, her biri bir ÖZELLİK BAYRAĞI arkasında ve A/B ölçümüyle aşağıdakilerden kapsamda olanları eklemek:
+
+(a) AOA taşıma arka ucu (K-12)
+- Host: libusb ile AOA el sıkışma ve bulk G/Ç. Video ve kontrol çoklaması protokol düzeyinde: aynı 24 baytlık başlık, tek bulk çifti, kontrol mesajlarına öncelik.
+- Android: UsbAccessory (intent filter, izin akışı).
+- Bayrak: `hostd.conf transport=adb|aoa`. Kazanç: geliştirici modu gerekmez, belki daha düşük p99.
+- A/B: G7 metodolojisi + KPI senaryoları.
+
+(b) AV1 codec (K-09)
+- Host: `Av1Encoder` (`IEncoder` arayüzü) + OBU başlıkları. Android: av01 çözücü.
+- Bayrak: `hostd.conf codec=hevc|av1`. HELLO yeteneklerine göre otomatik seçim.
+- A/B: gecikme, bit hızı, metin SSIM.
+
+(c) Doğrudan SurfaceView geçiş modu (K-17)
+- Native mod + zoom 1× + overlay kapalıyken çözücü çıktısı doğrudan SurfaceView'a gider (HWC overlay, GPU geçişi yok).
+- İmleç ayrı küçük bir yüzey/katmanda (SurfaceControl veya üst View).
+- Zoom başlayınca GLES yoluna kesintisiz geçiş.
+- A/B: decode→ekran gecikmesi ve tablet güç tüketimi.
+
+=== YAPILACAKLAR ===
+[1] superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s15-opsiyonel.md`. Kapsamdaki her madde ayrı görev grubu ve ayrı bayrak. Kullanıcı onayı al.
+[2] Her madde için: TDD (saf kısımlar) → uygulama → A/B ölçümü → `docs/olcumler/S15-<madde>.md`.
+[3] Kazanç kanıtlanırsa varsayılan yapılıp yapılmayacağı kullanıcıya sorulur → karar.md güncellenir + §13 kaydı.
+[4] Kanıtlanmazsa bayrak kapalı kalır veya kod kaldırılır. Sonuç belgeye yazılır.
+[5] Belgeler (KULLANIM.md, SORUN-GIDERME.md) güncellenir. Paket ve APK yeniden üretilir. `v1.1.0` etiketi (kullanıcı onayıyla).
+
+=== YAPILMAYACAKLAR ===
+- Kapsam dışı yeni özellik (ör. dokunma geri bildirimi, Wi-Fi) eklenmez. Bunlar karar.md'de hedef dışı.
+- Varsayılan davranış kanıt ve kullanıcı onayı olmadan değiştirilmez.
+- v1.0.0 kabul listesi bozulmaz. Tüm KPI ve hata kurtarma testleri yeniden geçmelidir.
+
+=== KURALLAR ===
+- A/B ölçümleri aynı koşullarda ve aynı betiklerle (`kpi_run.sh`) yapılır.
+- Regresyon: S13 hata kurtarma matrisi ve 1 saatlik kısa dayanıklılık testi tekrar koşulur.
+- libusb, UsbAccessory, libva AV1, SurfaceControl API'leri için Context7 kullan.
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] Kapsamdaki her madde bayrak arkasında, A/B belgesiyle
+[ ] Regresyon testleri yeşil (KPI, hata kurtarma, kısa dayanıklılık)
+[ ] Belgeler ve paketler güncel, (varsa) `v1.1.0` etiketi
+[ ] ilerleme.md güncel
+
+=== KAPANIŞ ===
+- ilerleme.md: S15 ✅ / ⏭ ve kayıt.
+- Kullanıcıya rapor: madde bazında kazanç (rakamla) ve varsayılan kararları.

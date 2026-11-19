@@ -1,0 +1,135 @@
+############################################################################
+# maya_mirror — OTURUM S06 / 14  (+ S15 koşullu)
+# Başlık : Host — Sanal çıkış yönetimi + KMS plane yakalama + Kare saati (FramePacer)
+# Kilometre taşı: M1b (+ M2'nin host yakalama kısmı)   |   Kararlar: K-01, K-04, K-05
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-01, K-04, K-05, K-06 (imleç cursor plane notu), K-14, K-21, §3.1, §5, §6 G1/G3 sonuçları, §13.
+3. sessions/planlama.md — §2, §3, §4 "S06".
+4. sessions/ilerleme.md — Kalıcı Bilgiler: konnektör, etkinleştirme yolu, FB formatı/modifier, kaç buffer döndüğü.
+5. docs/olcumler/G1-sanal-ekran.md, G3-scanout-fb.md, G13-karisik-kadans.md
+6. spikes/S01-vblank/ ve spikes/S02-fbprobe/ kodları (referans; kopyalanmaz, ürün kalitesinde yeniden yazılır)
+7. `host/` kodunun mevcut hali (S05). Özellikle `src/common`, CMake hedefleri, Result/Config.
+8. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S05 ✅. `ctest --preset debug` yeşil.
+
+=== AMAÇ ===
+maya-hostd'nin "göz" kısmını yazmak:
+- sanal monitörü açıp kapatan `VirtualOutput`
+- ekran değişince kopyasız dmabuf veren `KmsPlaneCapture`
+- boşta hiç uyanmayan, aktifken vblank'e kilitli çalışan `FramePacer` (K-05)
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s06-cikis-yakalama-saat.md` (TDD adımlı). Kullanıcı onayı al.
+
+[2] `src/common/drm_device.hpp/.cpp`
+- `Result<DrmDevice> DrmDevice::open_amd_with_connector(std::string_view connector_name)`
+  - `/sys/class/drm/card*/device/vendor == 0x1002` olan ve `cardX-<connector>` dizini bulunan kartı seçer. card2 SABİT YAZILMAZ.
+  - `/dev/dri/cardX`'i `O_RDWR|O_CLOEXEC` ile açar.
+  - `DRM_CLIENT_CAP_UNIVERSAL_PLANES=1` ayarlar.
+- Erişimciler: `int fd()`, `std::string sysfs_card_path()`, `std::string render_node_path()` (aynı PCI'nın renderD*'si; S07 kullanır)
+- Konnektör → encoder → CRTC → birincil plane çözümü: `Result<KmsPath> resolve(connector_name)`, `KmsPath{connector_id, crtc_id, crtc_index, primary_plane_id}`
+- Test: sysfs ağacını taklit eden geçici dizinle kart seçimi (birim). Gerçek cihazla `hw` testi.
+
+[3] `src/output/virtual_output.hpp/.cpp` (K-01)
+- Arayüz:
+  - `Result<VirtualOutput> create(const Config&, DrmDevice&, xcb_connection_t*)`
+  - `Result<void> enable()`: S01'deki yol. Sysfs `status=on` veya RandR `--auto` eşdeğeri. İlk seferde mod = EDID tercihi (2944x1840), konum = eDP'nin sağı.
+  - `Result<void> disable()`: `status=detect` veya RandR off
+  - `bool connected() const`
+  - `Result<std::vector<Mode>> modes()`
+  - `Result<Mode> current_mode()`
+  - `Result<void> set_tearfree(bool)`: xcb-randr output özelliği "TearFree". Değer tipini `xcb_randr_query_output_property` ile sorgula. Context7 / xrandr kaynağına bak.
+  - `std::string randr_name() const`: DisplayPort-(N-1)
+- Sysfs yazma yetkisi (geliştirme için):
+  - `host/packaging/udev/70-maya-mirror.rules` taslağına, AMD kartın `DP-N` `status` dosyasını `video` grubuna yazılabilir yapan kural eklenir. Kurulum kullanıcı onayıyla.
+  - Kullanıcının `video` grubunda olduğu kontrol edilir.
+  - S11 bu kuralı tamamlar. Polkit gerekirse S11'de karar verilir.
+- RandR olaylarını (`ScreenChangeNotify`, `OutputChange`) dinleyen yardımcı: `void on_randr_event(...)` → mod değişikliği bildirimi (S11 kullanır).
+- Testler: RandR çağrıları arayüz arkasında (`IRandr`) olduğu için durum mantığı sahte nesneyle birim test edilir. Gerçek davranış `hw` testinde.
+
+[4] `src/capture/kms_plane_capture.hpp/.cpp` (K-04)
+- Veri:
+  `struct CapturedFrame { uint32_t fb_id; int dmabuf_fd /*borrowed from cache*/; uint32_t width, height, fourcc; uint64_t modifier; uint32_t num_planes; uint32_t pitch[4], offset[4]; Rect src; uint64_t t_vblank_us; };`
+- Arayüz:
+  - `Result<KmsPlaneCapture> create(DrmDevice&, const KmsPath&)`
+  - `Result<std::optional<CapturedFrame>> poll(uint64_t t_vblank_us)`
+    - `drmModeGetPlane` ile fb_id okur. Değişmediyse `nullopt`.
+    - Değiştiyse önbellekte yoksa `drmModeGetFB2` + `drmPrimeHandleToFD` yapar.
+    - GEM handle'ları `drmCloseBufferHandle` ile HEMEN kapatılır, fd önbellekte tutulur.
+    - Plane `SRC_X/Y/W/H` özellikleri okunur.
+- `FbCache`: fb_id → dmabuf fd, en fazla 4 giriş (LRU). Silinen girişin fd'si kapatılır. S07'nin VASurface önbelleği aynı fb_id ile anahtarlanır ve silinme geri çağrısı (`on_evict(fb_id)`) dinlenir.
+- Testler: `FbCache` (birim, sahte fd'ler: LRU, evict geri çağrısı, kapatma sayısı).
+
+[5] `src/clock/frame_pacer.hpp/.cpp` (K-05, K-14) — SAF DURUM MAKİNESİ, TDD
+- Tipler:
+  - `enum class PacerState { Idle, Active };`
+  - `enum class FrameKind { Normal, Refinement };`
+  - Girişler: `on_damage(t)`, `on_vblank(t, bool fb_changed)`, `on_sender_busy(bool)`, `on_idr_requested()`
+  - Çıktı: `PacerAction { bool arm_vblank; bool disarm_vblank; std::optional<FrameKind> capture; bool force_idr; }`
+- Kurallar:
+  - Idle + damage → Active, arm_vblank.
+  - Active + vblank(fb_changed) & !busy → capture Normal.
+  - busy iken değişiklik → dirty. busy=false olduktan sonraki ilk vblank → capture Normal.
+  - Active + son FB değişiminden 150 ms geçti (vblank zamanlarıyla ölçülür) → capture Refinement (tek sefer) → Idle, disarm_vblank.
+  - Refinement'tan sonra damage → tekrar Active.
+  - IDR isteği → bir sonraki capture'da force_idr. Ekran durağansa bile kare üretir (refinement gibi tek kare).
+- Testler (önce): idle'da 0 eylem; 60 değişiklik → 60 capture; busy birleştirme; tam 1 refinement; refinement sonrası Idle; IDR durağan ekranda tek kare.
+
+[6] `src/clock/frame_loop.hpp/.cpp` — gerçek olay döngüsü
+- epoll: xcb bağlantı fd'si (XDamage, `xcb_damage_create` DP-N bölgesi için / root üzerinde ve bölge filtresi), DRM fd (vblank olayları: `drmCrtcQueueSequence` veya `drmWaitVBlank` + `DRM_VBLANK_EVENT`, `drmHandleEvent`), eventfd (sender busy, IDR).
+- Pacer eylemlerine göre vblank kurulur/bırakılır. capture → `KmsPlaneCapture::poll` → kullanıcı geri çağrısı `on_frame(const CapturedFrame&, FrameKind, bool force_idr)`. S07 encode'u buraya bağlar.
+- İş parçacığı: capture iş parçacığı. `cap_sys_nice` varsa `SCHED_FIFO` önceliği 10, yoksa nice −10 denenir.
+- Sayaçlar: `wakeups_total`, `wakeups_idle`, `frames_captured`, `fb_unique`.
+
+[7] Donanım testleri (ctest `-L hw`) ve betikler
+- `host/scripts/dev-setcap.sh`: `sudo setcap cap_sys_admin,cap_sys_nice+ep <build>/maya_capture_smoke` (onay; ne yaptığı ve geri alma `setcap -r` betikte yazılı)
+- `host/tests/hw/capture_smoke.cpp`:
+  - Çıkışı açar, TearFree on, 10 s çalışır. İçerik betikle üretilir (xterm kaydırma, `host/scripts/gen_activity.sh`).
+  - İstatistik basar: FB/s, benzersiz fb_id, format/modifier, idle uyanış.
+  - Sonunda çıkışı kapatır.
+- Sızıntı testi: 1000 yakalama sonrası `/proc/self/fd` sayısı başlangıca eşit (±2).
+
+=== YAPILMAYACAKLAR ===
+- VA, encode, ağ, imleç ve Android yok.
+- CPU'ya piksel okuma (mmap + memcpy) ÜRÜN KODUNDA yok. Teşhis için PNG dökümü gerekiyorsa yalnızca `host/tests/hw/` içinde ve `--dump` bayrağıyla.
+- debugfs kullanılmaz. card2 sabit yazılmaz.
+- systemd/udev otomasyonu (S11) yapılmaz. Sadece geliştirme udev kuralı taslağı.
+
+=== KURALLAR ===
+- TDD: FramePacer, FbCache, kart seçimi, KmsPath çözümü (sahte arayüzle).
+- Kaynak yönetimi RAII. Her DRM nesnesi `drmModeFree*` ile serbest bırakılır.
+- Sistem değişiklikleri (udev kuralı, setcap) onaylı ve geri alma yazılı.
+- libdrm ve xcb-damage/xcb-randr API'leri için Context7 kullan.
+- Testler bitince sanal çıkış KAPALI bırakılır.
+
+=== ÇIKTILAR ===
+- `host/src/common/drm_device.*`, `host/src/output/*`, `host/src/capture/*`, `host/src/clock/*`
+- `host/tests/{unit,hw}/…`, `host/scripts/{dev-setcap.sh, gen_activity.sh}`
+- `host/packaging/udev/70-maya-mirror.rules` (taslak)
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] `ctest --preset debug` (unit) yeşil, ASan/UBSan temiz
+[ ] `ctest --preset debug -L hw` → capture_smoke:
+    - durağan ekranda `wakeups_idle == 0` (10 s)
+    - kaydırmada 58–60 FB/s
+    - FB boyutu = mod boyutu (TearFree on)
+[ ] Sızıntı testi geçti
+[ ] VirtualOutput enable/disable 5 döngü hw testinde geçti
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S06 ✅ ve kayıt (ölçülen FB/s, idle uyanış, kurulan udev kuralı + geri alma).
+- Kullanıcıya rapor. Sıradaki: `sessions/S07-host-renk-kodlama-hiz-kontrolu.txt`.

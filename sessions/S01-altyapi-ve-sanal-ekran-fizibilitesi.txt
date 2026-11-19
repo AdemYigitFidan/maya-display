@@ -1,0 +1,174 @@
+############################################################################
+# maya_mirror — OTURUM S01 / 14  (+ S15 koşullu)
+# Başlık : Repo altyapısı + EDID üretici + Sanal ekran fizibilitesi
+# Kilometre taşı: M0a   |   Fizibilite kapıları: G1 (SERT KAPI), G2
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, bu projenin orkestra şefisin. Kullanıcıyla iletişimi sen kurarsın ve oturumun sonucundan sen sorumlusun.
+- Alt ajan başlatacaksan HER ZAMAN model: "sonnet", effort: "medium" ver. İstisna yok.
+- Kullanıcıyla Türkçe konuş. Kod, yorum ve commit mesajları İngilizce olur.
+- Felsefe: her konuda en performanslı yol, hedef tam bitmiş ürün. Fakat bu oturum bir FİZİBİLİTE oturumudur: amaç ölçüp kanıtlamaktır.
+
+=== ADIM 0 — BAĞLAMI YÜKLE (başka hiçbir şey yapmadan önce, sırayla) ===
+1. CLAUDE.md
+2. karar.md — tamamı. Özellikle K-01, K-02, K-21, §6 (G1, G2), §13.
+3. sessions/planlama.md — §2 Ortak Oturum Protokolü, §3 Ara Yüz Sözleşmesi, §4 "S01".
+4. sessions/ilerleme.md
+5. `ls -la`, `git status` (proje henüz git deposu DEĞİL, bu beklenen durum).
+Ardından kullanıcıya 5–8 satırlık özet ver: "Faz 1 bitti, bugün S01: repo + EDID + sanal ekran testi".
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- ilerleme.md'de "Faz 1" ✅ olmalı.
+- Kullanıcıdan teyit al: bu oturumda reboot gerekebilir ve sistem ayarları (/lib/firmware, sysfs, belki GRUB) değişecek. Her adım ayrıca onaylanacak.
+
+=== AMAÇ ===
+AMD 780M'nin boş bir DP konnektörünü, tabletin EDID'i ile, GNOME'un gerçek monitör olarak gördüğü ve gerçek 60 Hz vblank üreten bir sanal ekrana çevirebildiğimizi KANITLAMAK (G1). Bunun için hangi konnektörün ve hangi yolun (çalışma zamanı / açılış) kullanılacağını belirlemek (G2). Projenin repo altyapısını ve EDID üreticisini kurmak.
+
+=== YAPILACAKLAR (sırayla) ===
+
+[1] Oturum planı
+- superpowers:writing-plans ile `docs/superpowers/plans/<bugün>-s01-altyapi-sanal-ekran.md` yaz. Kullanıcıya özetle ve onay al.
+
+[2] Repo altyapısı
+- `git init` (onay), varsayılan dal `main`.
+- `.gitignore` içeriği:
+  - `build/`, `host/build*/`, `**/CMakeFiles/`, `compile_commands.json`
+  - `android/.gradle/`, `android/**/build/`, `android/local.properties`, `*.keystore`, `*.jks`
+  - `docs/olcumler/test-akislari/`, `spikes/**/build/`, `*.hevc`, `*.ivf`, `*.mkv`
+  - `__pycache__/`, `.pytest_cache/`
+- `README.md`: 10–15 satır (amaç, belgelere bağlantı, durum).
+- Dizinler: `spikes/`, `docs/olcumler/`, `host/tools/edid/`. Boş dizinlere `.gitkeep`.
+- İlk commit: `chore: initial project docs and planning`. Commit mesajının sonuna şu satırı ekle:
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+[3] Araç kurulumu (onay ile, komutu ve geri alma yolunu göster)
+- `sudo apt install edid-decode libdrm-tests` (`modetest` için). `drm-info` paketi varsa onu da kur (`apt-cache policy drm-info`).
+- Kurulanları ilerleme.md "Kurulan apt paketleri" satırına yaz.
+
+[4] AMD kartını ve konnektörleri bul (kodda card2 SABİT YAZILMAZ)
+- `/sys/class/drm/card*/device/vendor` == 0x1002 olan kart AMD'dir.
+- O kartın konnektörlerini (`cardX-DP-*`), durumlarını ve `modetest -M amdgpu -c` çıktısını kaydet.
+
+[5] EDID üretici — TDD (ürün aracı, spike değil)
+- Dosyalar: `host/tools/edid/gen_edid.py` (Python 3.12, yalnızca stdlib) ve `host/tools/edid/test_gen_edid.py` (pytest).
+- Modlar karar.md K-02'den AYNEN alınır, CVT-RB, +hsync −vsync:
+  - 2944x1840 @ 352.25 MHz: h 2944 2992 3024 3104 | v 1840 1843 1849 1893  → base DTD#1 (TERCİH EDİLEN)
+  - 2208x1380 @ 201.50 MHz: h 2208 2256 2288 2368 | v 1380 1383 1389 1420  → base DTD#2
+  - 1960x1224 @ 160.00 MHz: h 1960 2008 2040 2120 | v 1224 1227 1237 1259  → CTA DTD
+  - 1472x920  @  92.50 MHz: h 1472 1520 1552 1632 | v  920  923  929  947  → CTA DTD
+- Base block'un kalan iki descriptor'ı:
+  - Range Limits: dikey 56–61 Hz, yatay 50–120 kHz, maks. piksel saati 360 MHz
+  - Monitor Name: "MAYA-IDEATAB"
+- Diğer alanlar: fiziksel boyut 27x17 cm (DTD'lerde 274x171 mm), dijital giriş biti set, 8 bpc, 1 uzantı bloğu (CTA-861, tag 0x02). Toplam 256 bayt.
+- Fonksiyonlar (imzalar sabit):
+  - `build_dtd(mode: Mode, size_mm: tuple[int, int]) -> bytes` (18 bayt)
+  - `build_base_block(modes, name: str, size_mm) -> bytes` (128)
+  - `build_cta_block(modes, size_mm) -> bytes` (128)
+  - `build_edid() -> bytes` (256)
+  - CLI: `python3 gen_edid.py -o maya-ideatabpro.bin`
+- Testler (önce yaz, başarısız gör, sonra uygula):
+  - uzunluk 256
+  - her blokta (toplam % 256) == 0
+  - başlık 00 FF FF FF FF FF FF 00
+  - uzantı sayısı 1
+  - DTD#1 çözümü: piksel saati 35225 (10 kHz biriminde), aktif 2944x1840, blanking 160/53
+  - isim descriptor'ı "MAYA-IDEATAB"
+  - CTA bloğunda 2 DTD
+  - `edid-decode --check` çıktısında hata yok (edid-decode kurulu değilse test atlanır)
+- Çıktı: `host/tools/edid/maya-ideatabpro.bin` commit'lenir. `edid-decode` çıktısı `docs/olcumler/G1-sanal-ekran.md`'ye eklenir.
+
+[6] G2 — Konnektör ↔ fiziksel port eşlemesi
+- Kullanıcıya sor: harici bir monitör veya HDMI/USB-C-DP kablo var mı?
+  - VARSA: her porta sırayla tak ve hangi `cardX-DP-N` veya HDMI'nin "connected" olduğunu kaydet.
+  - YOKSA: `/sys/class/typec/`, `/sys/class/drm/cardX-DP-*/` altındaki bağlantılar ve `modetest` encoder/CRTC bilgisinden en olası boş konnektörü belirle. Belirsizliği belgede açıkça yaz.
+- Hedef: fiziksel porta BAĞLI OLMAYAN bir DP-N. Yoksa en az kullanılan port.
+- Belge: `docs/olcumler/G2-konnektor-eslemesi.md`
+
+[7] G1 — Sanal ekran testi. Yollar sırayla denenir; çalışan ilk yolda durulur.
+
+  Yol A — çalışma zamanı, reboot yok (onay ile):
+  - `sudo install -D -m644 host/tools/edid/maya-ideatabpro.bin /lib/firmware/edid/maya-ideatabpro.bin`
+  - `echo 'DP-N:edid/maya-ideatabpro.bin' | sudo tee /sys/module/drm/parameters/edid_firmware`
+  - `echo on | sudo tee /sys/class/drm/cardX-DP-N/status`
+  - Kontroller:
+    - `cat …/status` → connected
+    - `xrandr --query` → DisplayPort-(N-1) connected ve 4 mod listeli
+    - `xrandr --verbose` → EDID içinde MAYA-IDEATAB
+  - `xrandr --output DisplayPort-(N-1) --mode 2944x1840 --right-of eDP`
+  - Kullanıcıdan GNOME Ayarlar > Ekranlar'da monitörü gördüğünü teyit et. Ekran görüntüsü istenebilir.
+  - vblank kanıtı: `spikes/S01-vblank/vblank_probe.c` yaz (C, libdrm).
+    - CRTC'yi konnektörden bulur.
+    - `drmWaitVBlank` (`DRM_VBLANK_RELATIVE` + CRTC index bayrakları) ile 600 vblank bekler.
+    - Ortalama ve std sapma aralığını basar.
+    - Beklenen: 16.67 ms ± 0.1, std < 0.2 ms.
+  - Kapatma testi: `xrandr --output … --off`, ardından `echo detect | sudo tee …/status`. Monitör GNOME'dan kaybolmalı.
+  - Tekrar açma: on/off döngüsünü 5 kez dene ve her seferinde mod listesi gelsin.
+
+  Yol B — açılışta EDID parametresi + çalışma zamanında status=on (A başarısızsa; onay + reboot):
+  - `/etc/default/grub.d/maya-mirror.cfg` oluştur: GRUB_CMDLINE_LINUX_DEFAULT'a `drm.edid_firmware=DP-N:edid/maya-ideatabpro.bin` ekle.
+  - initramfs hook: `/etc/initramfs-tools/hooks/maya-edid`, `copy_file firmware /lib/firmware/edid/maya-ideatabpro.bin` ile.
+  - `sudo update-initramfs -u`, `sudo update-grub`.
+  - ilerleme.md'ye "⏸ REBOOT BEKLİYOR: Yol B testi" yaz. Kullanıcıya reboot sonrası `claude --continue` ile dönmesini söyle.
+  - Reboot sonrası Yol A'nın status ve kontrol adımlarını tekrarla.
+
+  Yol C — açılışta zorla (B başarısızsa):
+  - Aynı drop-in dosyasına `video=DP-N:e` de eklenir. Reboot.
+  - Monitör açılışta bağlı gelir. Kapatma/açma RandR `--off` / `--auto` ile test edilir.
+
+  Hiçbiri olmazsa: G1 BAŞARISIZ. Dur. Kullanıcıya K-01 yedek 2'yi (donanım EDID dummy plug, USB-C→DP/HDMI EDID emülatörü) açıkla. ilerleme.md'de S02'yi ⛔ BLOKE yap.
+
+- Belge: `docs/olcumler/G1-sanal-ekran.md`. İçerik: denenen her yol, tam komutlar, çıktılar, vblank ölçümü, sonuç, geri alma adımları.
+
+[8] karar.md güncellemesi
+- K-01'e şunlar işlenir:
+  - seçilen konnektör (DRM adı + xrandr adı)
+  - çalışan yol (A/B/C)
+  - gereken kernel parametreleri
+- [FAZ-0 TESTİ] etiketleri → [DOĞRULANDI] veya [YEDEK SEÇİLDİ: …].
+- §6 G1/G2 satırlarına sonuç notu.
+- §13'e satır.
+- planlama.md §3.2 "Seçilen DP konnektörü" satırına değeri yaz.
+
+[9] Oturum sonu sistem durumu
+- Sanal çıkışı KAPALI bırak (Yol A/B: status=detect; Yol C: RandR --off). Masaüstü normal tek ekran olmalı.
+- Kalıcı kalan değişiklikleri (firmware dosyası, grub drop-in, initramfs hook) ve geri alma komutlarını ilerleme.md'ye yaz.
+
+=== YAPILMAYACAKLAR ===
+- Host daemon, yakalama, kodlama, ağ ve Android kodu yazılmaz.
+- debugfs'e yazılmaz (lockdown engeller). DKMS veya evdi kurulmaz.
+- Secure Boot kapatılmaz, imzasız modül yüklenmez.
+- `/etc/default/grub` doğrudan düzenlenmez; drop-in dosyası kullanılır.
+- `card2` hiçbir koda veya betiğe sabit yazılmaz.
+
+=== KURALLAR ===
+- Her sudo, sysfs, firmware veya GRUB adımından önce kullanıcıya komutu ve geri alma adımını göster, onay al.
+- TDD: gen_edid.py için önce testler yazılır.
+- Spike kodu `spikes/S01-*/` altında kalır. Ürün kodu buradan import edemez.
+- superpowers:verification-before-completion uygulanır: "çalıştı" demeden önce komut çıktısı gösterilir.
+- Gerekirse libdrm API'si için Context7 kullan.
+
+=== ÇIKTILAR ===
+- git deposu + ilk commit'ler
+- `host/tools/edid/{gen_edid.py, test_gen_edid.py, maya-ideatabpro.bin}`
+- `spikes/S01-vblank/vblank_probe.c` (+ build komutu README'de)
+- `docs/olcumler/G1-sanal-ekran.md`, `docs/olcumler/G2-konnektor-eslemesi.md`
+- karar.md (K-01, §6, §13), planlama.md §3.2, ilerleme.md güncel
+
+=== ÇIKIŞ ÖLÇÜTLERİ (hepsi kanıtla) ===
+[ ] `python3 -m pytest host/tools/edid -q` → hepsi geçti
+[ ] `edid-decode --check host/tools/edid/maya-ideatabpro.bin` → hata yok, 4 mod
+[ ] G1: GNOME Ekranlar'da monitör görüldü, 4 mod seçilebilir, vblank 16.67 ± 0.1 ms
+[ ] G1: on/off döngüsü 5/5 başarılı
+[ ] G2: seçilen DP-N ve gerekçesi belgelendi
+[ ] karar.md K-01 kesinleşti, §13'e yazıldı
+[ ] Sanal çıkış kapalı, sistem değişiklikleri ve geri alma ilerleme.md'de
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md:
+  - S01 satırı ✅ (veya ⛔)
+  - Oturum Kayıtları'na şablonla tam kayıt
+  - Kalıcı Bilgiler: konnektör, yol, kernel parametreleri, apt paketleri
+- Commit: `docs(s01): record G1/G2 feasibility results` (+ Co-Authored-By satırı).
+- Kullanıcıya rapor: ne kanıtlandı (komut + sonuç), sistemde ne kaldı, sıradaki dosya `sessions/S02-yakalama-kodlama-fizibilitesi.txt`. S03 sırası S02 ile değişebilir.

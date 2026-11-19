@@ -1,0 +1,140 @@
+############################################################################
+# maya_mirror — OTURUM S09 / 14  (+ S15 koşullu)
+# Başlık : Android istemci çekirdeği (Kotlin kabuk + C++ NDK: ağ, çözücü, render, kontrol)
+# Kilometre taşı: M1e + M2 (istemci)   |   Kararlar: K-13, K-15, K-16, K-17, K-18
+# Not: S05 bittikten sonra S06–S08 ile PARALEL yapılabilir.
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-07 (renk), K-09 (codec), K-13, K-14 (istemci tarafı), K-15, K-16, K-17, K-18, §5, §6 G6/G8/G9/G10 sonuçları, §13.
+3. sessions/planlama.md — §2, §3.1 (android dizinleri), §3.2 (applicationId `dev.mayamirror.client`, `libmayaclient.so`), §3.3, §3.4, §4 "S09".
+4. sessions/ilerleme.md — Kalıcı Bilgiler: SDK/NDK/AGP sürümleri, çözücü adı, codec, renk aralığı, panel modu, taşıma.
+5. protocol/maya_proto.h, maya_proto_codec.hpp, PROTOCOL.md
+6. spikes/S03-probe-app/ (referans: yetenek sorgusu, ekran modu seçimi, vendor anahtarları)
+7. docs/olcumler/G6, G8, G9, G10
+8. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S05 ✅ (protokol + maya-testsend), S03 ✅ (SDK/NDK kurulu). Tablet adb'de "device".
+- Taşıma S04'te AOA seçildiyse: bu dosyanın ağ bölümü S04'te AOA'ya göre güncellenmiş olmalı. Değilse dur ve sor.
+
+=== AMAÇ ===
+Tablet uygulamasının sıcak yolunu yazmak: soket → AMediaCodec (düşük gecikme) → AImageReader / AHardwareBuffer → EGLImage → GLES → SurfaceView. Tam ekran, 120 Hz panel, kontrol mesajları (HELLO / PONG / STATS / REQUEST_IDR), imleç sprite'ı. Sonuç: `maya-testsend` + `adb reverse` ile tablette 60 fps görüntü.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s09-android-cekirdek.md` (TDD). Kullanıcı onayı al.
+
+[2] Gradle projesi `android/`
+- Gradle wrapper. AGP, Kotlin ve NDK sürümleri ilerleme.md'deki S03 değerleri (Context7 ile uyumluluk kontrolü).
+- `app/build.gradle.kts`:
+  - applicationId `dev.mayamirror.client`, namespace aynı
+  - minSdk 34; compile ve target: kurulu en güncel kararlı
+  - abiFilters `arm64-v8a`
+  - externalNativeBuild CMake `src/main/cpp/CMakeLists.txt`, C++20, `-O2`
+  - `-DMAYA_PROTOCOL_DIR=${rootDir}/../protocol`
+  - release'te minify (R8)
+- `AndroidManifest.xml`:
+  - İzin: INTERNET (localhost soketi için)
+  - MainActivity: `screenOrientation="landscape"`, `configChanges` (orientation | screenSize | smallestScreenSize | screenLayout | keyboardHidden), tema tam ekran
+
+[3] Kotlin (`app/src/main/kotlin/dev/mayamirror/client/`)
+- `MainActivity`:
+  - SurfaceView tam ekran
+  - immersive: `WindowInsetsControllerCompat` ile system bars gizli, `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`
+  - `FLAG_KEEP_SCREEN_ON`, `layoutInDisplayCutoutMode = SHORT_EDGES`
+  - SurfaceHolder.Callback → `NativeBridge.surfaceCreated(surface)` / `surfaceDestroyed()`
+  - onStart → `NativeBridge.start(capsJson)`, onStop → `NativeBridge.stop()` (BYE gönderir)
+- `DisplayModeSelector` (SAF, JVM test): `fun select(modes: List<ModeInfo>, panelW: Int, panelH: Int): ModeInfo?`
+  - Panel çözünürlüğünde 120 Hz (±0.5) varsa onu, yoksa 60 Hz'i seçer. 144 asla seçilmez.
+  - Sonuç `window.attributes.preferredDisplayModeId`'ye uygulanır (K-18).
+- `DecoderSelector` (SAF, JVM test): `fun select(caps: List<CodecInfo>, mime: String, w: Int, h: Int): CodecInfo?` → donanım, `areSizeAndRateSupported`, düşük gecikme özelliği önceliği. Probe mantığı yeniden kullanılır.
+- `CapsCollector`: MediaCodecList + Display bilgileri → HELLO için JSON → native.
+- `DiagnosticsActivity`: yetenek raporu ve son STATS (S03 probe mantığının ürün kalitesinde taşınması).
+- `NativeBridge` (JNI): `start`, `stop`, `surfaceCreated`, `surfaceDestroyed`, `setOverlay(Boolean)` (overlay S10'da).
+
+[4] C++ (`app/src/main/cpp/`) → `libmayaclient.so`
+- `net_reader.{hpp,cpp}`:
+  - 127.0.0.1:27183 (video) ve 27184 (kontrol)'e bağlan. Çalışırken 200 ms aralıkla sürekli yeniden dene. `TCP_NODELAY`.
+  - Video okuma iş parçacığı (`setpriority` / `THREAD_PRIORITY_URGENT_DISPLAY` eşdeğeri): `StreamReassembler` + 4 × 2 MB havuz.
+  - VIDEO_AU → SPSC kuyruk (kapasite 4) → decoder. Kontrol mesajları → `control_client`.
+- `decoder.{hpp,cpp}`:
+  - `AMediaCodec_createCodecByName` (DecoderSelector sonucu, ör. `c2.mtk.hevc.decoder`)
+  - AMediaFormat:
+    - mime, width/height = CONFIG enc_w/h
+    - `"low-latency"=1`, `"vdec-lowlatency"=1`
+    - `"operating-rate"=32767` (desteklenmiyorsa `"priority"=0`)
+    - `"max-input-size"=2097152`
+    - `color-standard` BT709, `color-range` (K-07), `color-transfer` SDR
+    - S03'te bulunan ek `vendor.mtk.*` anahtarları (K-16)
+  - Çıkış yüzeyi = AImageReader'ın ANativeWindow'u.
+  - Async: `AMediaCodec_setAsyncNotifyCallback`. Input hazır → kuyruktan AU, PTS = seq.
+  - Hata veya bozuk kare → flush + REQUEST_IDR (reason = 1).
+  - CONFIG değişimi (boyut/codec) → codec ve ImageReader yeniden oluşturulur → REQUEST_IDR (reason = 3).
+  - Kare zaman damgaları: t_recv (ağdan), t_decoded (image available).
+- `renderer.{hpp,cpp}` (ayrı render iş parçacığı, EGL context):
+  - `AImageReader_newWithUsage(w, h, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 4)`
+  - `onImageAvailable` → `acquireLatestImage` (eski kareler bırakılır) → `AImage_getHardwareBuffer` → `eglGetNativeClientBufferANDROID` → `eglCreateImageKHR` (AHardwareBuffer başına önbellek) → `glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES)`
+  - Çizim:
+    - tam ekran dörtgen, `samplerExternalOES`, en-boy korunur
+    - bu oturumda filtre: native → 1:1, diğer → bilinear (gelişmiş filtreler ve zoom S12)
+    - imleç sprite'ı: CURSOR_SHAPE ARGB → RGBA doku, hotspot, alfa karışım
+  - `eglSwapBuffers` sonrası t_swap. `AImage_deleteAsync` (fence ile).
+  - Yalnızca imleç değiştiyse son doku ile yeniden çiz, yeni decode bekleme.
+  - `ANativeWindow_setFrameRate(window, 60, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)` ipucu.
+- `control_client.{hpp,cpp}`:
+  - HELLO (CapsCollector JSON → `MayaHello`)
+  - PING → PONG (CLOCK_MONOTONIC t1, t2)
+  - STATS 1 s'de bir: sayaçlar, decode/render p50/p95, son 32 kare örneği
+  - CONFIG alımı → decoder ve renderer'a
+  - CURSOR_* → renderer
+  - BYE
+- `perf_hint.{hpp,cpp}`: `APerformanceHint_createSession` (decode ve render iş parçacıkları, hedef 16.6 ms) ve gerçek sürelerin bildirilmesi.
+- `jni_bridge.cpp`
+
+[5] Testler
+- JVM birim: DisplayModeSelector (120 var / yok / 144 hariç), DecoderSelector.
+- Native protokol testleri zaten host'ta (S05). Android'de ek native test gerekmez, ancak `android/native-tests/` CMake projesi kurulur (S12 view_math testleri için iskelet).
+- Instrumented (`connectedDebugAndroidTest`): `assets/test_1472x920.hevc` (≤ 2 MB, S02 akışından) yerel decode → beklenen kare sayısı, hata yok.
+- Elle E2E:
+  - host'ta `maya-testsend --file <native test akışı> --loop`
+  - `adb reverse tcp:27183 tcp:27183; adb reverse tcp:27184 tcp:27184`
+  - uygulamayı başlat → tablette görüntü
+  - logcat STATS: 60 fps, decode→swap p95 ≤ 10 ms, `Display.getMode()` 120 Hz (veya S03'e göre 60)
+
+=== YAPILMAYACAKLAR ===
+- Zoom/pan, gelişmiş ölçek filtreleri, ayarlar ekranı ve overlay yok (overlay S10, kalanı S12).
+- Dokunmalar PC'ye GÖNDERİLMEZ (hiçbir zaman).
+- TextureView, SurfaceTexture/`updateTexImage` yolu kullanılmaz (K-15).
+- Sıcak yolda Java/Kotlin tahsisi yok. Sıcak yol native'dedir.
+
+=== KURALLAR ===
+- TDD: DisplayModeSelector, DecoderSelector (JVM). Native saf yardımcılar host gtest'te.
+- AMediaCodec, AImageReader, AHardwareBuffer, EGL_ANDROID_get_native_client_buffer, APerformanceHint, ANativeWindow_setFrameRate için Context7 kullan.
+- Kaynak yaşam döngüsü: surfaceDestroyed → renderer EGL yüzeyi bırakılır, decoder durdurulur. Yeniden oluşunca IDR istenir.
+- Commit'ler görev başına + Co-Authored-By satırı.
+
+=== ÇIKTILAR ===
+- `android/` (settings, gradle wrapper, `app/`, `native-tests/` iskeleti)
+- Kotlin: MainActivity, DisplayModeSelector, DecoderSelector, CapsCollector, DiagnosticsActivity, NativeBridge
+- C++: net_reader, decoder, renderer, control_client, perf_hint, jni_bridge, CMakeLists.txt
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] `cd android && ./gradlew assembleDebug testDebugUnitTest connectedDebugAndroidTest` → yeşil
+[ ] testsend + adb reverse ile tablette 60 fps görüntü (kullanıcı teyidi + logcat STATS)
+[ ] decode→swap p95 ≤ 10 ms, panel modu doğrulandı
+[ ] Bozuk AU enjeksiyonunda (testsend `--corrupt-every N` bayrağı eklenir) REQUEST_IDR → toparlanma
+[ ] Uygulama arka plana alınıp geri gelince akış kendiliğinden döner
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S09 ✅ ve kayıt (ölçülen decode/render süreleri, panel modu, kullanılan vendor anahtarları).
+- Kullanıcıya rapor. Sıradaki: S08 bittiyse `sessions/S10-uctan-uca-entegrasyon-ve-kpi.txt`, değilse S06–S08'in kalanı.

@@ -1,0 +1,114 @@
+############################################################################
+# maya_mirror — OTURUM S13 / 14  (+ S15 koşullu)
+# Başlık : Sağlamlaştırma — hata kurtarma, suspend/resume, 8 saat dayanıklılık, güç, metin kalitesi, KPI-r2
+# Kilometre taşı: M5a   |   Kararlar: §5 KPI (nihai doğrulama), K-10 (ince ayar), K-14, K-20
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+- Bu oturumda YENİ ÖZELLİK EKLENMEZ. Yalnızca dayanıklılık, kurtarma, performans ve kalite çalışılır.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — §1.4 anti-hedefler, §5 KPI, K-10, K-14, K-20, §8 riskler, §13.
+3. sessions/planlama.md — §2, §4 "S13", §6 İnceleme Odağı (TAMAMI).
+4. sessions/ilerleme.md — S10'daki "S13 aksiyon listesi" ve tüm açık sorunlar.
+5. docs/olcumler/KPI-r1.md
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver: açık sorunlar listesini göster ve önceliklendirmeyi onaylat.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S11 ✅ ve S12 ✅. Servis kurulu, tak/çıkar çalışıyor.
+
+=== AMAÇ ===
+Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını, 8 saat sızıntısız çalıştığını, gücü boşa harcamadığını ve metnin keskin olduğunu kanıtlamak. §5 KPI'larının hepsini KPI-r2 ile karşılamak.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s13-saglamlastirma.md`. Önce S10 aksiyon listesi. Kullanıcı onayı al.
+
+[2] S10 aksiyon listesi
+- Her madde için superpowers:systematic-debugging → kök neden → düzeltme (alt ajan) → yeniden ölçüm.
+
+[3] Hata enjeksiyon matrisi → `docs/olcumler/HATA-KURTARMA.md`
+- Her senaryo için: beklenen davranış, toparlanma süresi (hedef ≤ 3 s), otomatik test betiği (mümkünse) veya elle adımlar.
+
+  | # | Senaryo | Beklenen |
+  |---|---|---|
+  | 1 | `adb kill-server` (akış sırasında) | ensure_server + reverse yeniden, istemci yeniden bağlanır |
+  | 2 | IDR aktarılırken kablo çekme (usb unbind) | monitör kapanır, pencereler eDP'ye; bind → otomatik geri gelir |
+  | 3 | Tablet uygulaması arka plana / ekran kapatma | BYE veya timeout → çıkış kapanır; geri gelince akış döner |
+  | 4 | Bozuk AU (`testsend --corrupt-every` mantığının hostd debug bayrağı) | istemci REQUEST_IDR, ≤ 1 s toparlanma |
+  | 5 | GNOME oturum kapat/aç | servis yeniden başlar, kirli durum (eDP hızı, reverse) temizlenir |
+  | 6 | Laptop suspend/resume (bağlıyken) | logind `PrepareForSleep` (D-Bus) → temiz kapanış → uyanınca yeniden kurulum; zorlanmış konnektör durumu doğru (hayalet monitör yok) |
+  | 7 | Laptop suspend/resume (bağlı değilken) | hayalet monitör yok |
+  | 8 | Tablet reboot | yeniden bağlanma |
+  | 9 | USB 2.0 kablo | bildirim; fps düşebilir, gecikme büyümez |
+  | 10 | maya-hostd çökmesi (`kill -9`) | systemd yeniden başlatır, başlangıçta kirli durum temizlenir |
+  | 11 | Mutter yeniden başlatma (X11'de `Alt+F2 r`) | çıkış ve TearFree yeniden uygulanır |
+  | 12 | Hızlı tak/çıkar (1 s içinde 3 kez) | durum makinesi tutarlı, sızıntı yok |
+
+- logind sleep entegrasyonu (gerekirse yeni bağımlılık `libsystemd-dev`, sd-bus; onaylı kurulum, karar.md §13'e yazılır).
+
+[4] 8 saat dayanıklılık → `docs/olcumler/SOAK-8h.md`
+- `host/scripts/soak.sh`:
+  - Her dakika 10 s kaydırma + 5 s yazı, aradaki sürede durağan.
+  - 5 dakikada bir örnekle:
+    - hostd RSS (`/proc/PID/status` VmRSS) ve fd sayısı
+    - amdgpu `fdinfo` (`/proc/PID/fdinfo/*` içindeki `drm-memory-*`)
+    - tablet `dumpsys meminfo dev.mayamirror.client`
+    - sıcaklık (`sensors` varsa)
+    - KPI özetleri
+- Kabul: RSS ve fd'de doğrusal artış yok (ilk saat sonrası ±%5), düşen kare < %0.5, gecikme p99 sabit.
+- Kullanıcıya: test sırasında laptopu normal kullanabilir (önerilen), tablet şarjda.
+
+[5] Güç → `docs/olcumler/GUC.md`
+- dGPU: test boyunca D3cold (5 dk'da bir örnek).
+- Host CPU: senaryo başına ortalama.
+- Pil: `upower -i` ile 30 dk (a) tablet bağlı ve tipik kullanım, (b) bağlı değil. Fark raporlanır.
+- Boşta: vblank uyanışı 0, video baytı 0 (tekrar doğrulama).
+
+[6] Metin kalitesi ince ayarı → `docs/olcumler/METIN-KALITESI.md`
+- `pattern.html` (S12) native ve 2× modda.
+- Kaynak: hostd debug `--dump-frame` ile DP-N'in RGB karesi (yalnızca teşhis bayrağı, CPU readback). Hedef: tablet `screencap`.
+- `ffmpeg -lavfi ssim/psnr` (CLI, yalnızca ölçüm) bölge bazında: ince yazı, renkli metin, düz alan.
+- RateController parametreleri (qp_min, qp_refine, hedef bit hızı) ve keskinleştirme gücü için küçük ızgara araması. Gecikme KPI'sını bozmayan en iyi SSIM seçilir.
+- Seçilen değerler karar.md K-10 ve planlama.md §3.4'e işlenir (§13 kaydı).
+
+[7] KPI-r2 → `docs/olcumler/KPI-r2.md`
+- `kpi_run.sh` 4 senaryo × 2 mod (native + 2×). §5 tablosu: hedef / ölçülen / GEÇTİ-KALDI.
+- KALDI olan satır varsa:
+  - kök neden ve denenen çözümler
+  - kullanıcıya sunulur: hedefi gerekçeyle güncellemek mi, S15'e taşımak mı, ek iş mi?
+  - Karar karar.md §13'e yazılır.
+
+=== YAPILMAYACAKLAR ===
+- Yeni özellik eklenmez (S15 hariç).
+- Mimari kararlar KPI için gevşetilmez (CPU kopyası, NVENC vb.).
+- Paketleme yapılmaz (S14).
+
+=== KURALLAR ===
+- Her düzeltme için önce onu yakalayan bir test veya betik (regresyon) yazılır, sonra düzeltme.
+- superpowers:systematic-debugging ve verification-before-completion zorunlu.
+- Sistem değişiklikleri onaylı.
+- Uzun testler (8 saat) arka planda çalıştırılır. Kullanıcı bilgilendirilir ve oturum gerekirse `claude --continue` ile sürdürülür.
+
+=== ÇIKTILAR ===
+- Düzeltme commit'leri + regresyon testleri
+- `docs/olcumler/{HATA-KURTARMA, SOAK-8h, GUC, METIN-KALITESI, KPI-r2}.md`
+- `host/scripts/{soak.sh, fault_*.sh}`
+- karar.md (K-10 ince ayar, §13), planlama.md §3.4 (değerler değiştiyse)
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] 12 senaryonun hepsi ≤ 3 s içinde kendiliğinden toparlanıyor (tablo kanıtlı)
+[ ] 8 saat: sızıntı yok, düşen kare < %0.5
+[ ] dGPU tüm testlerde uykuda. Boşta uyanış ve video trafiği 0
+[ ] KPI-r2: §5'in tüm satırları GEÇTİ veya sapmalar kullanıcı onaylı
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S13 ✅, M5a ✅ ve kayıt.
+- Kullanıcıya rapor: KPI-r2 tablosu özet. Sıradaki: `sessions/S14-paketleme-belgeler-v1.txt`.

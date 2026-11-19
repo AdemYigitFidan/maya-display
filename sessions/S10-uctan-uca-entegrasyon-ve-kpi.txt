@@ -1,0 +1,95 @@
+############################################################################
+# maya_mirror — OTURUM S10 / 14  (+ S15 koşullu)
+# Başlık : Uçtan uca entegrasyon + telemetri + ilk KPI ölçümü (KPI-r1)
+# Kilometre taşı: M1 ve M2 KAPANIŞI   |   Kararlar: K-05, K-06, K-14, K-22, §5
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — §3 (pipeline + gecikme bütçesi), §5 KPI (TEK BAĞLAYICI TABLO; ölçüm sonu `eglSwapBuffers` dönüşü), K-05, K-06, K-14, K-22, §13.
+3. sessions/planlama.md — §2, §4 "S10", §6 İnceleme Odağı (madde 4: yavaş kablo).
+4. sessions/ilerleme.md — S05–S09 kayıtları ve açık sorunlar.
+5. host/ ve android/ kodunun genel yapısı (dizin listesi + ana arayüzler)
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S08 ✅ ve S09 ✅. Host unit ve hw testleri ile Android testleri yeşil.
+- Tablet USB 3 kabloyla bağlı ve "device".
+
+=== AMAÇ ===
+Gerçek maya-hostd ile gerçek Android uygulamasını birleştirip tabletin canlı genişletilmiş masaüstü olarak çalıştığını göstermek. Kare başı gecikme telemetrisini tamamlamak. §5 KPI'larını ilk kez ölçmek (KPI-r1). Darboğazları bulup düzeltmek.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s10-e2e-kpi.md`. Kullanıcı onayı al.
+
+[2] E2E çalıştırma
+- `maya-hostd --foreground` (`setcap` uygulanmış build; `host/scripts/dev-setcap.sh` ile, onaylı) + APK kur (`./gradlew installDebug`) + uygulamayı başlat.
+- Kullanıcı: pencereyi tablete taşı, yazı yaz, kaydır, video aç → görsel teyit.
+- Sorunları kaydet ve düzelt. Her düzeltme için alt ajan (sonnet/medium) kullan. Hata ayıklamada superpowers:systematic-debugging uygulanır.
+
+[3] Telemetri tamamlama (K-22)
+- Host CSV satırı: seq, t_capture, t_encode_start, t_encode_end, t_send_end, t_recv*, t_decoded*, t_swap*, latency_us, bytes, qp, kind (* = istemci saati → offset ile host saati).
+- Tablet overlay (debug, varsayılan kapalı):
+  - Açma: `adb shell am start -n dev.mayamirror.client/.MainActivity --ez overlay true`
+  - Gösterir: yerel değerler (fps, decode p95, render p95) ve son PONG RTT'si.
+  - Uçtan uca gecikme host'ta hesaplanır ve host logunda/CSV'de görülür. Protokole yeni mesaj eklenmez.
+- Host özet logu: 10 s'de bir p50/p95/p99, fps, Mbps, ortalama QP.
+
+[4] KPI ölçüm altyapısı
+- `host/scripts/kpi_run.sh <senaryo> <süre_s>`: senaryolar `idle`, `typing`, `scroll`, `video`.
+  - İçerik `host/scripts/gen_activity.sh` ile sanal ekranda üretilir: `xdotool type` (gedit/xterm), `xdotool click 5` döngüsü ile kaydırma, `mpv` ile video.
+  - Paralel toplananlar:
+    - `pidstat -u -p $(pidof maya-hostd) 1`
+    - dGPU durumu: `cat /sys/bus/pci/devices/0000:01:00.0/power_state` (D3cold beklenir; yolu `lspci -D` ile doğrula)
+    - hostd uyanış sayaçları
+    - USB bayt sayacı (hostd)
+- `host/scripts/kpi_summary.py` (stdlib): CSV → senaryo başına p50/p99 gecikme, fps, düşen kare, Mbps, CPU, dGPU durumu, boşta uyanış → Markdown tablo.
+- Senaryolar 2 modda: native ve 1472x920 (GNOME'dan veya `xrandr` ile).
+
+[5] KPI-r1 ölçümü ve analiz
+- `docs/olcumler/KPI-r1.md`: §5 tablosunun her satırı için hedef / ölçülen / GEÇTİ-KALDI.
+- Aşama bazında süre dağılımı (encode, ağ, decode, render) ve §3.2 bütçesiyle karşılaştırma.
+- Darboğaz varsa:
+  - superpowers:systematic-debugging ile kök neden
+  - düzeltme (alt ajan)
+  - yeniden ölçüm
+  - Oturum içinde çözülemeyen her şey S13 aksiyon listesine yazılır (KPI-r1.md sonunda).
+
+[6] M2 doğrulamaları
+- Boşta: 60 s durağan ekranda video baytı 0, vblank uyanışı 0, kontrol trafiği < 1 KB/s.
+- İmleç: durağan ekranda fare hareketi → tablette imleç hareket eder, video kodlanmaz (frames_encoded artmaz).
+- Geri basınç: USB 2.0 kablo varsa (yoksa testrecv throttle sonucu referans alınır) fps düşer, gecikme büyümez.
+
+=== YAPILMAYACAKLAR ===
+- udev, systemd ve otomatik başlatma yok (S11). Elle başlatılır.
+- Zoom, ölçek filtreleri ve ayarlar yok (S12).
+- KPI'yı tutturmak için mimari karar DEĞİŞTİRİLMEZ (ör. CPU kopyalı yol, NVENC). Mimari değişiklik gerekiyorsa kullanıcıya sun ve karar.md §13 sürecini izle.
+
+=== KURALLAR ===
+- Ölçümler: USB 3 kablo, tablet şarjda, laptop prizde (ayrıca pilde bir kez), eDP 144 Hz (K-23 varsayılanı).
+- Her ölçüm belgesi: tarih, commit hash, mod, senaryo, ham CSV yolu.
+- Sistem değişikliği (setcap) onaylı.
+
+=== ÇIKTILAR ===
+- Telemetri ve overlay kodu, `host/scripts/{kpi_run.sh, kpi_summary.py, gen_activity.sh}`
+- `docs/olcumler/KPI-r1.md` (+ ham CSV'ler, gitignore'da değilse küçük örnek)
+- Düzeltme commit'leri
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] Tablet gerçek genişletilmiş monitör olarak çalışıyor (kullanıcı teyidi)
+[ ] KPI-r1.md yazıldı. En az şu satırlar GEÇTİ: kare hızı 60 fps, host CPU, dGPU uykuda, boşta trafik ve uyanış
+[ ] Gecikme p50/p99 ölçüldü. Hedefi tutmadıysa kök neden ve S13 aksiyonları yazıldı
+[ ] M2 doğrulamaları (boşta, imleç, geri basınç) geçti
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S10 ✅, M1 ✅, M2 ✅ ve kayıt (KPI özeti, S13 aksiyonları).
+- Kullanıcıya rapor: ölçülen gecikme, fps, CPU. Sıradaki: `sessions/S11-yasam-dongusu-otomasyonu.txt` (veya S12).

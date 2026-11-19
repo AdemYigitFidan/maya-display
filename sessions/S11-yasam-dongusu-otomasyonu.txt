@@ -1,0 +1,131 @@
+############################################################################
+# maya_mirror — OTURUM S11 / 14  (+ S15 koşullu)
+# Başlık : Yaşam döngüsü otomasyonu — tak/çıkar, otomatik başlatma, mod değişimi, yetkiler, K-23
+# Kilometre taşı: M3   |   Kararlar: K-01 (çalışma zamanı), K-20, K-21, K-23
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-01, K-20 (TAMAMI, adım adım akış), K-21, K-23, §1.4 anti-hedefler (görünmez monitörde pencere kalmaması), §13.
+3. sessions/planlama.md — §2, §3.2 (udev kural adı, unit adı, applicationId), §4 "S11", §6 İnceleme Odağı (madde 1, 3, 5).
+4. sessions/ilerleme.md — S06'da kurulan geliştirme udev kuralı, etkinleştirme yolu (çalışma zamanı / açılış), S10 açık sorunları.
+5. host/src/{daemon/session.*, output/virtual_output.*, transport/adb_client.*} (mevcut elle başlatılan akış)
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S10 ✅ (E2E elle çalışıyor).
+
+=== AMAÇ ===
+"Kabloyu tak → monitör gelsin, akış başlasın. Çek → monitör gitsin, pencereler laptopa dönsün." Ek olarak: mod değişikliğinde kesintisiz yeniden yapılandırma, oturumla başlayan servis, net hata mesajları, K-23 eDP 60 Hz kilidi seçeneği.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s11-otomasyon.md` (TDD). Kullanıcı onayı al.
+
+[2] `src/daemon/session_state.hpp/.cpp` — SAF DURUM MAKİNESİ, TDD
+- Durumlar: `Disconnected → DeviceSeen → Tunneled → AppStarting → ClientConnected → Streaming → TearingDown → Disconnected`. Ek durum: `Unauthorized` (adb yetkisiz).
+- Olaylar: `device_added(serial, state)`, `device_removed`, `reverse_ok`, `app_started`, `hello`, `client_gone`, `bye`, `timeout` (5 s yanıtsız: HELLO/PONG yok), `mode_changed(w, h)`, `suspend`, `resume`.
+- Eylemler: `setup_reverse`, `start_app`, `enable_output`, `send_config_idr`, `reconfigure_encoder`, `disable_output`, `cleanup_reverse`, `notify_user(msg)`.
+- Testler:
+  - mutlu yol
+  - Streaming'de kablo çekme → disable_output + cleanup
+  - unauthorized → notify ve bekleme
+  - 5 s timeout
+  - mod değişimi → reconfigure + config_idr (output kapanmaz)
+  - hızlı tak/çıkar (çift olay)
+
+[3] Cihaz takibi
+- libudev monitörü: `usb` alt sistemi, `ID_VENDOR_ID=17ef`, add/remove → olay.
+- `AdbClient::track_devices` ile "device / unauthorized / offline" durumları (udev'den daha güvenilir sinyal; ikisi birleştirilir).
+
+[4] Otomatik uygulama başlatma
+- `adb shell am start -n dev.mayamirror.client/.MainActivity` (`AdbClient::shell`).
+- Uygulama zaten açıksa intent ile öne gelir.
+- Tablet ekranı kilitliyse: notify ("Tablet kilidini açın"), HELLO beklenir.
+
+[5] Sanal çıkış yönetimi
+- `VirtualOutput.enable/disable` S01 yoluna göre (sysfs status veya RandR).
+- İlk bağlanışta konum eDP'nin sağı, mod EDID tercihi. Sonraki bağlanışlarda GNOME `~/.config/monitors.xml`'deki kullanıcı seçimi korunur: maya-hostd mod ve konumu ZORLAMAZ, yalnızca açar.
+- Ayrılınca `disable` → Mutter pencereleri eDP'ye taşır (doğrula).
+
+[6] Mod değişimi (K-03, K-13)
+- RandR `OutputChange` / `CrtcChange` → DP-N modu değişti mi?
+- Değiştiyse:
+  1. pacer durdur
+  2. encoder + converter yeniden yapılandır (yeni boyut, `make_rc_config`)
+  3. CONFIG (yeni enc_w/h, logical) + IDR
+  4. istemci codec ve ImageReader'ı yeniden kurar (S09 mantığı)
+- Hedef kesinti ≤ 1 s.
+
+[7] Yetkiler (K-21)
+- `host/packaging/udev/70-maya-mirror.rules` nihai:
+  (a) AMD kart DP-N `status` dosyası: grup `video`, mod 0664 (S06 taslağının tamamlanmış hali). Kart numarası sabit yazılmaz; udev eşleşmesi `SUBSYSTEM=="drm"`, `ATTRS{vendor}=="0x1002"` ve konnektör adı ile yapılır. Gerekirse kural RUN ile `chgrp`/`chmod` uygular.
+  (b) Tablet USB'si için gerekiyorsa `uaccess`.
+- Kullanıcı `video` grubunda değilse: kurulum talimatı.
+- polkit yalnızca udev yetmezse. Karar karar.md K-21'e yazılır.
+- Kurulum ve test onaylı.
+
+[8] systemd user servisi
+- `host/packaging/systemd/maya-hostd.service`:
+  - `[Unit]` After=graphical-session.target, PartOf=graphical-session.target
+  - `[Service]` ExecStart=%h/.local/bin/maya-hostd (geliştirmede; paket S14'te /usr/bin), Restart=on-failure, RestartSec=2
+  - `[Install]` WantedBy=graphical-session.target
+  - Not: dosya yetenekleri (setcap) için `NoNewPrivileges` KULLANILMAZ.
+- `DISPLAY` / `XAUTHORITY` ortamı: graphical-session ile gelir. Gelmiyorsa `systemctl --user import-environment` notu yazılır.
+- Geliştirme kurulumu: `host/scripts/dev-install.sh` (build → `~/.local/bin`, setcap, unit kopyala, `systemctl --user daemon-reload && enable --now`). Onaylı, geri alma betiği `dev-uninstall.sh`.
+
+[9] Kullanıcı bildirimleri (İnceleme Odağı 5)
+- Masaüstü bildirimi: `org.freedesktop.Notifications` D-Bus (sd-bus veya `gdbus call` alt süreci). Mesajlar:
+  - "Tabletteki USB hata ayıklama onayını verin"
+  - "Tablet USB 2.0 hızında bağlı, USB 3 kablo kullanın" (`/sys/bus/usb/devices/*/speed` < 5000)
+  - "Tablet uygulaması yanıt vermiyor"
+- Daemon hiçbir koşulda çökmez, durumu loglar.
+
+[10] K-23 seçeneği
+- `hostd.conf: lock_edp_60hz=false` (varsayılan S02/G13 sonucuna göre).
+- true ise: Streaming'e geçerken eDP'nin mevcut hızını sakla ve 60 Hz'e al. TearingDown'da geri yükle. Daemon çökse bile geri yükleme için başlangıçta "kirli durum" dosyası kontrol edilir.
+
+[11] Testler
+- Unit: session_state (tümü), udev olay ayrıştırma, speed okuma.
+- `host/scripts/plug_cycle_test.sh N=20` (hw, onaylı sudo):
+  - Kablo çekmeyi `echo <usb-port> | sudo tee /sys/bus/usb/drivers/usb/unbind` / `bind` ile otomatikleştirir. Port Lenovo cihazından bulunur.
+  - Her döngüde: monitör geldi mi (xrandr), akış başladı mı (hostd log/STATS), çekince monitör gitti mi, pencere eDP'ye döndü mü (test penceresi `xdotool getwindowgeometry`).
+- Mod geçişi testi: 4 mod arasında `xrandr --output … --mode` ile 3 tur → kesinti süreleri (CSV'den) ≤ 1 s.
+- Yetkisiz senaryo: tablette "USB hata ayıklama yetkilerini iptal et" → bildirim geldi, daemon ayakta.
+- Servis: logout/login sonrası otomatik başladı.
+
+=== YAPILMAYACAKLAR ===
+- .deb paketi yok (S14). Geliştirme kurulumu `~/.local/bin` ve user unit ile yapılır.
+- Suspend/resume tam testi S13'te. Burada yalnızca durum makinesinde `suspend/resume` olayları tanımlanır ve test edilir.
+- Zoom yok (S12).
+- GNOME `monitors.xml` doğrudan düzenlenmez.
+
+=== KURALLAR ===
+- TDD: session_state ve yardımcıları.
+- Sistem değişiklikleri (udev, setcap, systemd enable, usb unbind) onaylı ve geri alma yazılı.
+- libudev, xcb-randr ve D-Bus notifications API'leri için Context7 kullan.
+
+=== ÇIKTILAR ===
+- `host/src/daemon/session_state.*`, cihaz takibi, bildirimler, mod değişimi işleme
+- `host/packaging/udev/70-maya-mirror.rules` (nihai), `host/packaging/systemd/maya-hostd.service`
+- `host/scripts/{dev-install.sh, dev-uninstall.sh, plug_cycle_test.sh}`
+- karar.md K-21 (udev / polkit kararı) + §13
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] plug_cycle_test 20/20: monitör gelip gidiyor, pencereler dönüyor, akış kendiliğinden başlıyor
+[ ] Mod geçişi kesintisi ≤ 1 s (4 mod × 3 tur)
+[ ] Yetkisiz ve USB 2.0 senaryolarında bildirim, daemon ayakta
+[ ] Servis oturumla otomatik başlıyor
+[ ] K-23 seçeneği true/false iki durumda test edildi, eDP hızı geri yükleniyor
+[ ] Unit testleri yeşil, commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S11 ✅, M3 ✅ ve kayıt (kurulan kurallar ve servis + geri alma).
+- Kullanıcıya rapor. Sıradaki: `sessions/S12-buyutme.txt`.

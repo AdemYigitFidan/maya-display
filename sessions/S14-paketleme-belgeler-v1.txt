@@ -1,0 +1,147 @@
+############################################################################
+# maya_mirror — OTURUM S14 / 14  (+ S15 koşullu)
+# Başlık : Paketleme (.deb + APK) + kurulum araçları + kullanıcı belgeleri + temiz kurulum testi + v1.0.0
+# Kilometre taşı: M5b — FİNAL SÜRÜM (USB ile çalışan sistem)
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve FİNAL ÇIKTIDAN sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim ve belgeler. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — TAMAMI (kabul listesi bundan çıkarılacak). Özellikle §1, §5, K-01 (kernel parametreleri), K-20, K-21, §13.
+3. sessions/planlama.md — §2, §3.2 (dosya adları), §4 "S14".
+4. sessions/ilerleme.md — tüm "Sistemde bırakılan değişiklikler" kayıtları (paket bunları devralmalı), S13 sonuçları.
+5. docs/olcumler/KPI-r2.md, HATA-KURTARMA.md
+6. host/packaging/ (udev, systemd), host/scripts/dev-install.sh (paketin karşılığı)
+7. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S13 ✅. KPI-r2 GEÇTİ veya sapmalar onaylı.
+
+=== AMAÇ ===
+Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurulabilen v1.0.0 sürümüne getirmek:
+- host tarafı: `.deb` + `maya-setup` yardımcısı
+- tablet tarafı: imzalı release APK
+- Türkçe kurulum, kullanım ve sorun giderme belgeleri
+- kabul listesi ve `v1.0.0` etiketi
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s14-paketleme.md`. Kullanıcı onayı al.
+
+[2] `.deb` paketi `maya-mirror` (CPack DEB generator veya `host/packaging/deb/` + `dpkg-deb`)
+- İçerik:
+  - `/usr/bin/maya-hostd` (release build)
+  - `/usr/bin/maya-setup`
+  - `/usr/lib/udev/rules.d/70-maya-mirror.rules`
+  - `/usr/lib/systemd/user/maya-hostd.service` (ExecStart=/usr/bin/maya-hostd)
+  - `/usr/lib/firmware/edid/maya-ideatabpro.bin` (Ubuntu'da /lib → /usr/lib)
+  - `/usr/share/initramfs-tools/hooks/maya-mirror` (EDID'i initramfs'e kopyalar)
+  - `/usr/share/doc/maya-mirror/` (belgeler)
+- `Depends`: libdrm2, libva2, libva-drm2, mesa-va-drivers, libxcb* (çalışma zamanı), libudev1, adb (veya android-sdk-platform-tools; adb yolu `hostd.conf`'ta)
+- `postinst`:
+  - `setcap cap_sys_admin,cap_sys_nice+ep /usr/bin/maya-hostd`
+  - `udevadm control --reload && udevadm trigger`
+  - `update-initramfs -u`
+  - `systemctl --global enable maya-hostd.service`
+  - Kernel parametresi EKLENMEZ, kullanıcıya `maya-setup` çalıştırması söylenir.
+- `prerm` / `postrm`: servis durdurma ve kaldırma. `purge` → maya-setup `--uninstall` ile kernel parametresini kaldırmayı öner. Kullanıcı verisi (`~/.config/maya`) silinmez.
+- Lintian kontrolü (varsa), `dpkg -c` ile içerik listesi.
+
+[3] `maya-setup` (bash veya Python 3.12 stdlib; ürün aracı, TDD: Python ise pytest)
+- `maya-setup check`: AMD kart, boş DP konnektörleri, Secure Boot/lockdown, video grubu, adb, USB 3 portları, servis durumu → renkli rapor.
+- `maya-setup install`:
+  - konnektör seçimi (S01'deki yöntem; varsayılan config'teki)
+  - `/etc/default/grub.d/maya-mirror.cfg` (S01'de çalışan yol A/B/C'nin gerektirdiği parametreler)
+  - `update-grub`
+  - `~/.config/maya/hostd.conf` oluştur
+  - kullanıcıyı `video` grubuna ekle
+  - reboot gerekip gerekmediğini söyle
+  - Her adımda onay sorar.
+- `maya-setup uninstall`: hepsini geri alır.
+- Testler: config üretimi, grub drop-in içeriği, geri alma (geçici kök dizinle, gerçek sisteme dokunmadan).
+
+[4] APK
+- `./gradlew assembleRelease`
+- İmza anahtarı `~/.config/maya/release.jks`. Kullanıcı onayıyla oluşturulur. Repo'ya GİRMEZ (`.gitignore` kontrolü), şifreler `~/.gradle/gradle.properties`'te.
+- `versionCode=1`, `versionName "1.0.0"`
+- R8 sonrası JNI sınıflarının korunduğu `proguard-rules.pro` ile doğrulanır.
+- Kurulum: `adb install -r app-release.apk`
+
+[5] Belgeler (Türkçe, `docs/`)
+- `KURULUM.md`:
+  - gereksinimler (USB 3 C-C kablo! Kablonun 5 Gbps+ olduğu nasıl anlaşılır)
+  - tablette geliştirici seçenekleri ve USB hata ayıklama
+  - `.deb` kurulumu, `maya-setup check` / `install`, reboot
+  - APK kurulumu, ilk bağlantı ve adb onayı
+  - GNOME'da konum ve çözünürlük (büyütme modları)
+- `KULLANIM.md`:
+  - 4 mod ve ne zaman hangisi (native = en keskin; 2× = laptopla aynı boyut)
+  - tablette zoom/pan, çift dokunuş, üç parmak uzun basma → ayarlar, imleci takip et
+  - 120/60 Hz, overlay
+  - `hostd.conf` anahtarları, K-23 eDP 60 Hz kilidi
+- `SORUN-GIDERME.md`:
+  - HATA-KURTARMA senaryoları
+  - monitör görünmüyor (kernel parametreleri, `maya-setup check`)
+  - unauthorized, USB 2.0 uyarısı
+  - loglar (`journalctl --user -u maya-hostd`), istatistik CSV yeri
+  - tamamen kaldırma
+- `README.md` güncelle: kısa tanıtım, ekran görüntüsü (kullanıcıdan), hızlı başlangıç, belgelere bağlantılar, KPI özeti.
+- `CHANGELOG.md`: v1.0.0.
+
+[6] Temiz kurulum testi → `docs/olcumler/TEMIZ-KURULUM.md`
+- Kullanıcıyla birlikte:
+  - geliştirme kurulumunu kaldır (`dev-uninstall.sh`, S01/S06/S11 geçici kurallar ve setcap'ler, grub drop-in)
+  - tablette uygulamayı kaldır
+  - reboot → sistem "hiç kurulmamış" durumda (`maya-setup check` bunu göstermeli)
+- KURULUM.md'yi ADIM ADIM izle (belgede olmayan hiçbir şey yapılmaz).
+- Süreyi ölç. Takılınan her nokta belgeye geri yansıtılır.
+- Hedef: ≤ 15 dakika (reboot hariç), ilk denemede çalışıyor.
+
+[7] Kabul listesi → `docs/KABUL.md`
+- karar.md §1.2 hedefleri, §1.3, §1.4 anti-hedefler ve §5 KPI'larının her biri için kanıt bağlantısı (ölçüm belgesi veya test). Hepsi ✅ olmalı.
+- Ayrıca: kullanıcının ilk isteğindeki kriterler (60 Hz, tablet çözünürlüğü, büyütme, USB, donanım hızlandırma, dokunmatik geri bildirim yok).
+
+[8] Final tutarlılık denetimi
+- Bir alt ajana (sonnet / medium) karar.md + belgeler + kod (`hostd.conf` anahtarları, dosya yolları, portlar) arasında tutarsızlık taraması yaptır. Bulguları düzelt.
+
+[9] Sürüm
+- `git tag -a v1.0.0 -m "maya_mirror v1.0.0 — USB second monitor"` (kullanıcı onayıyla).
+- Push yalnızca kullanıcı isterse.
+- Artefaktlar: `dist/maya-mirror_1.0.0_amd64.deb`, `dist/maya-mirror-1.0.0.apk`. `dist/` gitignore'da, yerel olarak kullanıcıya teslim edilir.
+
+=== YAPILMAYACAKLAR ===
+- Yeni özellik yok.
+- İmza anahtarı ve şifreler repo'ya girmez.
+- Kernel parametresi postinst'te kullanıcıya sormadan eklenmez.
+- Secure Boot ayarına dokunulmaz.
+
+=== KURALLAR ===
+- Her sistem değişikliği (paket kurma, grub, reboot) onaylı.
+- Belgeler gerçek temiz kurulumla doğrulanmadan "bitti" denmez (verification-before-completion).
+- Debian paketleme ve Gradle release imzalama için Context7 kullan.
+
+=== ÇIKTILAR ===
+- `.deb`, APK (`dist/`), `maya-setup` (+ testler)
+- `docs/{KURULUM, KULLANIM, SORUN-GIDERME, KABUL}.md`, `docs/olcumler/TEMIZ-KURULUM.md`, `README.md`, `CHANGELOG.md`
+- `v1.0.0` etiketi
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] Temiz kurulum belgeyle ≤ 15 dk ve ilk denemede çalıştı (TEMIZ-KURULUM.md kanıtı)
+[ ] KABUL.md'deki tüm maddeler ✅
+[ ] `maya-setup uninstall` + `apt purge` sistemi önceki durumuna döndürüyor (doğrulandı)
+[ ] Final tutarlılık denetimi temiz
+[ ] `v1.0.0` etiketi atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S14 ✅, M5 ✅, "PROJE v1.0.0 TAMAMLANDI" kaydı. S15 için karar (S04'teki kapsam + S13 bulguları).
+- Kullanıcıya FİNAL RAPOR:
+  - ne teslim edildi (artefakt yolları)
+  - KPI-r2 özeti
+  - bilinen sınırlamalar
+  - S15 önerisi (varsa)

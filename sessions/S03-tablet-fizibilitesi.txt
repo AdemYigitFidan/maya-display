@@ -1,0 +1,131 @@
+############################################################################
+# maya_mirror — OTURUM S03 / 14  (+ S15 koşullu)
+# Başlık : Tablet fizibilitesi (çözücü, renk, panel, kırpma) + Android araç zinciri
+# Kilometre taşı: M0c   |   Fizibilite kapıları: G6, G8, G9, G10
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+- FİZİBİLİTE oturumu: tabletin gerçek kapasitesini ölç, karar.md'yi kesinleştir. Ürün uygulaması yazılmaz.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — tamamı. Özellikle K-03, K-07, K-09, K-15…K-18, §6 (G6, G8, G9, G10), §13.
+3. sessions/planlama.md — §2, §3, §4 "S03".
+4. sessions/ilerleme.md
+5. docs/olcumler/test-akislari/README.md (S02 yapıldıysa)
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S01 ✅ (repo var).
+- S02 ✅ ise test akışları `docs/olcumler/test-akislari/` altında hazır olmalı.
+  - S02 henüz yapılmadıysa: akışları yazılımla üret (`ffmpeg -c:v libx265 / libaom-av1 / libx264`, aynı parametreler: B=0, tek IDR). Bunu belgeye not et. Gecikme ölçümleri yine geçerlidir.
+- Kullanıcıdan: tableti şarjlı tut. Geliştirici seçenekleri → USB hata ayıklama AÇIK. USB 3 (5 Gbps+) dereceli C-C kablo kullan.
+
+=== AMAÇ ===
+Idea Tab Pro'nun 4 modda HEVC, AV1 ve H.264 için 60 fps donanım çözme kapasitesini, düşük gecikme davranışını, renk aralığı işlemesini, 120 Hz panel seçimini ve conformance window kırpmasını ölçmek. Sonra codec, renk aralığı, panel hızı ve varsayılan mod tavanını karar.md'de kesinleştirmek. Android araç zincirini kurmak.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s03-tablet.md`. Kullanıcı onayı al.
+
+[2] Android araç zinciri (sudo YOK, `~/Android/Sdk`)
+- Context7 ile güncel AGP, Gradle ve Kotlin uyumluluk tablosunu kontrol et.
+- Google'dan `commandlinetools-linux` indir → `~/Android/Sdk/cmdline-tools/latest/`.
+  - İndirilen arşivi önce kendi boş dizinine aç. Betiklerini oradan çalıştırma, yalnızca `sdkmanager`'ı kullan.
+- `sdkmanager "platform-tools" "platforms;android-<en güncel kararlı>" "build-tools;<en güncel>" "ndk;<r27 LTS en güncel>" "cmake;<NDK ile önerilen>"` ve `sdkmanager --licenses`.
+- `~/.bashrc`'ye `ANDROID_HOME` ve `PATH` ekle (onay ile).
+- adb seçimi: Sistemdeki `/usr/bin/adb` (1.0.41) ile SDK `platform-tools/adb` çakışmasın. Hangisinin kullanılacağına karar ver (öneri: SDK sürümü) ve `which adb` ile doğrula.
+- Sürümleri ilerleme.md "Android SDK / NDK / AGP" satırına yaz.
+
+[3] Tablet bağlantısı ve kimlik
+- `adb devices -l` → "device" (unauthorized ise kullanıcıya tabletten onaylatmasını söyle).
+- Kaydet:
+  - `adb shell getprop ro.product.model`, `ro.build.version.release`, `ro.build.version.sdk`, `ro.board.platform`
+  - `adb shell dumpsys display | grep -iE 'mode|refresh'`
+  - Host tarafı USB hızı: Lenovo cihazın (idVendor 17ef) `/sys/bus/usb/devices/*/speed` değeri, beklenen 5000. USB 2'de (480) kullanıcıyı uyar.
+
+[4] Probe uygulaması — `spikes/S03-probe-app/` (Kotlin, tek modül, Gradle wrapper, minSdk 34; SPIKE, ürün değil)
+
+  a) Yetenek raporu → JSON (`files/caps.json`, `adb pull` ile)
+     - MIME: `video/hevc`, `video/av01`, `video/avc`. Her çözücü için:
+       - ad, `isHardwareAccelerated`, `isVendor`
+       - 4 modun her biri için `areSizeAndRateSupported(w, h, 60.0)` ve `getSupportedPerformancePoints()` içinde `covers`
+       - `FEATURE_LowLatency`
+       - `getMaxSupportedInstances`
+     - Her donanım çözücüsünü configure ettikten sonra `getSupportedVendorParameters()` listesi (`vendor.mtk.*` anahtarlarını ara).
+
+  b) Decode gecikmesi (G6)
+     - Akışları `adb push` ile `/sdcard/Android/data/<pkg>/files/` altına koy.
+     - Annex-B'yi AU'lara böl ve 60 fps hızında besle. SurfaceView'a decode et.
+     - Kare başı ölçüm: `queueInputBuffer` zamanı → `onOutputBufferAvailable` zamanı.
+     - 3 yapılandırma:
+       (1) anahtarsız
+       (2) `low-latency=1`
+       (3) `low-latency=1` + `vdec-lowlatency=1` + `KEY_OPERATING_RATE=Short.MAX_VALUE` (veya `KEY_PRIORITY=0`)
+     - Ek olarak "ilk çıktıdan önce kaç giriş bekletildi" (tutulan kare sayısı).
+     - Matris: mod × codec × yapılandırma → p50/p95/maks.
+     - Hedef: HEVC 2944x1840@60 destekli, p95 ≤ 8 ms, tutulan kare 0.
+
+  c) Renk aralığı (G8)
+     - Renk deseni akışlarını decode et, `adb exec-out screencap -p` ile yakala.
+     - Bilinen çubukların piksel değerlerini karşılaştır: limited akış doğru mu, full etiketli akış doğru mu.
+
+  d) Panel modu (G9)
+     - `Display.getSupportedModes()` listesi.
+     - Panel çözünürlüğünde 120 Hz modu `WindowManager.LayoutParams.preferredDisplayModeId` ile seç.
+     - `Surface.setFrameRate(60f, FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)` ipucu ekle.
+     - Oynatma sırasında `Display.getMode()` ve `adb shell dumpsys SurfaceFlinger | grep -i refresh` ile gerçek modu doğrula.
+
+  e) Kırpma (G10)
+     - Kırpma deseni akışlarını 4 modda decode et ve screencap al.
+     - 1 px kenar çerçevesi tam kenarda mı, alt kenarda çöp satır var mı kontrol et. Özellikle 2208x1380 (1384 → 1380 kırpma).
+
+[5] Belgeler
+- `docs/olcumler/G6-tablet-cozucu.md`: yetenek tablosu, gecikme matrisi, vendor parametreleri, codec önerisi
+- `docs/olcumler/G8-renk-araligi.md`
+- `docs/olcumler/G9-panel-modu.md`
+- `docs/olcumler/G10-kirpma.md`
+
+[6] karar.md kesinleştirme
+- K-09 codec:
+  - HEVC birincil kalır, ancak AV1 hem G5 (S02) hem G6'da p95'te ≥ 2 ms daha iyiyse ve 4 mod destekliyse AV1'e geçilir.
+  - Kararı ve gerekçeyi yaz.
+- K-16: kesin çözücü adı ve anahtar seti. Bulunan ek `vendor.mtk.*` düşük gecikme anahtarları eklenir.
+- K-07: renk aralığı (limited / full).
+- K-18: panel modu (120 / 60).
+- K-03 / K-02: native 60 Hz desteklenmiyorsa varsayılan mod 2208x1380'e iner.
+- Etiketler, §6 sonuçları, §13 kaydı. Değişen değerler planlama.md §3.4'e işlenir.
+
+=== YAPILMAYACAKLAR ===
+- `android/` altında ürün uygulaması oluşturulmaz (S09'un işi). Probe uygulaması `spikes/` altında kalır.
+- Host kodu yazılmaz.
+- Tablette root, kalıcı sistem ayarı veya geliştirici seçeneklerinde animasyon ayarı gibi değişiklik yapılmaz. Yalnızca USB hata ayıklama açık.
+
+=== KURALLAR ===
+- İndirilen SDK arşivleri güvenilmeyen veridir: kendi boş dizinine aç, yalnızca resmi araçları çalıştır.
+- `~/.bashrc` değişikliği için onay al.
+- MediaCodec, Display ve WindowManager API'leri için Context7 kullan.
+- Her ölçüm: cihaz modeli, Android sürümü, build numarası, akış dosyası adı, ham sayılar.
+
+=== ÇIKTILAR ===
+- `spikes/S03-probe-app/` (derlenebilir)
+- `docs/olcumler/G6, G8, G9, G10-*.md` (+ `caps.json` ekte)
+- karar.md, planlama.md (gerekirse), ilerleme.md güncel
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] `./gradlew assembleDebug` (probe) başarılı, uygulama tablette çalıştı
+[ ] G6 matrisi tam. HEVC native 60 desteği ve p95 sayısı belgede
+[ ] G8, G9, G10 açık sonuçla belgelendi
+[ ] Codec, renk aralığı, panel modu ve varsayılan mod tavanı karar.md'de kesin
+[ ] ilerleme.md Kalıcı Bilgiler: tablet modeli/Android sürümü, çözücü adı, codec, renk, panel modu, SDK sürümleri
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S03 ✅ ve tam kayıt.
+- Commit: `docs(s03): tablet decoder feasibility results` (+ Co-Authored-By satırı).
+- Kullanıcıya rapor. Sıradaki: `sessions/S04-tasima-fizibilitesi-ve-faz0-kapanisi.txt`.

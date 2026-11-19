@@ -1,0 +1,123 @@
+############################################################################
+# maya_mirror — OTURUM S04 / 14  (+ S15 koşullu)
+# Başlık : USB taşıma fizibilitesi (adb vs AOA) + FAZ 0 KAPANIŞI
+# Kilometre taşı: M0d (M0 tamamlanır)   |   Fizibilite kapısı: G7
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+- FİZİBİLİTE + KAPANIŞ oturumu: taşıma ölçülür, ardından tüm Faz 0 sonuçlarıyla karar.md NİHAİ hale getirilir.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — tamamı. Özellikle K-12, K-13, K-14, §6 (tüm G'ler), §13.
+3. sessions/planlama.md — §2, §3, §4 "S04" ve S05–S08 (AOA seçilirse etkilenecek).
+4. sessions/ilerleme.md
+5. docs/olcumler/ altındaki TÜM G belgeleri (G1–G6, G8–G13)
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S02 ✅ ve S03 ✅. Android SDK kurulu, probe uygulaması derlenebiliyor, tablet adb'de "device".
+- USB 3 kablo takılı. Host'ta Lenovo cihazın `speed` değeri 5000.
+
+=== AMAÇ ===
+1. adb reverse TCP ile AOA (ham USB bulk) arasında gecikme, verim ve imleç kanalı etkisini aynı koşullarda ölçmek. K-12'deki TEK SEÇİM ÖLÇÜTÜNÜ uygulamak.
+2. Faz 0'ı kapatmak: G1–G13 sonuçlarını karar.md'ye işlemek, tüm [FAZ-0 TESTİ] etiketlerini çözmek, planlama.md §3/§4'ü gerekirse güncellemek, S15'in kapsamına karar vermek.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s04-tasima-faz0.md`. Kullanıcı onayı al.
+
+[2] Kurulum (onay ile)
+- `sudo apt install libusb-1.0-0-dev`
+- AOA için geçici udev kuralı. Spike süresince, sonra kaldırılır:
+  - Google accessory VID 18d1, PID 2d00 / 2d01 için `uaccess`.
+  - Lenovo VID 17ef için de, AOA kontrol isteklerini gönderebilmek için.
+  - Kuralı ve geri alma komutunu ilerleme.md'ye yaz.
+
+[3] Benchmark protokolü (spike'a özel, ürün protokolü DEĞİL)
+- Mesajlar: `[u32 len][u32 id][u64 t_send_us][payload]`
+- İki kanal: "video" (büyük burst) ve "kontrol" (64 baytlık mesajlar, 120 Hz).
+- Tablet her mesaj için 16 baytlık ACK döner. Video ACK'ı mesajın SON baytı alındığında gönderilir. ACK kontrol kanalından gider.
+- Ölçülenler:
+  - Küçük mesaj RTT (taban)
+  - Burst gecikmesi = t_ack − t_send_start. Boyutlar: 250 KB (P-kare tavanı), 1 MB (iyileştirme), 2 MB (IDR). Her boyutta 500 örnek → p50/p99.
+  - Verim: 30 s sürekli 2 MB'lık bloklar.
+  - IDR sırasında imleç: video kanalında 2 MB gönderilirken kontrol mesajı RTT p50/p99.
+    (a) tek yazma
+    (b) ≤ 64 KB parçalı yazma
+
+[4] Host spike — `spikes/S04-transport/host/` (C++20, CMake)
+- `tbench --mode adb`:
+  - 127.0.0.1:27183 / 27184 dinler.
+  - `adb reverse tcp:27183 tcp:27183` ve `tcp:27184` (spike'ta adb CLI serbest).
+  - `TCP_NODELAY`.
+- `tbench --mode aoa`:
+  - libusb ile Lenovo cihazı bul.
+  - AOA kontrol istekleri: 51 (protokol al), 52 (string'ler: manufacturer "MayaMirror", model "Bench", version "1"), 53 (start).
+  - Yeniden numaralanan 18d1:2d00/2d01'i aç, bulk IN/OUT uç noktalarıyla aynı ölçümleri yap.
+  - AOA tek bulk çifti sunar. Video ve kontrol çoklaması burada spike düzeyinde çerçeveleme ile yapılır. Bu farkı belgeye yaz.
+
+[5] Android spike — probe uygulamasına `BenchActivity` ekle (veya `spikes/S04-transport/android/`)
+- adb modu: `localhost:27183/27184`'e bağlan, ACK gönder.
+- AOA modu:
+  - `res/xml/accessory_filter.xml` (manufacturer/model eşleşmesi)
+  - `USB_ACCESSORY_ATTACHED` intent filter
+  - `UsbManager.openAccessory` → `ParcelFileDescriptor` → okuma iş parçacığı (büyük buffer) → ACK yazma
+- Okuma iş parçacığı önceliği: `THREAD_PRIORITY_URGENT_DISPLAY`.
+
+[6] Ölçümler ve belge
+- `docs/olcumler/G7-tasima.md`: tablo (adb vs AOA × boyut × p50/p99), verim, IDR sırasında imleç (parçalı ve parçasız), CPU (host `pidstat`, tablet `top`), kurulum sürtünmesi notları.
+- K-12 TEK SEÇİM ÖLÇÜTÜNÜ aynen uygula:
+  - adb başarı ölçütleri: 250 KB p99 ≤ 5 ms, 2 MB p99 ≤ 30 ms, IDR sırasında imleç p99 ≤ 3 ms.
+  - adb bunlardan birini karşılamazsa VE AOA hepsini karşılayıp 250 KB p99'da adb'den ≥ 2 ms iyiyse → AOA birincil. Aksi halde adb birincil.
+- 64 KB parçalamanın imleç gecikmesine etkisini rakamla yaz. Parça boyutu değişecekse (32/128 KB) planlama.md §3.4'ü güncelle.
+
+[7] Geçici AOA udev kuralını kaldır (onay ile) veya kalması gerekiyorsa gerekçesini yaz.
+
+[8] FAZ 0 KAPANIŞI (bu oturumun ikinci yarısı, Opus'un kendisi yapar)
+a) karar.md §6 tablosuna "Sonuç" sütunu ekle. Her G için: GEÇTİ / YEDEK SEÇİLDİ (hangisi) + belge bağlantısı.
+b) karar.md'deki TÜM [FAZ-0 TESTİ] etiketlerini tara (`grep -n 'FAZ-0 TESTİ' karar.md`). Her birini [DOĞRULANDI] veya [YEDEK SEÇİLDİ: …] yap ve metni sonuçla güncelle. Kalan etiket sayısı 0 olmalı.
+c) §3.2 gecikme bütçesini ölçülen sayılarla güncelle (G5, G6, G7).
+d) §13'e Faz 0 kapanış kaydı.
+e) planlama.md:
+   - §3 ara yüz sözleşmesi: codec, taşıma, import yolu, SPS yolu, RC yolu, varsayılan mod, parça boyutu
+   - §4: AOA seçildiyse S05/S08/S09 taşıma maddelerini AOA'ya göre yeniden yaz. Ayrıca ilgili SNN.txt dosyalarındaki taşıma bölümlerini güncelle.
+   - Tablo: S15'in kapsamı (AOA / AV1 / passthrough). Kanıt yoksa "⏭ ATLANDI".
+f) Tutarlılık denetimi: bir alt ajana (sonnet / medium) karar.md + planlama.md + S05–S14 txt dosyalarını "çelişki ve eski değer" için denetlet. Bulguları düzelt.
+g) ilerleme.md: M0 ✅. Kalıcı Bilgiler tablosu tam dolu (geçici değer kalmasın).
+
+=== YAPILMAYACAKLAR ===
+- Ürün kodu (`host/src`, `android/`) yazılmaz. Spike'lar `spikes/S04-*` altında kalır.
+- Ürün protokolü (`maya_proto.h`) bu oturumda yazılmaz (S05).
+- USB tethering denenmez (K-12'de elendi).
+
+=== KURALLAR ===
+- Ölçümler USB 3 kabloyla ve tablet şarjdayken yapılır. Ortam koşulları belgeye yazılır.
+- Her apt veya udev değişikliği için onay al.
+- libusb, AOA ve UsbManager API'leri için Context7 kullan.
+- Faz 0 kapanışı aceleye getirilmez: her etiket tek tek çözülür.
+
+=== ÇIKTILAR ===
+- `spikes/S04-transport/{host,android}/`
+- `docs/olcumler/G7-tasima.md`
+- karar.md NİHAİ (FAZ-0 etiketi kalmamış), planlama.md güncel, gerekirse S05–S09 txt güncel
+- ilerleme.md: M0 ✅
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] G7 belgesi tam, K-12 kesin (adb / AOA) ve gerekçesi rakamlarla
+[ ] `grep -c 'FAZ-0 TESTİ' karar.md` → 0
+[ ] karar.md §6 "Sonuç" sütunu dolu, §13 kaydı var
+[ ] planlama.md §3 değerleri Faz 0 sonuçlarıyla birebir aynı
+[ ] Tutarlılık denetimi yapıldı ve bulgular düzeltildi
+[ ] S15 kapsamı belirlendi
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S04 ✅, M0 ✅, tam kayıt.
+- Commit: `docs(s04): transport results and phase-0 closure` (+ Co-Authored-By satırı).
+- Kullanıcıya rapor: Faz 0 özeti (her G'nin sonucu tek satır) ve nihai mimari değişiklikleri. Sıradaki: `sessions/S05-protokol-ve-host-iskeleti.txt`.

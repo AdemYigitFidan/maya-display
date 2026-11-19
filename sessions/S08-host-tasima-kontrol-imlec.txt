@@ -1,0 +1,139 @@
+############################################################################
+# maya_mirror — OTURUM S08 / 14  (+ S15 koşullu)
+# Başlık : Host — adb istemcisi + soketler + VideoSender + Kontrol kanalı + İmleç + Session/main
+# Kilometre taşı: M1d + M2 (host)   |   Kararlar: K-06, K-12, K-13, K-14, K-22 (host)
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-06, K-11 (iş parçacıkları), K-12 (NİHAİ taşıma), K-13, K-14, K-20 (akışın elle başlatılan hali), K-22, §5, §13.
+3. sessions/planlama.md — §2, §3.2 (portlar, isimler), §3.3 (protokol), §3.4 (64 KB parça, 1 kare uçuşta), §4 "S08".
+4. sessions/ilerleme.md — taşıma kararı. AOA ise bu dosyanın taşıma bölümü S04'te güncellenmiş olmalı.
+5. protocol/maya_proto.h, protocol/PROTOCOL.md, protocol/maya_proto_codec.hpp
+6. host/ mevcut kod: S05 (common, testsend/testrecv), S06 (output, capture, pacer, frame_loop), S07 (encode_pipeline `on_encoded`)
+7. docs/olcumler/G7-tasima.md
+8. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S07 ✅. Unit ve hw testleri yeşil. Tablet adb'de "device" (son adım için).
+
+=== AMAÇ ===
+maya-hostd'yi çalışır bir daemon haline getirmek:
+- adb tüneli kurmak
+- tabletle el sıkışmak
+- kodlanmış kareleri geri basınçla, ≤ 64 KB parçalarla göndermek
+- imleci ayrı kanaldan göndermek
+- saat senkronu ve istatistik toplamak
+Sonuç: `maya-hostd --foreground` + `maya-testrecv` ile 10 dakika kesintisiz akış.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s08-tasima-kontrol-imlec.md` (TDD). Kullanıcı onayı al.
+
+[2] `src/transport/adb_client.hpp/.cpp` — TDD (sahte adb server ile)
+- adb server protokolü 127.0.0.1:5037:
+  - İstek = 4 hex uzunluk + metin. Yanıt "OKAY" | "FAIL" + 4 hex uzunluk + mesaj.
+  - Context7 / AOSP `adb/SERVICES.TXT` ve `protocol.txt` belgeleriyle doğrula.
+- API:
+  - `Result<std::string> version()`
+  - `Result<std::vector<AdbDevice>> devices()` (`host:devices-l`; `AdbDevice{serial, state, usb, product, model}`)
+  - `Result<void> reverse_add(serial, "tcp:27183", "tcp:27183")`: `host:transport:<serial>` → `reverse:forward:tcp:27183;tcp:27183`
+  - `Result<void> reverse_remove_all(serial)`: `reverse:killforward-all`
+  - `Result<std::string> shell(serial, cmd)`: `shell:` servisi; S11'de `am start` için
+  - `Result<void> ensure_server()`: bağlantı yoksa `adb start-server`'ı bir kez `posix_spawn` ile çalıştırır. adb yolu config'ten, varsayılan PATH.
+  - `track_devices(callback)`: `host:track-devices`. S11 kullanır; burada yazılır ve test edilir.
+- Testler:
+  - `tests/unit/fake_adb_server.hpp`: rastgele portta senaryolu yanıtlar.
+  - OKAY/FAIL ayrıştırma, devices-l ayrıştırma, reverse komut metni, bağlantı kopması.
+
+[3] `src/transport/stream_server.hpp/.cpp`
+- 127.0.0.1:{video, control} dinler: `SO_REUSEADDR`, non-blocking, epoll.
+- Her kanal için tek istemci. Oturum sürerken ikinci bağlantı reddedilir ve loglanır.
+- `TCP_NODELAY`. Video `SO_SNDBUF ≈ 2 × p_cap` (native ≈ 512 KB).
+
+[4] `src/transport/video_sender.hpp/.cpp` (K-14)
+- Tek kare kapasiteli kuyruk:
+  - `bool try_submit(const EncodedFrame&, uint64_t t_capture_us, uint32_t seq)`: meşgulse false.
+  - Kopya: coded buffer → sender'ın kendi 2 MB'lık buffer'ı (tek memcpy, bitstream küçük; piksel değil).
+- 24 baytlık başlık + payload ≤ 64 KB parçalarla `writev`. `EAGAIN` → `EPOLLOUT` bekle.
+- Kare tamamen yazılınca "boş" sinyali → FramePacer `on_sender_busy(false)` (eventfd).
+- Sayaçlar: bytes, frames, ortalama ve maks. yazma süresi.
+- Testler: `socketpair` + küçük `SO_RCVBUF` ile parçalama (her `write` ≤ 64 KB), meşgul / boş sinyali, kısmi yazma devamı.
+
+[5] `src/control/control_channel.hpp/.cpp`
+- Kontrol soketinde `StreamReassembler`.
+- İstemciden: HELLO (yetenekleri sakla), PONG, REQUEST_IDR (→ `encoder.request_idr` / pacer IDR), STATS, BYE.
+- İstemciye: CONFIG, PING, CURSOR_SHAPE, CURSOR_POS, BYE.
+- Saat senkronu:
+  - Bağlantı başında 8 hızlı PING, sonra 2 s'de bir.
+  - NTP: `offset = ((t1 − t0) + (t2 − t3)) / 2`, `rtt = (t3 − t0) − (t2 − t1)`.
+  - En düşük RTT'li son 8 örnekten offset seçilir.
+- STATS → kare örneklerini host saatine çevir → `latency = t_swap_host − t_capture_us`.
+- CSV: `~/.local/state/maya/stats-YYYYmmdd-HHMMSS.csv` (seq, t_capture, t_recv, t_decoded, t_swap, latency_us, bytes, qp, kind). Dosya yazımı ayrı iş parçacığında ve sıcak yolun dışında.
+- Testler: NTP matematiği (sabit vakalar), HELLO/CONFIG round-trip, bilinmeyen mesajı atlama.
+
+[6] `src/cursor/cursor_tracker.hpp/.cpp` (K-06)
+- XFixes: `xcb_xfixes_select_cursor_input` → `CursorNotify` → `xcb_xfixes_get_cursor_image`. Görüntü hash'i shape_id olur. Yeni şekilse CURSOR_SHAPE (ARGB, hotspot).
+- XI2: root üzerinde `XI_RawMotion`. Olay gelince en fazla 120 Hz ile `xcb_query_pointer` (birleştirme zamanlayıcısı). Boşta durumda yalnızca bu olaylar, vblank yok.
+- SAF FONKSİYON, TDD: `std::optional<Point> map_cursor(int root_x, int root_y, Rect output_rect, Size logical, Size encoded)`
+  - Çıktı dikdörtgeni dışında → nullopt (visible = 0).
+  - İçinde → (x − rx) · enc_w / logical_w.
+  - Testler: köşeler, dışarısı, 4 modun ölçekleri.
+- Gönderim yalnızca değişiklikte: konum veya görünürlük.
+
+[7] `src/daemon/session.hpp/.cpp` + `main.cpp`
+- CLI: `maya-hostd --foreground [--config PATH] [--connector DP-N] [--log-level L] [--no-adb]`
+  - `--no-adb`: adb'siz yerel test, testrecv doğrudan bağlanır.
+- Akış (S11 otomasyonundan önceki elle başlatılan hal):
+  1. config yükle
+  2. adb `ensure_server` → cihaz bul → `reverse_add` (video + control)
+  3. StreamServer'da istemciyi bekle
+  4. HELLO al → yeteneklere göre codec ve mod kontrolü
+  5. `VirtualOutput.enable` + TearFree on
+  6. CONFIG gönder → IDR ile akış başlasın
+  7. istemci kopunca veya BYE gelince: `VirtualOutput.disable`, `reverse_remove_all`, başa dön
+- İş parçacıkları (K-11): X olay, capture + encode (S06 frame_loop), sender, control, stats writer. Kapanış: SIGINT/SIGTERM → BYE → temiz kapanış.
+
+[8] Testler
+- Unit: yukarıdakiler.
+- Yerel entegrasyon (`-L hw`, sanal çıkış gerekir): `maya-hostd --no-adb` + `maya-testrecv` 10 dakika.
+  - seq kesintisiz
+  - `latency` (testrecv yerel saat, offset ≈ 0) p99 < 30 ms
+  - bellek ve fd sabit
+- Geri basınç testi: `maya-testrecv --throttle-bps 5000000` → host fps düşer ama kare başı gecikme p99 artmaz (< 50 ms, büyümüyor). Kodlanmış kare atılmaz: seq sürekli, testrecv'deki çözüm hatasız.
+- Gerçek tablet: hostd'yi adb modunda başlat → `adb reverse --list` iki girişi gösterir → tablet tarafında `adb shell` + `nc`/`toybox nc` ile 27184'e bağlanıp bağlantı kabulünü kontrol et (uygulama S09'da).
+
+=== YAPILMAYACAKLAR ===
+- udev, systemd, otomatik uygulama başlatma ve tak/çıkar otomasyonu yok (S11). Ancak `track_devices` ve `shell` API'leri bu oturumda yazılır.
+- Android uygulaması yok (S09).
+- `adb` CLI'ı ürün kodunda süreç olarak çağrılmaz (`ensure_server` için `adb start-server` istisnası hariç).
+- Kodlanmış kare atılmaz. Uçuşta en fazla 1 kare olur.
+
+=== KURALLAR ===
+- TDD: AdbClient (sahte server), VideoSender parçalama, NTP, map_cursor, Session durum geçişlerinin saf kısımları.
+- Sıcak yolda kare başı tahsis yok (sender buffer önceden ayrılır).
+- xcb-xfixes ve xcb-xinput ile AOSP adb protokolü için Context7 kullan.
+- Testlerden sonra sanal çıkış KAPALI ve adb reverse temiz.
+
+=== ÇIKTILAR ===
+- `host/src/transport/{adb_client, stream_server, video_sender}.*`, `host/src/control/control_channel.*`, `host/src/cursor/cursor_tracker.*`, `host/src/daemon/{session.*, main.cpp}`
+- `host/tests/unit/{fake_adb_server.hpp, …}`, `host/tests/hw/{hostd_local_10min, backpressure}.*`
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] Unit testleri yeşil
+[ ] hostd `--no-adb` + testrecv: 10 dakika, seq kesintisiz, p99 < 30 ms, sızıntı yok
+[ ] Geri basınç: gecikme büyümüyor, kare atılmıyor
+[ ] Gerçek tablette `adb reverse --list` iki girişi gösterdi. Oturum sonunda temizlendi
+[ ] CSV istatistik dosyası oluşuyor
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S08 ✅ ve kayıt (sayılar, bilinen sınırlamalar).
+- Kullanıcıya rapor. Sıradaki: `sessions/S09-android-istemci-cekirdegi.txt` (S09 önceden paralel başladıysa S10).

@@ -1,0 +1,143 @@
+############################################################################
+# maya_mirror — OTURUM S07 / 14  (+ S15 koşullu)
+# Başlık : Host — VA import + renk dönüşümü (VPP) + HEVC kodlama + Host tarafı hız kontrolü + SPS
+# Kilometre taşı: M1c   |   Kararlar: K-07, K-08, K-09, K-10
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-04 (import yolu, NİHAİ), K-07, K-08, K-09 (codec, NİHAİ), K-10 (tamamı), §5, §6 G4/G5/G11/G12 sonuçları, §13.
+3. sessions/planlama.md — §2, §3.4 (sabit değerler: hedef/tavan formülleri, QP, IDR/iyileştirme muafiyeti), §4 "S07".
+4. sessions/ilerleme.md — Kalıcı Bilgiler: import yolu, SPS yolu (packed / rewrite), RC yolu (CQP / VBR), codec.
+5. docs/olcumler/G4, G5, G11, G12 belgeleri
+6. spikes/S02-vaenc/ (referans; ürün kalitesinde yeniden yazılır)
+7. host/ mevcut kod (S05 + S06): özellikle `CapturedFrame`, `FbCache::on_evict`, `frame_loop` `on_frame` geri çağrısı, `DrmDevice::render_node_path`.
+8. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S06 ✅. Unit ve hw testleri yeşil.
+
+=== AMAÇ ===
+Yakalanan dmabuf'ı, CPU piksel kopyası olmadan, VCN4'te düşük gecikmeli HEVC'ye çevirmek. Host tarafı hız kontrolüyle P-kare tavanına ve bit bütçesine uymak. Tabletin kare tutmasını engelleyen SPS alanlarını garanti etmek.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s07-kodlama.md` (TDD). Kullanıcı onayı al.
+
+[2] `src/encode/va_context.hpp/.cpp`
+- `Result<VaContext> VaContext::open(const std::string& render_node)`
+  - `vaGetDisplayDRM` + `vaInitialize`
+  - Yetenek sorgusu → `VaCaps{ bool hevc_enc, av1_enc, packed_headers_seq, cqp, vbr, max_frame_size, quality_range; }`
+- Log'a sürücü sürümü ve yetenekler yazılır.
+
+[3] `src/encode/frame_converter.hpp` (arayüz) + uygulama
+- `class IFrameConverter { virtual Result<VASurfaceID> to_nv12(const CapturedFrame&) = 0; virtual void on_evict(uint32_t fb_id) = 0; };`
+- K-04 kararına göre:
+  (a) `VaDmabufConverter`:
+    - `vaCreateSurfaces` + `VADRMPRIMESurfaceDescriptor` (`DRM_PRIME_2`, modifier dahil)
+    - RGB VASurface önbelleği fb_id ile, `on_evict`'te `vaDestroySurfaces`
+    - VPP (`VAEntrypointVideoProc`): NV12 çıkış havuzu (3 yüzey)
+    - `VAProcPipelineParameterBuffer`: giriş/çıkış renk standardı BT.709, çıkış aralığı K-07'ye göre (`VAProcColorProperties`, limited varsayılan)
+  (b) `EglConverter` (yalnızca G4 EGL'i seçtiyse):
+    - `EGL_EXT_image_dma_buf_import_modifiers` ile içe aktarma
+    - GL shader RGB→NV12 (BT.709)
+    - VA'nın içe aktarabildiği NV12 dmabuf hedeflerine yazma
+- Kırpma: `CapturedFrame.src` mod boyutundan farklıysa VPP `surface_region` kullanılır.
+
+[4] `src/encode/encoder.hpp` (arayüz) + `hevc_encoder.cpp` (+ K-09 AV1 seçtiyse `av1_encoder.cpp`)
+- Yapılar:
+  - `struct EncoderConfig { uint32_t width, height; uint32_t coded_width, coded_height /*MinCb=8 hizalı; 1380→1384*/; uint32_t fps=60; RcMode rc; uint8_t init_qp; };`
+  - `struct FrameParams { FrameKind kind; bool force_idr; uint8_t qp; };`
+  - `struct EncodedFrame { std::span<const uint8_t> data; bool keyframe; bool refinement; uint8_t qp; uint64_t encode_us; };` (`data`, yeniden kullanılan coded buffer'ı gösterir; bir sonraki `encode`'a kadar geçerli)
+- `class IEncoder { configure(const EncoderConfig&); Result<EncodedFrame> encode(VASurfaceID nv12, const FrameParams&); void request_idr(); };`
+- HEVC ayarları:
+  - Main profil, low-delay P, `ip_period=1`, `intra_period` = UINT32 max
+  - 1 referans, B yok, tek slice
+  - `async_depth` 1: coded buffer havuzu 2, kare başı `vaSyncBuffer`
+  - conformance window (coded ≠ display)
+- SPS yolu (Kalıcı Bilgiler'e göre):
+  - packed: `VAEncPackedHeaderSequence` ile host'un ürettiği SPS (BitWriter ile)
+  - rewrite: encoder çıktısındaki SPS NAL'ı `SpsRewriter` ile değiştirilir
+  - Her iki durumda IDR AU'sunun başında VPS/SPS/PPS in-band bulunur.
+- Hedef SPS alanları (planlama.md §3.4): `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`, VUI `colour_primaries=transfer=matrix=1`, `video_full_range_flag` = K-07.
+
+[5] `src/encode/bitio.hpp` + `sps_rewriter.hpp/.cpp` — TDD
+- `BitWriter` / `BitReader`: u(n), ue(v), se(v), rbsp trailing.
+- Emülasyon önleme: `std::size_t add_epb(std::span<const uint8_t> rbsp, std::span<uint8_t> out)`, `remove_epb`.
+- `Result<HevcSps> parse_hevc_sps(std::span<const uint8_t> nal)` ve `Result<std::size_t> write_hevc_sps(const HevcSps&, std::span<uint8_t> out)`. `profile_tier_level`, `sub_layer_ordering_info`, VUI (en azından renk ve bitstream_restriction) kapsanır.
+- Testler (önce):
+  - encoder'ın gerçek SPS'i (S02 çıktısından `tests/data/sps_*.bin`) parse → write → bayt bayt aynı
+  - alan değiştir → yeniden parse → yeni değer
+  - EPB gereken bayt dizileri (00 00 0x)
+  - bozuk girişte hata
+- G11 "packed çalışıyor" dediyse bile `SpsRewriter`'ın parse kısmı doğrulayıcı olarak testlerde kullanılır (çıktı SPS'inin alanlarını kontrol etmek için).
+
+[6] `src/encode/rate_controller.hpp/.cpp` — SAF ALGORİTMA, TDD
+- `struct RcConfig { double target_bps; uint32_t p_cap_bytes; uint32_t idr_cap_bytes=2*1024*1024; uint32_t refine_cap_bytes=1024*1024; uint8_t qp_min=20, qp_max=42, qp_refine=19, qp_init=26; };`
+- `RcConfig make_rc_config(uint32_t w, uint32_t h)`: planlama.md §3.4
+  - `r = (w*h)/(2944*1840)`
+  - `target_bps = max(20e6, 40e6*r)`
+  - `p_cap = max(125*1024, 250*1024*r)`
+- `class RateController { explicit RateController(RcConfig); uint8_t next_qp(FrameKind, bool idr, double damage_fraction); void on_encoded(FrameKind, bool idr, uint32_t bytes, uint8_t qp); };`
+- Yaklaşım:
+  - QP başına boyut modeli: +6 QP ≈ boyut/2, kayan ortalamayla kalibre edilir.
+  - Son P > p_cap → sonraki QP en az +2 (modelin öngördüğü kadar).
+  - 1 s kayan bit hızı > target → +1. Hedefin %70'inin altında ve QP > qp_min → −1 (histerezis).
+  - Refinement her zaman qp_refine. IDR ve refinement tavandan muaftır ama modeli güncellemez.
+- Testler (önce):
+  - küçük kareler → QP qp_min'e iner
+  - tek büyük kare → sonraki QP artar ve tahmini boyut ≤ cap
+  - refinement daima 19
+  - QP asla [qp_min, qp_max] dışına çıkmaz
+  - 4 mod için `make_rc_config` değerleri (2944x1840 → 40 Mbps / 250 KB; 1472x920 → 20 Mbps / 125 KB; 2208x1380 → 22.5 Mbps / 140.6 KB; 1960x1224 → 20 Mbps / 125 KB)
+- G12 VBR yedeği seçildiyse: `RcMode::Vbr` dalı target/peak/VBV ve `MaxFrameSize`'ı encoder'a verir. RateController bu durumda yalnızca refinement için kısa süreli parametre değişikliğini yönetir.
+
+[7] `src/encode/encode_pipeline.hpp/.cpp`
+- `on_frame(CapturedFrame, FrameKind, force_idr)` → `converter.to_nv12` → `rc.next_qp` → `encoder.encode` → `rc.on_encoded` → çıkış geri çağrısı `on_encoded(const EncodedFrame&, uint64_t t_capture_us)` (S08 sender'a bağlar).
+- Kare başı süre ölçümü (import / VPP / encode ayrı) ve sayaçlar. Sıcak yolda tahsis yok.
+
+[8] Donanım testi `host/tests/hw/encode_smoke.cpp` (`-L hw`)
+- Çıkışı aç, 10 s native + 10 s 2× (xrandr mod değiştir), aktivite betiği çalışırken yakala → kodla → `/tmp/encode_smoke_<mod>.hevc`.
+- Doğrulama betiği `host/scripts/verify_stream.sh`:
+  - `ffprobe -show_frames`: ilk kare I, sonrası P, B yok
+  - `ffmpeg -bsf:v trace_headers`: SPS alanları
+  - Python ile maks. P boyutu ≤ p_cap
+  - (ffprobe/ffmpeg burada yalnızca doğrulama aracıdır, ürün bağımlılığı değildir)
+- Süre: native p95 (import + VPP + encode) ≤ 8 ms, 2× ≤ 3 ms. CPU `pidstat` ile < %5.
+- `ffplay` ile oynatma hatasız (kullanıcıya göster).
+
+=== YAPILMAYACAKLAR ===
+- Ağ, imleç ve Android yok.
+- FFmpeg/GStreamer kütüphanesine bağlanılmaz (yalnızca doğrulama betiklerinde CLI).
+- NVENC yok. CPU renk dönüşümü veya swscale yok.
+- Kodlanmış P-kare atılmaz. Geri basınç S06 FramePacer'da (kodlamadan önce).
+
+=== KURALLAR ===
+- TDD: RateController, BitWriter/Reader, EPB, SPS parse/write, make_rc_config.
+- VA kaynakları RAII (surface, context, config, buffer).
+- libva için Context7: `VAEncSequenceParameterBufferHEVC`, `VAEncPictureParameterBufferHEVC`, `VAEncSliceParameterBufferHEVC`, packed header tipleri, VPP renk özellikleri.
+- HEVC SPS sözdizimi için ITU-T H.265 §7.3.2.2 referans alınır. Alan adları spesifikasyondaki gibi yazılır.
+- Testten sonra sanal çıkış KAPALI.
+
+=== ÇIKTILAR ===
+- `host/src/encode/{va_context, frame_converter, va_dmabuf_converter | egl_converter, encoder, hevc_encoder, bitio, sps_rewriter, rate_controller, encode_pipeline}.*`
+- `host/tests/unit/…`, `host/tests/data/sps_*.bin`, `host/tests/hw/encode_smoke.cpp`, `host/scripts/verify_stream.sh`
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] Unit testleri yeşil (RateController, SPS, EPB, make_rc_config dahil)
+[ ] encode_smoke (hw): native p95 ≤ 8 ms, 2× p95 ≤ 3 ms, CPU < %5 → sayılar ilerleme.md'de
+[ ] verify_stream.sh: B-kare yok, SPS alanları doğru, P-kare tavanı aşılmamış
+[ ] ffplay oynatma hatasız
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S07 ✅ ve kayıt (ölçülen süreler, ortalama bit hızı, QP aralığı).
+- Hedef tutmadıysa: nedeni, denenenler ve S13 aksiyonu yazılır. Kullanıcıya varsayılan mod basamağı (K-03 / G5 yedeği) önerilir.
+- Kullanıcıya rapor. Sıradaki: `sessions/S08-host-tasima-kontrol-imlec.txt`.

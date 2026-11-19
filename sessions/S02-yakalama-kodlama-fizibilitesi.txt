@@ -1,0 +1,145 @@
+############################################################################
+# maya_mirror — OTURUM S02 / 14  (+ S15 koşullu)
+# Başlık : Yakalama ve kodlama fizibilitesi
+# Kilometre taşı: M0b   |   Fizibilite kapıları: G3, G4, G5, G11, G12, G13
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, bu projenin orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+- Bu bir FİZİBİLİTE oturumu: ölç, kanıtla, karar.md'yi kesinleştir. Ürün kodu yok.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — tamamı. Özellikle K-04, K-05, K-07…K-10, K-23, §3.2, §6 (G3, G4, G5, G11, G12, G13), §13.
+3. sessions/planlama.md — §2, §3 (özellikle 3.4 sabit değerler), §4 "S02".
+4. sessions/ilerleme.md — "Kalıcı Bilgiler": seçilen konnektör ve sanal çıkışı açma yolu.
+5. docs/olcumler/G1-sanal-ekran.md — sanal çıkışı AÇMA ve KAPAMA komutları buradan alınır.
+6. `git status`, `git log --oneline -15`
+Kullanıcıya 5–8 satırlık özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S01 ✅ ve G1 GEÇTİ olmalı. Değilse DUR ve kullanıcıya bildir.
+- Sanal çıkış G1 belgesindeki yolla açılabiliyor olmalı (hızlıca dene ve kapat).
+
+=== AMAÇ ===
+Kopyasız yakalama ve kodlama zincirinin bu laptopta çalıştığını ve hedef sürelere uyduğunu kanıtlamak. Ardından karar.md'de şu yolları kesinleştirmek:
+- import yolu (VA DRM_PRIME_2 / EGL)
+- SPS yolu (packed header / host tarafı SPS değiştirme)
+- hız kontrolü yolu (CQP kare başı QP / VBR)
+- karışık yenileme politikasının varsayılanı (K-23)
+- S03 için test akışlarını üretmek
+
+=== ÖNEMLİ PRATİK NOT ===
+Sanal ekran fiziksel olarak GÖRÜNMEZ, tablet henüz görüntü almıyor. İçerik betiklerle üretilir:
+- `xterm -geometry 200x60+<DPx>+0 -e 'yes | nl'` (kaydırma)
+- `xdotool` ile pencere taşıma ve yazı yazma
+- `mpv --geometry=+<DPx>+0 <video>` (video)
+Doğrulama PNG/kare dökümleriyle yapılır (yalnızca spike'ta CPU readback serbest). `<DPx>` = eDP genişliği (1920), xrandr'dan oku.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s02-yakalama-kodlama.md`. Kullanıcı onayı al.
+
+[2] Kurulum (onay ile)
+- `sudo apt install libva-dev vainfo sysstat xdotool` (+ gerekiyorsa `libegl-dev libgles-dev`). ilerleme.md'ye yaz.
+- `vainfo --display drm --device /dev/dri/renderD12X` çıktısını kaydet: HEVC/AV1/H.264 EncSlice, RC modları.
+  - Render node AMD'ye ait olanıdır, PCI ile eşle. Sabit yazma.
+
+[3] G3 — Scanout FB davranışı. Spike: `spikes/S02-fbprobe/fbprobe.c` (C, libdrm)
+- `DRM_CLIENT_CAP_UNIVERSAL_PLANES` → DP-N CRTC'nin birincil plane'i → her vblank'te `drmModeGetPlane` fb_id → `drmModeGetFB2` (w, h, fourcc, modifier, pitch/offset, plane sayısı).
+- Yetki: `sudo` ile çalıştır veya spike ikilisine `setcap cap_sys_admin+ep` (onay).
+- Senaryolar:
+  (a) TearFree OFF vs ON. Çıkış başına: `xrandr --output DisplayPort-(N-1) --set TearFree on`.
+  (b) durağan 10 s / kaydırma 10 s / video 10 s
+- Kaydedilecekler:
+  - FB boyutu (ON'da mod boyutu mu?)
+  - format ve modifier (hex, DCC var mı)
+  - farklı fb_id sayısı (kaç buffer dönüyor)
+  - fb_id yalnızca hasarda mı değişiyor
+- Belge: `docs/olcumler/G3-scanout-fb.md`
+
+[4] G4 — VA import + kodlama (hızlı yol: ffmpeg, yalnızca spike)
+- Örnek komut:
+  `sudo ffmpeg -v debug -device /dev/dri/cardX -f kmsgrab -crtc_id <id> -framerate 60 -i - -vf 'hwmap=derive_device=vaapi,scale_vaapi=format=nv12' -c:v hevc_vaapi -bf 0 -g 100000 -rc_mode CQP -qp 24 -t 20 /tmp/g4.hevc`
+- debug logda modifier ve import başarısını kontrol et. `pidstat -u 1` ile CPU ölç.
+- Import başarısızsa: `spikes/S02-eglimport/` minimal spike. `EGL_EXT_image_dma_buf_import_modifiers` ile dmabuf → EGLImage → GL dokusu kanıtı. K-04 EGL yedeği uygulanabilir mi?
+- Belge: `docs/olcumler/G4-va-import.md` (başarı ölçütü: import OK, CPU < %5)
+
+[5] G5 + G11 + G12 — libva doğrudan spike: `spikes/S02-vaenc/` (C veya C++, libva + libdrm)
+- Akış: fbprobe'daki dmabuf → `vaCreateSurfaces` (`VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2`, `VADRMPRIMESurfaceDescriptor`, modifier ile) → VPP (RGB → NV12, BT.709, limited range) → `VAEntrypointEncSlice`, `VAProfileHEVCMain`.
+- Encoder ayarları: low-delay P, `ip_period=1`, `intra_period` çok büyük, 1 referans.
+- G5 (süre): 4 mod (`xrandr --mode` ile değiştir) × HEVC ve AV1. Kodlama başlangıcı → `vaSyncBuffer` bitişi süresi, 300 kare. p50/p95 ve import+VPP ayrı ölçülür.
+  - Hedef: native ≤ 8 ms, 2× (1472x920) ≤ 3 ms.
+  - Kalite seviyesi özniteliği (`VAConfigAttribEncQualityRange`) varsa "speed" ile de ölç.
+- G11 (SPS):
+  - `VAConfigAttribEncPackedHeaders` sorgula.
+  - Packed SPS gönder: `sps_max_num_reorder_pics[0]=0`, `sps_max_dec_pic_buffering_minus1[0]=1`, `sps_max_latency_increase_plus1[0]=0`, VUI renk 1/1/1, `video_full_range_flag=0`.
+  - Çıktıyı `ffmpeg -i out.hevc -c copy -bsf:v trace_headers -f null -` ile incele.
+  - Alanlar çıktıda istendiği gibi mi? Değilse sonuç = "host tarafı SPS NAL değiştirme gerekli" (K-10).
+  - 1380 yüksekliğinde (2208x1380) 1384 + conformance window yazılıyor mu kontrol et.
+- G12 (hız kontrolü):
+  - CQP modunda kare başı QP değiştir (slice/pic QP). `trace_headers` ve kare boyutlarıyla doğrula.
+  - Ayrıca VBR + `VAEncMiscParameterBufferMaxFrameSize` desteğini ölç (yalnızca yedek için).
+- Belgeler:
+  - `docs/olcumler/G5-encode-suresi.md` (tablo: mod × codec × p50/p95)
+  - `docs/olcumler/G11-sps-vui.md`
+  - `docs/olcumler/G12-kare-basi-qp.md`
+
+[6] G13 — Karışık yenileme kadansı
+- fbprobe ile kaydırma senaryosunda fb_id değişim aralıklarının histogramı:
+  (a) eDP 144 Hz
+  (b) eDP 60 Hz (`xrandr --output eDP --rate 60`; sonra 144'e geri al)
+- 16.67 ms'den sapma dağılımı kaydedilir.
+- Kullanıcıya göremeyeceği bir şeyi sormak yerine sayısal sonuca göre K-23 varsayılanını öner.
+- Belge: `docs/olcumler/G13-karisik-kadans.md`
+
+[7] S03 için test akışları (`docs/olcumler/test-akislari/`, gitignore'da)
+- Üretim: vaenc spike'ı veya `ffmpeg … hevc_vaapi / av1_vaapi / h264_vaapi(-level 5.2)` ile. Parametreler karar.md'deki gibi: B=0, tek IDR + P'ler.
+- İçerik: 4 mod × HEVC + AV1 + H.264, her biri 10 s, kayıtlı masaüstü kaydırma görüntüsü.
+- Ek akışlar:
+  - Renk deseni (G8): 16/235 ve 0/255 çubukları, hem limited hem full etiketli
+  - Kırpma deseni (G10): her kenarda 1 px renkli çerçeve, 4 modda
+- `docs/olcumler/test-akislari/README.md` commit'lenir. Her dosyanın üretim komutu yazılır, `.gitignore`'a `!README.md` istisnası eklenir.
+
+[8] karar.md kesinleştirme
+- K-04: import yolu (DRM_PRIME_2 / EGL)
+- K-10: SPS yolu (packed / rewrite), hız kontrolü yolu (CQP / VBR), kalite ön ayarı
+- K-08: VCN4 süreleri
+- K-09: AV1 notu (nihai codec kararı S03'te G6'yla birlikte)
+- K-23: varsayılan (G13)
+- Etiketleri güncelle, §6'ya sonuçlar, §13'e kayıt. Değerler değiştiyse planlama.md §3.4'ü güncelle.
+
+=== YAPILMAYACAKLAR ===
+- `host/` altında ürün kodu yazılmaz. Her şey `spikes/S02-*/` altında kalır.
+- Android tarafı yok.
+- NVENC denenmez (karar K-08 kesin).
+- Kalıcı `setcap` ürün ikilisine uygulanmaz (henüz ürün ikilisi yok). Spike'larda sudo kullanılır.
+
+=== KURALLAR ===
+- Her sudo, setcap, apt veya xrandr kalıcı değişikliği öncesi onay al. eDP yenileme hızı test sonunda 144 Hz'e geri alınır.
+- Ölçüm belgeleri: tarih, Mesa/kernel sürümü, tam komut, ham sayılar, sonuç, karar etkisi.
+- libva ve libdrm API'leri için Context7 kullan (VADRMPRIMESurfaceDescriptor alanları, packed header tipleri, VPP renk özellikleri).
+- Oturum sonunda sanal çıkış KAPALI bırakılır (G1 belgesindeki kapatma yolu).
+
+=== ÇIKTILAR ===
+- `spikes/S02-fbprobe/`, `spikes/S02-vaenc/`, (gerekirse) `spikes/S02-eglimport/`
+- `docs/olcumler/G3, G4, G5, G11, G12, G13-*.md`
+- `docs/olcumler/test-akislari/README.md` (+ yerel akış dosyaları)
+- karar.md + planlama.md (gerekirse) + ilerleme.md güncel
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] 6 ölçüm belgesi yazıldı, her birinde açık "GEÇTİ / YEDEK SEÇİLDİ"
+[ ] Import yolu, SPS yolu, RC yolu ve K-23 varsayılanı karar.md'de kesin
+[ ] VCN4 native p95 ölçüldü (hedef ≤ 8 ms). Hedef tutmadıysa G5 yedeği karar.md'ye işlendi
+[ ] Test akışları üretildi, README'de komutlar var
+[ ] ilerleme.md "Kalıcı Bilgiler" güncel (FB formatı/modifier, import, SPS, RC)
+[ ] Sanal çıkış kapalı, eDP 144 Hz'e dönmüş
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S02 ✅, tam kayıt.
+- Commit: `docs(s02): capture/encode feasibility results` (+ Co-Authored-By satırı).
+- Kullanıcıya rapor. Sıradaki: `sessions/S03-tablet-fizibilitesi.txt`.

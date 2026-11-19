@@ -1,0 +1,106 @@
+############################################################################
+# maya_mirror — OTURUM S12 / 14  (+ S15 koşullu)
+# Başlık : Büyütme — ölçek modları, tablet ölçek filtreleri, pinch-zoom/pan, imleci takip, ayarlar
+# Kilometre taşı: M4   |   Kararlar: K-02, K-03, K-17, K-19
+############################################################################
+
+=== ROLÜN ===
+- Sen Opus 5.5'sin, orkestra şefisin. Kullanıcıyla sen konuşursun ve sonuçtan sen sorumlusun.
+- Alt ajanlar HER ZAMAN model: "sonnet", effort: "medium".
+- Türkçe iletişim. Kod, yorum ve commit İngilizce.
+
+=== ADIM 0 — BAĞLAMI YÜKLE ===
+1. CLAUDE.md
+2. karar.md — K-02 (4 mod), K-03 (TAMAMI: varsayılan native; A sistem ölçeği; B tablette büyüteç; zoom'da enterpolasyon notu), K-17 (tek GLES geçişi), K-19, K-18, §13.
+3. sessions/planlama.md — §2, §3.4 (zoom 1×–6×), §4 "S12".
+4. sessions/ilerleme.md
+5. android/app/src/main/cpp/renderer.* (S09), android/native-tests/ iskeleti, Kotlin MainActivity
+6. `git status`, `git log --oneline -15`
+Kullanıcıya özet ver.
+
+=== ADIM 1 — ÖN KOŞUL KONTROLÜ ===
+- S10 ✅ (E2E çalışıyor). S11 tercihen ✅. Mod değişimi S11'de çalışıyorsa bu oturumda mod geçişleri kolay test edilir. S11 yapılmadıysa mod değişimi elle (hostd yeniden başlatma) test edilir.
+
+=== AMAÇ ===
+Okunabilirlik hedefini tamamlamak:
+(A) GNOME'dan seçilen 4 modun hepsinin tablette doğru ve keskin gösterilmesi: 2× tam sayı → nearest, kesirli → Catmull-Rom + hafif keskinleştirme, native → 1:1.
+(B) Tablette yerel pinch-zoom 1×–6×, iki parmakla pan, çift dokunuşla sıfırlama, "imleci takip et".
+Ayarlar ekranı. Dokunmalar PC'ye ASLA gönderilmez.
+
+=== YAPILACAKLAR ===
+
+[1] Oturum planı
+- superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s12-buyutme.md` (TDD). Kullanıcı onayı al.
+
+[2] Mod doğrulaması (host tarafı zaten hazır)
+- GNOME Ayarlar > Ekranlar'da 4 mod görünüyor ve seçilebiliyor (kullanıcı teyidi).
+- Her mod için CONFIG'deki enc_w/h ve logical doğru. 2208x1380'de coded 1384 ve kırpma doğru (G10 kenar testi).
+
+[3] `android/app/src/main/cpp/view_math.hpp` — SAF, header-only, TDD (`android/native-tests/` ile HOST'ta gtest)
+- `struct View { float zoom; float cx, cy; };` (cx, cy: görünür merkez, kaynak normalize [0, 1])
+- Fonksiyonlar:
+  - `ScaleFilter choose_filter(Size src, Size panel, float zoom)`:
+    - zoom == 1 ve src == panel → Passthrough
+    - zoom == 1 ve panel/src = 2.0 (±0.01) her iki eksende → Nearest
+    - diğer → CatmullRom
+  - `Mat3 view_to_uv(const View&, Size src, Size panel)`: en-boy korunur. 16:10 → 16:10 olduğu için tam doluluk.
+  - `View clamp_view(View)`: zoom [1, 6], merkez kenar dışına taşmaz.
+  - `View apply_pinch(View, Point focus_px, float scale_delta, Size panel)`: odak noktası sabit kalır.
+  - `View apply_pan(View, Vec2 delta_px, Size panel)`
+  - `View follow_cursor(View, Point cursor_src, float edge = 0.15f, float dt_s)`: imleç görünür alanın kenar bölgesine girince merkez yumuşak kayar (kritik sönümlü, ~150 ms). İmleç alan dışına çıkmaz.
+  - `View reset()`
+- Testler (önce): her fonksiyon için kenar vakaları. Odak sabitliği (pinch öncesi/sonrası odak altındaki kaynak noktası aynı). Clamp. Takipte imlecin görünür kalması. Filtre seçimi 4 mod × zoom 1 ve 2.
+
+[4] Shader'lar (renderer)
+- Passthrough, Nearest (tam sayı) ve CatmullRom (9 dokunuşlu bilinear optimizasyonlu bicubic) + isteğe bağlı keskinleştirme (unsharp, güç 0–1, varsayılan 0.25).
+- Tek geçiş: örnekleme + imleç sprite'ı (zoom dönüşümü imlece de uygulanır).
+- Render süresi ölçümü: zoom 6× CatmullRom'da ek süre ≤ 2 ms (STATS render p95).
+
+[5] Hareketler (Kotlin, yalnızca yerel görünüm)
+- ScaleGestureDetector (pinch), iki parmak pan, çift dokunuş → reset.
+- Tek parmak hiçbir şey yapmaz (yanlışlıkla kaydırma olmasın).
+- Hareketler JNI ile `view_math` fonksiyonlarına gider. Durum native'de tutulur.
+
+[6] Ayarlar
+- `SettingsActivity`, DataStore veya SharedPreferences:
+  - overlay aç/kapa
+  - panel 120 / 60 Hz
+  - imleci takip et (varsayılan açık)
+  - keskinleştirme gücü
+  - zoom üst sınırı (varsayılan 6)
+- Açma: **üç parmakla uzun basma** (~600 ms). Ayrıca DiagnosticsActivity'ye bağlantı.
+
+[7] Görsel ve fiziksel testler
+- Test deseni sayfası `host/tests/data/pattern.html` (ince yazılar 8–14 px, 1 px çizgiler, renkli metin). Sanal ekranda tam ekran açılır.
+- Her mod için `adb exec-out screencap -p` → `host/scripts/compare_pattern.py` (stdlib + basit PNG okuyucu veya `ffmpeg -lavfi ssim` CLI).
+  - 2× modda nearest kontrolü: her kaynak piksel 2×2 aynı blok.
+  - Native'de 1:1 (kırpma ve offset yok).
+- Fiziksel boyut: 2× modda laptop ve tablette aynı pencere (ör. 10 cm'lik çizgi) cetvelle ölçülür → fark ≤ ±%5 (kullanıcıdan ölçüm iste).
+
+=== YAPILMAYACAKLAR ===
+- Host tarafında ölçekleme yok (`xrandr --scale` vb.). K-03'te elendi.
+- Dokunma veya hareket bilgisi PC'ye gönderilmez. Protokole yeni mesaj eklenmez.
+- GNOME fractional scaling açılmaz.
+
+=== KURALLAR ===
+- TDD: view_math tamamı host'ta gtest ile (`android/native-tests/`, `cmake -S android/native-tests -B build-nt && ctest`).
+- Shader matematiği view_math ile aynı formülleri kullanır. Matris native'de hesaplanıp uniform olarak geçilir.
+- GLES ve Android gesture API'leri için Context7 kullan.
+
+=== ÇIKTILAR ===
+- `android/app/src/main/cpp/{view_math.hpp, renderer (filtreler)}`, `android/native-tests/` testleri
+- Kotlin: hareket işleme, SettingsActivity
+- `host/tests/data/pattern.html`, `host/scripts/compare_pattern.py`
+- `docs/olcumler/BUYUTME.md` (filtre görüntüleri, render süreleri, fiziksel ölçüm)
+
+=== ÇIKIŞ ÖLÇÜTLERİ ===
+[ ] native-tests (view_math) yeşil. Android unit ve instrumented testleri yeşil
+[ ] 4 mod tablette doğru: 2× nearest blok testi, native 1:1, kesirli modlarda kenar artefaktı yok
+[ ] Zoom 6×'te 60 fps, render ek süresi ≤ 2 ms
+[ ] İmleci takip et çalışıyor (kullanıcı teyidi)
+[ ] 2× modda fiziksel boyut eşleşmesi ±%5
+[ ] Commit'ler atıldı
+
+=== KAPANIŞ ===
+- ilerleme.md: S12 ✅, M4 ✅ ve kayıt.
+- Kullanıcıya rapor. Sıradaki: `sessions/S13-saglamlastirma-ve-performans.txt`.

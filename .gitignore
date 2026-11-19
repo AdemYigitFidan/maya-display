@@ -1,0 +1,24 @@
+# Build outputs
+build/
+host/build*/
+**/CMakeFiles/
+compile_commands.json
+spikes/**/build/
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+*.keystore
+*.jks
+
+# Large media / measurement artefacts
+docs/olcumler/test-akislari/
+!docs/olcumler/test-akislari/README.md
+*.hevc
+*.ivf
+*.mkv
+
+# Python
+__pycache__/
+.pytest_cache/
