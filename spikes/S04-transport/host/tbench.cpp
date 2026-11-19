@@ -489,6 +489,14 @@ class AoaUsb : public MuxTransport {
       int xfer = 0;
       int r = libusb_bulk_transfer(h_, ep_in_, buf.data(), int(buf.size()), &xfer, 100);
       uint64_t t = now_us();
+      if (getenv("TBENCH_DEBUG_IN") && (xfer > 0 || (r != 0 && r != LIBUSB_ERROR_TIMEOUT))) {
+        static int dbg_n = 0;
+        if (dbg_n++ < 20) {
+          fprintf(stderr, "[aoa-in] r=%s xfer=%d first:", libusb_error_name(r), xfer);
+          for (int i = 0; i < xfer && i < 16; i++) fprintf(stderr, " %02x", buf[size_t(i)]);
+          fprintf(stderr, "\n");
+        }
+      }
       if (xfer > 0) parser_.feed(buf.data(), size_t(xfer), t, acks);
       if (r == 0 || r == LIBUSB_ERROR_TIMEOUT) continue;
       if (!stop_) acks.fail(std::string("bulk IN: ") + libusb_error_name(r));

@@ -39,7 +39,7 @@
 | S12 | `S12-buyutme.txt` | Ölçek filtreleri, pinch-zoom, imleci takip, ayarlar | M4 | — | S10 (S11 ile sıra değişebilir) |
 | S13 | `S13-saglamlastirma-ve-performans.txt` | Hata kurtarma, 8 saat dayanıklılık testi, güç, KPI-r2 | M5a | — | S11, S12 |
 | S14 | `S14-paketleme-belgeler-v1.txt` | .deb, APK, kurulum belgeleri, temiz kurulum testi, v1.0.0 etiketi | M5b | — | S13 |
-| S15 (koşullu) | `S15-opsiyonel-iyilestirmeler.txt` | AOA arka ucu / AV1 / doğrudan SurfaceView geçiş modu | M6 | — | S14, ölçüm kanıtı |
+| S15 (koşullu) | `S15-opsiyonel-iyilestirmeler.txt` | Kapsam (S04 kararı): **yalnızca doğrudan SurfaceView geçiş modu** (S09/S10'da GLES geçişi ≥1 kare ekliyorsa). AOA ⏭ (G7), AV1 ⏭ (G5/G6) | M6 | — | S14, ölçüm kanıtı |
 
 **Kritik yol:** S01 → S02 → S04 → S05 → S06 → S07 → S08 → S10 → S11 → S13 → S14
 **Paralel olabilenler:**
@@ -111,7 +111,7 @@ maya_mirror/
 │   ├── src/output/           # virtual_output.hpp/.cpp
 │   ├── src/capture/          # kms_plane_capture.hpp/.cpp
 │   ├── src/clock/            # frame_pacer.* (saf durum makinesi), frame_loop.* (epoll: XDamage + vblank)
-│   ├── src/encode/           # va_context, frame_converter (IFrameConverter), va_dmabuf_converter | egl_converter, encoder (IEncoder), hevc_encoder, bitio, hevc_headers, hevc_sps_parse, rate_controller, gpu_clock_boost, encode_pipeline
+│   ├── src/encode/           # va_context, frame_converter (IFrameConverter), va_dmabuf_converter, encoder (IEncoder), hevc_encoder, bitio, hevc_headers, hevc_sps_parse, rate_controller, gpu_clock_boost, encode_pipeline
 │   ├── src/cursor/           # cursor_tracker.hpp/.cpp
 │   ├── src/transport/        # adb_client, stream_server, video_sender
 │   ├── src/control/          # control_channel.hpp/.cpp
@@ -168,11 +168,14 @@ maya_mirror/
 | Aynı içerikli kareler | Mutter X11 tam ekran hasarı yüzünden eDP hareketi DP-5 karesi üretir (G3). Kodlanıp gönderilir (117 B). GPU karo-farkı S13'te opsiyonel |
 | DRM kartı | `card2` sabit yazılmaz. AMD (PCI vendor `0x1002`) kartı dinamik bulunur |
 | Hız kontrolü | Host tarafı, VA CQP + kare başı QP (G12 başarısızsa VBR yedeği) |
-| Ortalama hedef | `max(20, 40 × r)` Mbps, burada `r = (w·h)/(2944·1840)` |
-| P-kare tavanı | `max(125 KB, 250 KB × r)` |
+| Ortalama hedef (USB 3) | `max(20, 40 × r)` Mbps, burada `r = (w·h)/(2944·1840)` |
+| P-kare tavanı | USB 3: `max(125 KB, 250 KB × r)` · **USB 2: `max(48 KB, 96 KB × r)`** (G7 bağlantı profili, `link_class_from_speed`) |
+| IDR / iyileştirme tavanı | USB 3: 2 MB / 1 MB · **USB 2: 384 KB / 192 KB** |
+| Ortalama hedef (USB 2) | `max(10, 20 × r)` Mbps (USB 3 satırı yukarıda) |
 | Muaf kareler | IDR ≤ 2 MB, iyileştirme karesi ≤ 1 MB |
 | İyileştirme karesi | 150 ms durağanlık sonrası, QP 18–20 |
-| Video yazma parçası | ≤ 64 KB |
+| Video yazma parçası | ≤ 64 KB (G7: adb'de etkisiz ama zararsız; tek `writev` + 64 KB sınırı korunur) |
+| Taşıma | **adb reverse TCP (kesin, G7)**. AOA elendi (USB 2'de 9.6 MB/s, `f_accessory` kısıtları). USB 3 kablo gelince G7 tekrarı S13'te |
 | Uçuştaki kare | En fazla 1 (K-14) |
 | Android | Cihaz Android 16 / API 36. `minSdk 34`, compile/target 36. Araçlar: AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0, NDK 27.3.13750724, CMake 3.31.6, build-tools 36.1.0. Çözücü **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). `KEY_MAX_INPUT_SIZE = 2 MB`. `low-latency=1`, `vdec-lowlatency=1`, `KEY_OPERATING_RATE=Short.MAX_VALUE` (yoksa `KEY_PRIORITY=0`) — asıl etki operating-rate'te (G6). `color-range` FULL. adb yalnızca `~/Android/Sdk/platform-tools/adb` (37.0.1) |
 | Panel | 120 Hz tercih, yoksa 60 Hz (K-18) |
@@ -242,11 +245,11 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
   - `spikes/S04-transport/`: host C++ benchmark gönderici, Android alıcı (probe uygulamasına ekle veya ayrı spike)
   - `adb reverse`: 250 KB / 1 MB / 2 MB burst p50/p99, verim, 2 MB IDR sırasında kontrol soketinde imleç gecikmesi (64 KB parçalı ve parçasız)
   - AOA spike: `libusb-1.0-0-dev` (onaylı), accessory moduna geçiş, aynı ölçümler
-  - Karşılaştırma: karar.md K-12'deki **tek seçim ölçütü**. AOA seçilirse S05–S08 taşıma görevleri AOA'ya göre yeniden yazılır ve bu dosyanın §3 ile §4 bölümleri güncellenir.
+  - Karşılaştırma: karar.md K-12'deki **tek seçim ölçütü**. (Sonuç: adb birincil, AOA elendi.)
   - **Faz 0 kapanışı:** karar.md §6 tablosuna "Sonuç" sütunu eklenir. Tüm [FAZ-0 TESTİ] etiketleri [DOĞRULANDI] veya [YEDEK SEÇİLDİ] olur. §13'e kayıt düşülür. Bu planın §3 değerleri gerekirse güncellenir.
 - **Yapma:** ürün kodu.
 - **Çıkış ölçütü:**
-  - G7 belgesi yazıldı, K-12 kesinleşti (adb birincil / AOA birincil)
+  - G7 belgesi yazıldı, K-12 kesinleşti (adb birincil, AOA elendi)
   - M0 ✅
   - S15'in yapılıp yapılmayacağına karar verildi
 
@@ -279,9 +282,9 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 
 ### S07 — Host: Renk + Kodlama + Hız Kontrolü (M1c: K-07…K-10)
 - **Yap:**
-  - `VaContext` (card2 render node)
-  - `VaImporter`: dmabuf → VASurface önbelleği. G4 sonucuna göre DRM_PRIME_2 ya da EGL yedeği.
-  - `VaVpp`: RGB→NV12, BT.709 limited
+  - `VaContext` (`DrmDevice::render_node_path()`)
+  - `VaImporter`: dmabuf → VASurface önbelleği. DRM_PRIME_2 (G4).
+  - `VaVpp`: RGB→NV12, BT.709 full range (`VA_SOURCE_RANGE_FULL`)
   - `HevcEncoder`:
     - Low-delay P, B=0, sonsuz GOP
     - `request_idr()`, kare başı QP (CQP)
@@ -302,7 +305,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 
 ### S08 — Host: Taşıma + Kontrol + İmleç (M1d + M2 host: K-06, K-12…K-14, K-22 host)
 - **Yap:**
-  - `AdbClient`: adb server protokolü (`host:version`, `host:devices-l`, `host:track-devices`, `host-serial:<s>:reverse:forward:tcp:P;tcp:P`, `reverse:killforward`). TDD, sahte adb server ile.
+  - `AdbClient`: adb server protokolü (`host:version`, `host:devices-l`, `host:track-devices`, `host:transport:<s>` ardından `reverse:forward:tcp:P;tcp:P`, `reverse:killforward-all`). TDD, sahte adb server ile.
   - `StreamServer`: `127.0.0.1:27183/27184`, `TCP_NODELAY`, küçük `SO_SNDBUF`
   - `VideoSender`: ≤64 KB parçalı yazma, "meşgul" sinyali → FramePacer
   - `ControlChannel`: HELLO / CONFIG / PING / PONG / STATS / REQUEST_IDR / BYE, saat ofseti (NTP tarzı)
@@ -317,7 +320,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 
 ### S09 — Android İstemci Çekirdeği (M1e + M2 istemci: K-15…K-18)
 - **Yap:**
-  - `android/` Gradle projesi (wrapper, AGP en güncel kararlı, Kotlin, NDK CMake). Ortak `protocol/` başlığı CMake `include_directories` ile kullanılır.
+  - `android/` Gradle projesi (wrapper, AGP 9.5.0, Gradle 9.6.0, NDK 27.3.13750724, Kotlin, NDK CMake). Ortak `protocol/` başlığı CMake `include_directories` ile kullanılır.
   - Kotlin:
     - `MainActivity`: tam ekran immersive, ekranı açık tut, yatay, SurfaceView
     - `DiagnosticsActivity`: S03 probe mantığı taşınır
@@ -423,7 +426,10 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
   - Etiket atıldı
 
 ### S15 (koşullu) — Opsiyonel İyileştirmeler (M6)
-- Yalnızca ölçüm kanıtı varsa yapılır: AOA arka ucu (G7), AV1 (G5/G6), doğrudan SurfaceView geçiş modu (K-17).
+- **S04 kapsam kararı:**
+  - AOA arka ucu ⏭: USB 2'de adb'den 2.5 kat yavaş, `f_accessory` kısıtları var (G7). USB 3 tekrarı (S13) aksini gösterirse yeniden açılır.
+  - AV1 ⏭: çözmede kazanç ≈0, kodlamada ≈0.6 ms (G5/G6).
+  - **Yalnızca doğrudan SurfaceView geçiş modu (K-17)** kalır, o da S09/S10'da GLES geçişinin ≥ 1 kare gecikme eklediği ölçülürse.
 - Her biri ayrı bir özellik bayrağı arkasında A/B ölçümüyle yapılır.
 
 ---

@@ -13,7 +13,7 @@
 1. CLAUDE.md
 2. karar.md — K-06, K-11 (iş parçacıkları), K-12 (NİHAİ taşıma), K-13, K-14, K-20 (akışın elle başlatılan hali), K-22, §5, §13.
 3. sessions/planlama.md — §2, §3.2 (portlar, isimler), §3.3 (protokol), §3.4 (64 KB parça, 1 kare uçuşta), §4 "S08".
-4. sessions/ilerleme.md — taşıma kararı. AOA ise bu dosyanın taşıma bölümü S04'te güncellenmiş olmalı.
+4. sessions/ilerleme.md — taşıma kararı.
 5. protocol/maya_proto.h, protocol/PROTOCOL.md, protocol/maya_proto_codec.hpp
 6. host/ mevcut kod: S05 (common, testsend/testrecv), S06 (output, capture, pacer, frame_loop), S07 (encode_pipeline `on_encoded`)
 7. docs/olcumler/G7-tasima.md
@@ -47,7 +47,7 @@ Sonuç: `maya-hostd --foreground` + `maya-testrecv` ile 10 dakika kesintisiz ak�
   - `Result<void> reverse_add(serial, "tcp:27183", "tcp:27183")`: `host:transport:<serial>` → `reverse:forward:tcp:27183;tcp:27183`
   - `Result<void> reverse_remove_all(serial)`: `reverse:killforward-all`
   - `Result<std::string> shell(serial, cmd)`: `shell:` servisi; S11'de `am start` için
-  - `Result<void> ensure_server()`: bağlantı yoksa `adb start-server`'ı bir kez `posix_spawn` ile çalıştırır. adb yolu config'ten, varsayılan PATH.
+  - `Result<void> ensure_server()`: bağlantı yoksa `adb start-server`'ı bir kez `posix_spawn` ile çalıştırır. adb yolu varsayılan `~/Android/Sdk/platform-tools/adb`, `hostd.conf adb_path=` ile değiştirilebilir.
   - `track_devices(callback)`: `host:track-devices`. S11 kullanır; burada yazılır ve test edilir.
 - Testler:
   - `tests/unit/fake_adb_server.hpp`: rastgele portta senaryolu yanıtlar.
@@ -56,7 +56,7 @@ Sonuç: `maya-hostd --foreground` + `maya-testrecv` ile 10 dakika kesintisiz ak�
 [3] `src/transport/stream_server.hpp/.cpp`
 - 127.0.0.1:{video, control} dinler: `SO_REUSEADDR`, non-blocking, epoll.
 - Her kanal için tek istemci. Oturum sürerken ikinci bağlantı reddedilir ve loglanır.
-- `TCP_NODELAY`. Video `SO_SNDBUF ≈ 2 × p_cap` (native ≈ 512 KB).
+- `TCP_NODELAY`. Video `SO_SNDBUF ≈ 2 × p_cap(link)` (USB 2 native ≈ 192 KB, USB 3 ≈ 512 KB).
 
 [4] `src/transport/video_sender.hpp/.cpp` (K-14)
 - Tek kare kapasiteli kuyruk:
@@ -91,6 +91,7 @@ Sonuç: `maya-hostd --foreground` + `maya-testrecv` ile 10 dakika kesintisiz ak�
 [7] `src/daemon/session.hpp/.cpp` + `main.cpp`
 - CLI: `maya-hostd --foreground [--config PATH] [--connector DP-N] [--log-level L] [--no-adb]`
   - `--no-adb`: adb'siz yerel test, testrecv doğrudan bağlanır.
+- **Bağlantı sınıfı (G7):** tablet USB cihazı sysfs'te bulunur. Seri, `adb devices -l` çıktısındaki `usb:<bus>-<port>` ile eşlenir. `speed` okunur → `link_class_from_speed()` (S07) → `make_rc_config(w, h, link)`. USB 2'de log uyarısı (bildirim S11'de).
 - Akış (S11 otomasyonundan önceki elle başlatılan hal):
   1. config yükle
   2. adb `ensure_server` → cihaz bul → `reverse_add` (video + control)

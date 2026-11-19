@@ -81,6 +81,12 @@ Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını,
 - RateController parametreleri (qp_min, qp_refine, hedef bit hızı) ve keskinleştirme gücü için küçük ızgara araması. Gecikme KPI'sını bozmayan en iyi SSIM seçilir.
 - Seçilen değerler karar.md K-10 ve planlama.md §3.4'e işlenir (§13 kaydı).
 
+[6b] **USB 3 tekrarı (G7, kullanıcı USB 3 kablo aldıysa).**
+- Önce `speed=5000` doğrulanır.
+- `spikes/S04-transport/host/tbench` adb modu `--test all` (64 KB ve tek yazma). AOA, yalnızca adb ölçütleri USB 3'te de tutmazsa denenir (`f_accessory` bulguları için G7 belgesine bak).
+- Sonuçla USB 3 RC profili (P tavanı 250 KB, IDR 2 MB) doğrulanır veya düzeltilir → karar.md K-10/K-12 + §13.
+- USB 3 kablo yoksa bu adım ⏭ olarak işaretlenir ve ürün USB 2 profiliyle teslim edilir.
+
 [7] KPI-r2 → `docs/olcumler/KPI-r2.md`
 - `kpi_run.sh` 4 senaryo × 2 mod (native + 2×). §5 tablosu: hedef / ölçülen / GEÇTİ-KALDI.
 - KALDI olan satır varsa:

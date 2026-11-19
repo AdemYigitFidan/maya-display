@@ -20,7 +20,6 @@ Kullanıcıya özet ver.
 
 === ADIM 1 — ÖN KOŞUL KONTROLÜ ===
 - S04 ✅, M0 ✅, `grep -c 'FAZ-0 TESTİ' karar.md` → 0.
-- Taşıma S04'te AOA seçildiyse bu dosyadaki testsend/testrecv maddeleri S04'te güncellenmiş olmalı. Güncellenmemişse dur ve kullanıcıya sor.
 
 === AMAÇ ===
 - Host ile tablet arasındaki protokolü tek bir paylaşılan başlıkta tanımlamak ve TDD ile test etmek.
@@ -34,7 +33,6 @@ Kullanıcıya özet ver.
 
 [2] Kurulum (onay ile)
 - `sudo apt install pkg-config libva-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-damage0-dev libxcb-xinput-dev libudev-dev clang-format clang-tidy`
-- S02'de EGL yolu seçildiyse ek olarak `libegl-dev libgles-dev`.
 - ilerleme.md'ye yaz.
 
 [3] protocol/maya_proto.h (C11 uyumlu; host C++20 ve NDK C++20 aynı dosyayı kullanır)
@@ -111,6 +109,7 @@ Kullanıcıya özet ver.
   - Bilinen anahtarlar ve varsayılanlar:
     - `connector` (zorunlu; S01'deki değer)
     - `video_port=27183`, `control_port=27184`
+    - `adb_path=~/Android/Sdk/platform-tools/adb`
     - `log_level=info`
     - `lock_edp_60hz=false`
     - `stats_dir=~/.local/state/maya`

@@ -23,7 +23,6 @@ Kullanıcıya özet ver.
 
 === ADIM 1 — ÖN KOŞUL KONTROLÜ ===
 - S05 ✅ (protokol + maya-testsend), S03 ✅ (SDK/NDK kurulu). Tablet adb'de "device".
-- Taşıma S04'te AOA seçildiyse: bu dosyanın ağ bölümü S04'te AOA'ya göre güncellenmiş olmalı. Değilse dur ve sor.
 
 === AMAÇ ===
 Tablet uygulamasının sıcak yolunu yazmak: soket → AMediaCodec (düşük gecikme) → AImageReader / AHardwareBuffer → EGLImage → GLES → SurfaceView. Tam ekran, 120 Hz panel, kontrol mesajları (HELLO / PONG / STATS / REQUEST_IDR), imleç sprite'ı. Sonuç: `maya-testsend` + `adb reverse` ile tablette 60 fps görüntü.
@@ -37,7 +36,7 @@ Tablet uygulamasının sıcak yolunu yazmak: soket → AMediaCodec (düşük gec
 - Gradle wrapper. AGP, Kotlin ve NDK sürümleri ilerleme.md'deki S03 değerleri (Context7 ile uyumluluk kontrolü).
 - `app/build.gradle.kts`:
   - applicationId `dev.mayamirror.client`, namespace aynı
-  - minSdk 34; compile ve target: kurulu en güncel kararlı
+  - minSdk 34; compileSdk/targetSdk 36
   - abiFilters `arm64-v8a`
   - externalNativeBuild CMake `src/main/cpp/CMakeLists.txt`, C++20, `-O2`
   - `-DMAYA_PROTOCOL_DIR=${rootDir}/../protocol`

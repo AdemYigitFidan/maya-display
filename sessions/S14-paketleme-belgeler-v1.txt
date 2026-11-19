@@ -41,15 +41,16 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
   - `/usr/lib/udev/rules.d/70-maya-mirror.rules`
   - `/usr/lib/systemd/user/maya-hostd.service` (ExecStart=/usr/bin/maya-hostd)
   - `/usr/lib/firmware/edid/maya-ideatabpro.bin` (Ubuntu'da /lib → /usr/lib)
-  - `/usr/share/initramfs-tools/hooks/maya-mirror` (EDID'i initramfs'e kopyalar)
+  - `/usr/lib/systemd/system/maya-edid.service` (root oneshot: açılışta `/sys/module/drm/parameters/edid_firmware` içine `"DP-5:edid/maya-ideatabpro.bin"` yazar, konnektör `hostd.conf`'tan; K-01 Yol A)
+  - (Yedek, varsayılan DEĞİL) `/usr/share/initramfs-tools/hooks/maya-mirror` ve GRUB drop-in: yalnızca belgelenmiş yedek bölüm olarak, bkz. `maya-setup install --fallback-grub`
   - `/usr/share/doc/maya-mirror/` (belgeler)
-- `Depends`: libdrm2, libva2, libva-drm2, mesa-va-drivers, libxcb* (çalışma zamanı), libudev1, adb (veya android-sdk-platform-tools; adb yolu `hostd.conf`'ta)
+- `Depends`: libdrm2, libva2, libva-drm2, mesa-va-drivers, libxcb* (çalışma zamanı), libudev1. adb: yol `hostd.conf adb_path=` (varsayılan `~/Android/Sdk/platform-tools/adb`), apt `adb` paketine bağımlılık yok
 - `postinst`:
   - `setcap cap_sys_admin,cap_sys_nice+ep /usr/bin/maya-hostd`
   - `udevadm control --reload && udevadm trigger`
-  - `update-initramfs -u`
+  - `systemctl enable --now maya-edid.service`
   - `systemctl --global enable maya-hostd.service`
-  - Kernel parametresi EKLENMEZ, kullanıcıya `maya-setup` çalıştırması söylenir.
+  - Kernel parametresi EKLENMEZ (S01 Yol A'da gerekmez), kullanıcıya `maya-setup` çalıştırması söylenir.
 - `prerm` / `postrm`: servis durdurma ve kaldırma. `purge` → maya-setup `--uninstall` ile kernel parametresini kaldırmayı öner. Kullanıcı verisi (`~/.config/maya`) silinmez.
 - Lintian kontrolü (varsa), `dpkg -c` ile içerik listesi.
 
@@ -57,8 +58,8 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
 - `maya-setup check`: AMD kart, boş DP konnektörleri, Secure Boot/lockdown, video grubu, adb, USB 3 portları, servis durumu → renkli rapor.
 - `maya-setup install`:
   - konnektör seçimi (S01'deki yöntem; varsayılan config'teki)
-  - `/etc/default/grub.d/maya-mirror.cfg` (S01'de çalışan yol A/B/C'nin gerektirdiği parametreler)
-  - `update-grub`
+  - `maya-edid.service` etkin mi kontrol eder, değilse etkinleştirir (varsayılan yol, GRUB'a dokunmaz)
+  - YEDEK (yalnızca `--fallback-grub` ve onayla): `/etc/default/grub.d/maya-mirror.cfg` (`drm.edid_firmware=`) + `update-grub` + initramfs hook
   - `~/.config/maya/hostd.conf` oluştur
   - kullanıcıyı `video` grubuna ekle
   - reboot gerekip gerekmediğini söyle
@@ -96,7 +97,7 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
 
 [6] Temiz kurulum testi → `docs/olcumler/TEMIZ-KURULUM.md`
 - Kullanıcıyla birlikte:
-  - geliştirme kurulumunu kaldır (`dev-uninstall.sh`, S01/S06/S11 geçici kurallar ve setcap'ler, grub drop-in)
+  - geliştirme kurulumunu kaldır (`dev-uninstall.sh`, S01/S06/S11 geçici kurallar ve setcap'ler, `maya-edid.service`, varsa grub drop-in)
   - tablette uygulamayı kaldır
   - reboot → sistem "hiç kurulmamış" durumda (`maya-setup check` bunu göstermeli)
 - KURULUM.md'yi ADIM ADIM izle (belgede olmayan hiçbir şey yapılmaz).

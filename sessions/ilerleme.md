@@ -11,7 +11,7 @@
 | S01 | Altyapı + sanal ekran fizibilitesi (G1, G2) | ✅ | 2026-11-19 | 8/8 | G1 GEÇTİ (Yol A, reboot yok). DP-5 |
 | S02 | Yakalama/kodlama fizibilitesi (G3, G4, G5, G11, G12, G13) | ✅ | 2026-11-19 | 7/7 | 6 kapı GEÇTİ (G3/G5 koşullu). Mutter tam ekran hasarı ve VCN saat bulguları |
 | S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ✅ | 2026-11-19 | 6/6 | 4 kapı GEÇTİ (G6 koşullu: decode ≈10/13 ms). HEVC + .lowlatency, full range, 120 Hz |
-| S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ⏳ | | | |
+| S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ✅ | 2026-11-19 | 7/7 | **M0 ✅.** USB 2.0'da ölçüldü: adb birincil, AOA elendi, USB 2 RC profili. USB 3 tekrarı S13 |
 | S05 | Protokol + host iskeleti | ⏳ | | | |
 | S06 | Host: sanal çıkış + yakalama + kare saati | ⏳ | | | |
 | S07 | Host: renk + kodlama + hız kontrolü | ⏳ | | | |
@@ -22,7 +22,7 @@
 | S12 | Büyütme | ⏳ | | | |
 | S13 | Sağlamlaştırma + performans + KPI-r2 | ⏳ | | | |
 | S14 | Paketleme + belgeler + v1.0.0 | ⏳ | | | |
-| S15 | (Koşullu) Opsiyonel iyileştirmeler | ⏳ | | | S04'te karar verilir |
+| S15 | (Koşullu) Opsiyonel iyileştirmeler | ⏳ | | | S04 kararı: yalnızca SurfaceView geçiş modu (S09/S10 ölçümüne bağlı). AOA ⏭, AV1 ⏭ |
 
 ## Kalıcı Bilgiler (oturumlar doldurur)
 
@@ -41,7 +41,9 @@
 | Codec (HEVC / AV1) | **HEVC** (kesin; AV1 kazancı yok, H.264 ≈2× bit) | S03 |
 | Renk aralığı | **full** (SurfaceView doğrulandı; GLES yolu S09'da doğrulanacak) | S03 |
 | Panel modu (120 / 60 Hz) | **120 Hz** (`preferredDisplayModeId`; Display id 2 / SF hwcId 1). Yalnız `setFrameRate(60)` → 60 Hz | S03 |
-| Taşıma (adb / AOA) | adb (geçici) | S04 |
+| Taşıma (adb / AOA) | **adb reverse TCP (kesin)**. USB 2.0'da adb 24.7 MB/s, AOA 9.6 MB/s | S04 |
+| USB bağlantısı | **USB 2.0 (480 Mbps).** İki kablo da USB 2.0. Tablet laptopun USB-A portunda (bus 1). Kullanıcı USB 3 kablo alacak, G7 tekrarı S13'te. Ürün USB 2 RC profiliyle de çalışmalı | S04 |
+| RC bağlantı profili | USB 2: P ≤ max(48, 96·r) KB, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20·r) Mbps. USB 3: P ≤ max(125, 250·r) KB, IDR 2 MB, iyileştirme 1 MB, max(20, 40·r) Mbps | S04 |
 | Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
 | VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
 | Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool` | Her oturum |
@@ -69,6 +71,50 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S04 — Taşıma fizibilitesi + FAZ 0 KAPANIŞI — 2026-11-19 — ✅ (M0 ✅)
+**Yapılanlar:**
+- USB bağlantısı kontrol edildi: C-C ve A-C kablolar USB 2.0 (480 Mbps). MTP denemesi değiştirmedi. Kullanıcı kararı: USB 2.0 ile ölç ve tasarla, USB 3 kablo sonra alınacak.
+- Spike'lar (Sonnet alt ajanlar):
+  - `spikes/S04-transport/host/tbench` (C++20; adb + AOA libusb; selftest)
+  - `spikes/S04-transport/android` (`dev.mayamirror.bench`; adb + AOA)
+- AOA'da üç hata kök nedeniyle çözüldü:
+  1. her ikinci mesaj kaybı (`f_accessory` mesaj semantiği)
+  2. büyük okuma / `available()` → EINVAL
+  3. yarım oturumdan kalan veri → USB reset
+- adb ve AOA'nın tam ölçüm setleri (64 KB, tek yazma, 32/128 KB imleç) → `docs/olcumler/G7-tasima.md`
+- **Faz 0 kapanışı:**
+  - karar.md §6'ya "Sonuç" sütunu eklendi (G1–G13)
+  - `FAZ-0 TESTİ` etiketi 0, lejant `[ÖLÇÜLECEK: SNN]` oldu
+  - §3.2 bütçesi ölçülen aşamalarla güncellendi
+  - K-12 kesinleşti, K-10'a bağlantı profili eklendi, M6 güncellendi, §13'e 2 kayıt
+- planlama.md §3.4 ve §4 S15 güncellendi. S07, S08, S13 ve S15 prompt'ları güncellendi. Tutarlılık denetimi (Sonnet) yapıldı.
+
+**Kanıt (komut → sonuç):**
+- `tbench --mode adb --test all --chunk 65536` → 24.7 MB/s, 256 KB p50/p99 11.6/18.7 ms, 2 MB 94/105 ms, imleç (IDR sırasında) 41/85 ms.
+- `tbench --mode aoa --test all --chunk 65536` → 9.6 MB/s, 256 KB 19.3/98.2 ms, 2 MB 207/492 ms, imleç 6/88 ms. Tablet logu 19 235 mesaj, 0 hata.
+- `grep -c 'FAZ-0 TESTİ' karar.md` → 0.
+
+**Ölçüm özetleri:** `docs/olcumler/G7-tasima.md`
+
+**Faz 0 özeti (G1–G13):** karar.md §6 Sonuç sütunu.
+
+**Yapılamayanlar / nedenleri:**
+- USB 3 ölçümü yapılamadı (kablo yok). S13'e görev olarak eklendi.
+
+**Açık sorunlar / riskler:**
+1. USB 2'de büyük kareler imleci bekletiyor (adb FIFO). USB 2 RC profili bunu ≤ 4 ms'e sınırlıyor, ama video içeriğinde kalite düşecek.
+2. adb RTT p99 6–8 ms (USB 2). KPI p99 bütçesinde göz önünde bulundurulmalı (S10).
+
+**Sistemde bırakılan değişiklikler + geri alma:**
+- Tablette `dev.mayamirror.bench` kurulu. Kaldırmak için `adb uninstall dev.mayamirror.bench`. Tablet normal moda döndü (USB reset ile; `17ef:201c`, adb çalışıyor).
+- Tabletin USB işlevi denemeden sonra `adb`'ye geri alındı (`svc usb setFunctions`).
+- Host: yeni udev kuralı veya apt paketi yok (`libusb-1.0-0-dev` zaten kuruluydu, `51-android.rules` izinleri yeterli).
+
+**Bir sonraki oturuma notlar:**
+- Faz 0 bitti, ürün kodu S05'te başlıyor. planlama.md §3 sözleşmesi Faz 0 sonuçlarıyla güncel.
+- AOA bir gün yeniden ele alınırsa `f_accessory` kurallarını oku (G7 belgesi, "AOA ile ilgili bulgular").
+- Sıradaki: `sessions/S05-protokol-ve-host-iskeleti.txt`.
 
 ### S03 — Tablet fizibilitesi — 2026-11-19 — ✅
 **Yapılanlar:**

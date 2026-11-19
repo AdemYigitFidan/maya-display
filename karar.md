@@ -9,14 +9,14 @@ Bu belge, projenin her parçası için verilen kararları, gerekçelerini, elene
 
 Doğrulama etiketleri:
 - **[DOĞRULANDI]**: Birincil kaynaktan (kernel kaynak kodu, üretici sayfası, proje kaynak kodu) ya da laptop üzerinde komutla doğrulandı.
-- **[FAZ-0 TESTİ]**: Mantıklı ve kaynaklı, ama bu donanımda ölçülmeden kesinleşmez. Faz 0'da test edilecek. Başarısız olursa yedek plan tanımlı.
+- **[ÖLÇÜLECEK: SNN]**: Faz 0 (S01–S04) sonrası hâlâ açık olan ve belirtilen oturumda ölçülecek doğrulama. Faz 0'ın kendi testleri S04'te kapandı (§6 Sonuç sütunu). Hepsi [DOĞRULANDI] ya da [YEDEK SEÇİLDİ] oldu.
 - **[KARARIM]**: Kullanıcının açıkça belirtmediği, benim verdiğim varsayılan. Kullanıcı değiştirebilir.
 
 ---
 
 ## 0. Tek Paragraf Özet
 
-AMD 780M iGPU'nun boşta duran bir DisplayPort konnektörü, tabletin özel EDID'i ile kernel seviyesinde "bağlı" gösterilir. Böylece X11/GNOME onu gerçek bir donanım monitörü olarak görür. Bu monitörün tarama (scanout) framebuffer'ı KMS üzerinden **dmabuf olarak kopyasız** alınır. Aynı GPU'nun video motoru (**VCN 4.0, VA-API**) GPU üzerinde RGB→NV12 dönüşümünü yapar ve **HEVC** olarak kodlar. CPU görüntü pikseline hiç dokunmaz, NVIDIA dGPU uyumaya devam eder. Kodlanmış kareler **USB 3 üzerinden `adb reverse` TCP tüneli** ile tablete gider. Tablette **Kotlin kabuk + C++ (NDK) çekirdek** uygulaması kareleri **MediaTek donanım HEVC çözücüsü** ile düşük gecikme modunda açar. Çözülen görüntü kopyasız olarak GPU dokusuna alınır, tek bir GLES geçişinde ölçeklenir (büyütme), imleç çizilir ve tam ekran gösterilir. Kareler yalnızca ekran değiştiğinde gönderilir. Varsayılan çalışma modu tabletin **native çözünürlüğü olan 2944×1840@60**'tır. Büyütme için GNOME'dan seçilebilen ölçekli modlar ve tablette gerçek detay gösteren bir büyüteç vardır. Hedef 60 fps ve uçtan uca (DP-N vblank → tablet swap) p50 < 30 ms gecikmedir (§5).
+AMD 780M iGPU'nun boşta duran bir DisplayPort konnektörü, tabletin özel EDID'i ile kernel seviyesinde "bağlı" gösterilir. Böylece X11/GNOME onu gerçek bir donanım monitörü olarak görür. Bu monitörün tarama (scanout) framebuffer'ı KMS üzerinden **dmabuf olarak kopyasız** alınır. Aynı GPU'nun video motoru (**VCN 4.0, VA-API**) GPU üzerinde RGB→NV12 dönüşümünü yapar ve **HEVC** olarak kodlar. CPU görüntü pikseline hiç dokunmaz, NVIDIA dGPU uyumaya devam eder. Kodlanmış kareler **USB 3 üzerinden `adb reverse` TCP tüneli** ile tablete gider. Tablette **Kotlin kabuk + C++ (NDK) çekirdek** uygulaması kareleri **MediaTek donanım HEVC çözücüsü** ile düşük gecikme modunda açar. Çözülen görüntü kopyasız olarak GPU dokusuna alınır, tek bir GLES geçişinde ölçeklenir (büyütme), imleç çizilir ve tam ekran gösterilir. Kareler FB flip olduğunda gönderilir (Mutter tam ekran hasarı nedeniyle içerik aynı olabilir, G3). Varsayılan çalışma modu tabletin **native çözünürlüğü olan 2944×1840@60**'tır. Büyütme için GNOME'dan seçilebilen ölçekli modlar ve tablette gerçek detay gösteren bir büyüteç vardır. Hedef 60 fps ve uçtan uca (DP-N vblank → tablet swap) p50 < 30 ms gecikmedir (§5).
 
 ---
 
@@ -92,7 +92,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 │                    └────── adb server (localhost:5037) ── USB 3.2 Gen1 ──────────────┼──┐
 └──────────────────────────────────────────────────────────────────────────────────────┘  │
                                                                                           │
-┌──────────────────────────── TABLET (Idea Tab Pro, Android 14+) ────────────────────────┐ │
+┌──────────────────────────── TABLET (Idea Tab Pro, Android 16 ) ────────────────────────┐ │
 │  adbd ── `adb reverse` ── localhost soketleri (K-12, K-13) ◄───────────────────────────┼─┘
 │                    │                                                                   │
 │  maya-client (Kotlin kabuk + C++ NDK çekirdek) (K-15)                                  │
@@ -107,7 +107,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 ### 3.1 Bir karenin yolculuğu
 1. Bir uygulama, sanal monitördeki bir pencereyi değiştirir. Mutter compositor'ü kompozisyonu yapar ve X ekranına yazar.
 2. DP-N çıkışında TearFree açık olduğu için amdgpu DDX hasarlı bölgeyi o çıkışa ait arka buffer'a kopyalar ve **vblank'te page-flip** yapar.
-3. `maya-hostd` boşta durumda XDamage olayını bekler (vblank uyanışı yok). Hasar gelince aktif duruma geçer ve DP-N CRTC'nin vblank olaylarında uyanır. Birincil plane'in `FB_ID`'si değişmişse yeni bir kare var demektir (K-05).
+3. `maya-hostd` boşta durumda XDamage olayını bekler (vblank uyanışı yok). Hasar gelince aktif duruma geçer ve DP-N CRTC'nin vblank olaylarında uyanır. Birincil plane'in `FB_ID`'si değişmişse yeni bir kare var demektir (K-05; G3: Mutter X11'de içerik aynı olabilir, yine de kodlanır).
 4. FB önbellekte yoksa `drmModeGetFB2` ve `drmPrimeHandleToFD` ile dmabuf alınır ve VA yüzeyi olarak bir kez içe aktarılır. TearFree az sayıda (tipik olarak 2, G3'te ölçülür) buffer döndürdüğü için kalıcı durumda sıfır tahsis olur.
 5. VA-VPP, GPU üzerinde RGB'yi NV12'ye çevirir. VCN4 bu yüzeyi HEVC olarak kodlar. Çıktı bitstream'i küçük olduğu için CPU'ya iner.
 6. Kare, 24 baytlık başlıkla video soketine yazılır. adb server bunu USB bulk üzerinden adbd'ye, adbd de uygulamanın localhost soketine iletir.
@@ -115,19 +115,19 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 8. Çözücü çıktıyı AImageReader'a verir. Render iş parçacığı en son görüntüyü alır, EGLImage üzerinden örnekler, ölçekler, imleci çizer ve swap eder.
 9. SurfaceFlinger bir sonraki panel vblank'inde gösterir.
 
-### 3.2 Gecikme bütçesi (hedef, ölçülecek) [FAZ-0 TESTİ]
+### 3.2 Gecikme bütçesi [DOĞRULANDI: G5/G6/G7 ölçümleri, USB 2.0 bağlantı; uçtan uca toplam S10'da ölçülür]
 
 | Aşama | Native 2944×1840 | 2x mod 1472×920 |
 |---|---|---|
 | Mutter + DDX flip (X tarafı, mevcut sistem gecikmesi; **toplama ve KPI'ya dahil değil**) | 0–16.7 ms (vblank hizası) | aynı |
 | vblank → yakalama başlangıcı | < 0.5 ms | < 0.5 ms |
 | VPP + HEVC encode (VCN4) — **ölçüldü (G5):** VCN saati yüksekken / varsayılan DPM'de | **3.8 / 9.1 ms** (p50) | **1.3 / 2.8 ms** |
-| USB transfer (tipik P-kare 20–150 KB) | 0.5–2 ms | < 1 ms |
+| USB transfer — **ölçüldü (G7), USB 2.0 adb, 24.7 MB/s:** tipik P-kare (≈12 KB) / USB2 P-kare tavanı (96 KB) | **≈1.3 / ≈4.9 ms** | **≈1 / ≈2.8 ms** |
 | HEVC decode (Dimensity 8300) — **ölçüldü (G6)**, cfg2, p50 / p95 | **≈10 / 13 ms** | **≈7 / 10 ms** |
-| GLES geçişi → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) | 1–2 ms | 1–2 ms |
+| GLES geçişi → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) [ÖLÇÜLECEK: S09] | 1–2 ms | 1–2 ms |
 | SurfaceFlinger + panel vblank (120 Hz) (**KPI dışı**, ekrana çıkış) | 1–8 ms | 1–8 ms |
-| **KPI kapsamı (DP-N vblank → swap)** | **~11–22 ms** | **~6–12 ms** |
-| **Camdan cama tahmini (KPI + SF/panel, Mutter hariç)** | **~12–30 ms** | **~7–20 ms** |
+| **KPI kapsamı (DP-N vblank → swap), ölçülen aşamalardan, p50 (VCN saati yüksek / varsayılan)** | **≈17 / 22 ms** (p95 tahmini ≈25 / 30) | **≈11 / 13 ms** |
+| **Camdan cama tahmini (KPI + SF/panel, Mutter hariç)** | **≈19–30 ms** | **≈13–21 ms** |
 
 Hedef KPI'lar Bölüm 5'te.
 
@@ -251,7 +251,7 @@ Hedef KPI'lar Bölüm 5'te.
 - **Boşta durum:** Host, DP-N bölgesi için **XDamage** olayını bekler. vblank uyanışı yoktur, CPU tamamen uykudadır.
 - **Aktif durum:** İlk hasar olayıyla geçilir.
   - **Saat:** DP-N CRTC'nin donanım vblank'i (`drmCrtcQueueSequence` veya `drmWaitVBlank`). Serbest çalışan bir zamanlayıcı **kullanılmaz**.
-  - **Değişiklik tespiti:** Her vblank'te birincil plane'in `FB_ID`'si kontrol edilir. TearFree yalnızca hasar olduğunda flip ettiği için **FB_ID değiştiyse yeni kare var** demektir. Değişmediyse hiçbir şey kodlanmaz.
+  - **Değişiklik tespiti:** Her vblank'te birincil plane'in `FB_ID`'si kontrol edilir. TearFree yalnızca hasar olduğunda flip ettiği için **FB_ID değiştiyse yeni kare var** demektir (G3: Mutter X11'de bu içerik değişimi anlamına gelmez, aynı kareler kodlanır, bkz. aşağıdaki kısıt). Değişmediyse hiçbir şey kodlanmaz.
   - ~150 ms boyunca yeni FB gelmezse tek bir **"iyileştirme karesi"** gönderilir (düşük QP P-kare, K-10) ve boşta duruma dönülür. İyileştirme karesi hareket sırasında oluşan sıkıştırma izlerini temizler ve metin en keskin haline gelir.
 - XDamage dikdörtgenleri ayrıca ROI/QP ipucu ve telemetri için toplanır.
 
@@ -289,7 +289,7 @@ Hedef KPI'lar Bölüm 5'te.
 - **Koşul:** Ürünün AImageReader → EGLImage → OES (GLES) yolu için aynı desenle **S09'da yeniden doğrulanır**. Orada yanlışsa tek bayrakla limited'e dönülür.
 - Kroma 4:2:0. VCN4 4:4:4 kodlamaz. Renkli metin saçaklanması, yüksek bit hızı tavanı, idle iyileştirme karesi (K-05) ve 2× tamsayı ölçek ile en aza indirilir.
 
-**Gerekçe:** Limited range, Android çözücü ve render zincirinde en güvenilir yoldur. Full range'in getirdiği küçük doğruluk kazancı, yanlış yorumlanırsa oluşacak bozuk kontrast riskine değmez.
+**Gerekçe:** Full range, G8'de SurfaceView yolunda doğrulandı. Limited yedektir (S09 GLES doğrulaması başarısızsa).
 
 ---
 
@@ -324,7 +324,7 @@ Hedef KPI'lar Bölüm 5'te.
 - H.264 çözmede ≈1.5–2 ms hızlı, ama aynı SSIM için ≈2–2.3 kat bit gerektiriyor (G6 kalite tablosu). Hareketli içerikte aktarım ve P-kare tavanı kaybı kazancı yiyor.
 
 Yedekler:
-- **AV1:** Faz 0'da A/B ölçülür. Dimensity 8300 AV1 çözüyor, VCN4 AV1 kodluyor. Gecikme ve metin kalitesinde ölçülebilir bir üstünlük çıkarsa birincil olur.
+- **AV1:** Faz 0'da A/B ölçüldü (G5/G6): kazanç yok, elendi.
 - **H.264 High @ Level 5.2:** Son çare uyumluluk yedeği.
 
 **Gerekçe (encoder, decoder ve taşıma birlikte değerlendirildi):**
@@ -344,11 +344,11 @@ Yedekler:
 
   - FFmpeg 6.1 `hevc_vaapi` bu kırpmayı yanlış yazıyor (2240×1388). Bu yüzden S03 test akışlarının ölçekli modları yazılımla üretildi.
   - S07'de kendi header yazıcımızla 4 modda `ffprobe` doğrulaması yapılır. G10'da tablet çözücüsünde doğrulanır.
-- AV1 notu [G5]: VCN4'te AV1 kodlaması HEVC'den ≈%10 hızlı (5.3 ve 5.9 ms/kare, çözme dahil kaba ölçüm). Nihai codec kararı G6 (S03) ile birlikte verilir.
+- AV1 notu [G5]: VCN4'te AV1 kodlaması HEVC'den ≈%10 hızlı (5.3 ve 5.9 ms/kare, çözme dahil kaba ölçüm). Nihai karar G6 (S03) ile verildi: HEVC.
 
 ---
 
-### K-10 Encoder parametreleri (başlangıç değerleri, Faz 0'da ayarlanacak)
+### K-10 Encoder parametreleri (Faz 0 sonrası değerler, S13'te ince ayar)
 
 | Parametre | Değer | Gerekçe |
 |---|---|---|
@@ -359,6 +359,7 @@ Yedekler:
 | Hız kontrolü | **Host tarafı hız kontrolü:** VA **CQP** modunda kare başı QP host tarafından seçilir. Son kare boyutlarına göre hedef bit bütçesi izlenir. Native: hedef ortalama 40 Mbps. 2× mod: 20 Mbps | Normal kareler, IDR ve iyileştirme karesi tek mekanizmayla, birbiriyle çelişmeden yönetilir. G12 ile doğrulanır |
 | Kare boyutu tavanı | **Normal P-kareler:** ≈250 KB (native) / ≈125 KB (2×). CQP modunda tavan **yalnızca host QP seçimiyle** uygulanır: önceki kare boyutları ve hasar alanından tahmin yapılır, kare tavanı aşarsa sonraki karelerin QP'si yükseltilir. `VAEncMiscParameterBufferMaxFrameSize` yalnızca VBR yedeğinde kullanılır, CQP'de etkisizdir. **Muaf:** IDR (oturum başı, tek sefer, ≤2 MB) ve iyileştirme karesi (≤1 MB, ekran durağanken gönderildiği için gecikmeyi etkilemez) | Etkileşim sırasında aktarım gecikmesi sınırlı kalır. `KEY_MAX_INPUT_SIZE` = 2 MB muaf kareleri karşılar (K-16) |
 | Yedek hız kontrolü | Kare başı CQP desteklenmezse: VBR (hedef 40 / tepe 120 Mbps native), VBV ≈1 kare. İyileştirme karesi, kısa süreli RC parametre değişikliğiyle gönderilir; bu da olmazsa iyileştirme karesinden vazgeçilir | |
+| **Bağlantı profili [G7]** | Host, tabletin USB `speed` değerini sysfs'ten okur. **USB 3 (≥5000):** yukarıdaki değerler. **USB 2 (480):** P-kare tavanı `max(48 KB, 96 KB × r)`, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, ortalama hedef `max(10, 20 × r)` Mbps. Ayrıca kullanıcıya bildirim | adb'de imleç, video baytlarıyla aynı FIFO'da bekliyor. USB 2'de tavanlar aktarımı ≤ 4 ms'de tutar (G7) |
 | Asenkron derinlik | 1 (kuyruk yok) | Tek giriş, tek çıkış |
 | Slice | 1 | MediaCodec kısmi AU kabul etmez. Çoklu slice'ın kazancı yok |
 | Kalite ön ayarı | Belirtilmez (0). G5'te 32 kademenin hiçbiri süreyi kısaltmadı; süreyi belirleyen VCN saati (K-08) | |
@@ -376,7 +377,6 @@ Yedekler:
   - `libva` + `libva-drm` (import, VPP, encode, **doğrudan API**)
   - `xcb` + `xcb-randr`, `xcb-xfixes`, `xcb-damage`, `xcb-xinput` (Xlib değil, asenkron ve düşük ek yük)
   - `libudev` (USB tak/çıkar)
-  - EGL/GLESv2 (yalnızca K-04 yedek renk dönüşüm yolu)
 - **Süreç:** Tek daemon `maya-hostd`, systemd **user** servisi. İş parçacıkları:
   - X olay iş parçacığı: RandR, XFixes, Damage, XI2
   - Yakala+kodla iş parçacığı: vblank sürümlü, `SCHED_FIFO` veya yüksek nice
@@ -394,7 +394,16 @@ Yedekler:
 
 ### K-12 Taşıma katmanı (USB transport)
 
-**Karar:** **`adb reverse` TCP tüneli** üzerinden iki ham TCP soketi:
+**Karar [DOĞRULANDI, G7 — USB 2.0; USB 3 tekrarı S13'te]:** **`adb reverse` TCP tüneli** üzerinden iki ham TCP soketi.
+
+**G7 ölçümleri (USB 2.0, 480 Mbps):**
+- adb: 24.7 MB/s, 256 KB p50/p99 11.6/18.7 ms, 2 MB 94/105 ms.
+- AOA: 9.6 MB/s, 256 KB 19.3/98.2 ms, 2 MB 207/492 ms.
+- Tek seçim ölçütüne göre adb birincil. AOA hiçbir ölçütü karşılamıyor, adb'den kötü.
+- AOA (`f_accessory`) bulguları G7 belgesinde: mesaj semantiği, 16 KiB okuma, `available()` EINVAL, reset gereksinimi. AOA M6/S15'ten çıkarıldı (USB 3 tekrarı aksini göstermedikçe).
+- adb, iki soketi tek USB borusunda FIFO çokluyor. Büyük video kareleri imleç mesajını bekletiyor (2 MB IDR sırasında imleç p50 41 ms). Uygulama tarafında parça boyutu etkisiz (32/64/128 KB aynı). Çare kareleri küçük tutmak: **bağlantı hızına duyarlı RC profili** (K-10).
+
+Soketler:
 - `video`: host dinler `tcp:27183`, tablet `localhost:27183`'e bağlanır.
 - `control`: `tcp:27184`.
 - Her iki uçta `TCP_NODELAY`. Gönderici soket buffer'ı küçük tutulur (≈2 tepe kare), çünkü kuyruk birikmesi yerine uygulama seviyesinde geri basınç kullanılır (K-14).
@@ -405,14 +414,14 @@ Yedekler:
 - scrcpy ile kanıtlanmış bir yoldur [DOĞRULANDI, scrcpy `develop.md`].
 - adbd, USB 3'te FunctionFS ile yüksek verim sağlar. Ek gecikme birkaç yüz µs ile 1–3 ms arasında.
 - Kablo kayıpsız olduğu için TCP'nin kayıp kaynaklı head-of-line bloklaması pratikte oluşmaz.
-- Video ve kontrol ayrı soketlerdedir. Ancak adb iki akışı tek USB bulk borusunda, adb paketi düzeyinde çoklar. Bu yüzden büyük bir kare imleç mesajını kısa süre geciktirebilir. Önlem: video soketine **≤64 KB'lık parçalar** halinde yazılır, böylece adb aradaki kontrol paketlerini sık sık araya sokar. Büyük kareler zaten IDR veya iyileştirme karesi gibi seyrek durumlardır. G7'de 2 MB'lık IDR ve 1 MB'lık iyileştirme karesi aktarılırken imleç gecikmesi ayrıca ölçülür.
+- Video ve kontrol ayrı soketlerdedir. Ancak adb iki akışı tek USB bulk borusunda, adb paketi düzeyinde çoklar. Bu yüzden büyük bir kare imleç mesajını kısa süre geciktirebilir. Video soketine ≤64 KB'lık parçalarla yazılır (G7: adb'de etkisiz ama zararsız). Asıl çare kare boyutunu bağlantı hızına duyarlı RC profiliyle sınırlamaktır (K-10). Büyük kareler zaten IDR veya iyileştirme karesi gibi seyrek durumlardır.
 - UDP yalnızca USB tethering ile mümkün, adb UDP tünellemez. Kayıpsız kabloda UDP'nin TCP'ye üstünlüğü yok.
 
 **Değerlendirilen alternatifler:**
 
 | Alternatif | Durum |
 |---|---|
-| **AOA 2.0** (libusb + UsbAccessory, ham bulk) | **Faz 0'da kıyaslanacak ikincil arka uç.** Artıları: geliştirici modu gerekmez, ek atlama yok, kablo takılınca uygulama otomatik açılır. Riskleri: Android 14–16'da destek durumu kesin değil (accessory modu belgelerde duruyor, AOA2 ses kısmı 8.0'da kaldırıldı); `f_accessory` 16 KB istek tamponu ile verim belirsiz; her takışta yeniden numaralandırma. **Tek seçim ölçütü (G7):** adb, G7 başarı ölçütlerinden herhangi birini karşılamazsa **ve** AOA hem karşılar hem de 250 KB P-kare p99'unda adb'den ≥2 ms daha iyiyse, AOA birincil olur. Bu durumda S05–S08'deki taşıma görevleri AOA'ya göre yapılır (M1 değişir) ve M6'dan çıkar. Aksi halde adb birincil kalır ve AOA M6'da opsiyoneldir. Protokol katmanı taşıma bağımsız tasarlandığı için değişim maliyeti düşük. |
+| **AOA 2.0** (libusb + UsbAccessory, ham bulk) | **Elendi (G7, USB 2.0): adb birincil.** Faz 0'da kıyaslanan ikincil arka uçtu. Artıları: geliştirici modu gerekmez, ek atlama yok, kablo takılınca uygulama otomatik açılır. Riskleri: Android 14–16'da destek durumu kesin değil (accessory modu belgelerde duruyor, AOA2 ses kısmı 8.0'da kaldırıldı); `f_accessory` 16 KB istek tamponu ile verim belirsiz; her takışta yeniden numaralandırma. **Tek seçim ölçütü (G7):** adb, G7 başarı ölçütlerinden herhangi birini karşılamazsa **ve** AOA hem karşılar hem de 250 KB P-kare p99'unda adb'den ≥2 ms daha iyiyse, AOA birincil olur. Bu durumda S05–S08'deki taşıma görevleri AOA'ya göre yapılır (M1 değişir) ve M6'dan çıkar. Aksi halde adb birincil kalır ve AOA M6'da opsiyoneldir. Protokol katmanı taşıma bağımsız tasarlandığı için değişim maliyeti düşük. |
 | USB tethering (NCM) + UDP/TCP | Elendi. Her bağlantıda kullanıcı tethering'i elle açmalı ve laptopun varsayılan rotası ele geçirilebilir. Performans avantajı kayıpsız kabloda yok denecek kadar az. |
 | Tablet USB host / FunctionFS gadget | Root veya özel kernel gerektirir, elendi. |
 
@@ -435,7 +444,7 @@ struct MsgHeader {          // 24 bayt
 | Kanal | Yön | Mesaj | İçerik |
 |---|---|---|---|
 | control | T→H | `HELLO` | proto sürümü, panel w/h/PPI, desteklenen codec'ler + `areSizeAndRateSupported` sonuçları, panel yenileme hızları, Android sürümü. (USB bağlantı hızı tablette okunamaz; host bunu sysfs `/sys/bus/usb/devices/*/speed` üzerinden kendisi okur) |
-| control | H→T | `CONFIG` | codec, kodlanan w/h, mantıksal mod, ölçek filtresi ipucu, renk (709/limited), oturum kimliği |
+| control | H→T | `CONFIG` | codec, kodlanan w/h, mantıksal mod, ölçek filtresi ipucu, renk (709/full), oturum kimliği |
 | video | H→T | `VIDEO_AU` | Annex-B erişim birimi (IDR'de VPS/SPS/PPS in-band) |
 | control | H→T | `CURSOR_SHAPE` | şekil kimliği, w/h, hotspot, ARGB8888 |
 | control | H→T | `CURSOR_POS` | x, y (kodlanan çözünürlükte), şekil kimliği, görünür |
@@ -527,7 +536,7 @@ Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mt
 - Yüzeye `setFrameRate(...)` uygulanır (K-18).
 - İmleç yalnızca hareket ettiyse, son video dokusu yeniden kullanılarak sadece imleç güncellenir. Yeni bir decode beklenmez.
 
-**Gerekçe:** Büyütme, imleç ve zoom zaten bir GPU geçişi gerektiriyor ve tek geçişte birleştirmek en ucuz yol. Dimensity 8300'ün Mali-G615 MC6 GPU'su için 2944×1840 tam ekran tek geçiş ~1 ms civarı [FAZ-0 TESTİ]. "Hemen çiz" yaklaşımı en düşük gecikme modudur (Moonlight'ın varsayılanı).
+**Gerekçe:** Büyütme, imleç ve zoom zaten bir GPU geçişi gerektiriyor ve tek geçişte birleştirmek en ucuz yol. Dimensity 8300'ün Mali-G615 MC6 GPU'su için 2944×1840 tam ekran tek geçiş ~1 ms civarı [ÖLÇÜLECEK: S09]. "Hemen çiz" yaklaşımı en düşük gecikme modudur (Moonlight'ın varsayılanı).
 
 **İsteğe bağlı optimizasyon (Faz 0 ölçümüne bağlı):** Native mod + zoom kapalı + imleç ayrı overlay katmanı durumunda, çözücü doğrudan SurfaceView'a çıktı verebilir (HWC overlay, GPU geçişi yok). GLES yolu ölçümde ≥1 kare ek gecikme gösterirse bu "geçiş modu" eklenir.
 
@@ -583,8 +592,8 @@ Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mt
 
 **Karar:**
 - `maya-hostd` ikili dosyasına `setcap cap_sys_admin,cap_sys_nice+ep` uygulanır. Bu, KMS FB handle'ları ve gerçek zamanlı zamanlama için gerekli (Sunshine'ın kullandığı yöntem).
-- Sanal çıkış açma/kapama için sysfs `status` dosyası root yetkisi ister. Bunun için küçük bir **polkit kuralı** veya bir **udev kuralı** (`cardX-DP-N/status` dosyasını `video` grubuna yazılabilir yapan) kullanılır. Hangisinin daha sade olduğu Faz 0'da kesinleşir.
-- Kernel parametreleri `/etc/default/grub` üzerinden eklenir. Secure Boot altında imzasız modül gerekmez. EDID firmware dosyası lockdown'dan etkilenmez [DOĞRULANDI].
+- Sanal çıkış açma/kapama için sysfs `status` dosyası root yetkisi ister. Bunun için küçük bir **polkit kuralı** veya bir **udev kuralı** (`cardX-DP-N/status` dosyasını `video` grubuna yazılabilir yapan) kullanılır. Hangisinin daha sade olduğu S11'de kesinleşir.
+- Kernel parametresi gerekmez (S01 Yol A); EDID parametresi açılışta `maya-edid.service` ile yazılır (S11/S14). Secure Boot altında imzasız modül gerekmez. EDID firmware dosyası lockdown'dan etkilenmez [DOĞRULANDI].
 - adb anahtarı standart (`~/.android/adbkey`). Tablette USB hata ayıklama tek seferlik onay ister.
 
 **Gerekçe:** Secure Boot ve lockdown kapatılmadan çalışmak. DKMS veya imzalama gerektiren hiçbir bileşen yok.
@@ -628,21 +637,21 @@ Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mt
 
 Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olcumler/` altına yazılır. **Bir kapı geçilmeden ilgili modül kodlanmaz.**
 
-| # | Test | Başarı ölçütü | Başarısızsa |
-|---|---|---|---|
-| G1 **(sert kapı)** | `drm.edid_firmware` + `status=on` çalışma zamanında DP-N'yi açıyor mu? GNOME Ekranlar'da görünüyor mu? vblank geliyor mu (`drm_info`, vblank sayacı)? Sanal sink'te timing generator gerçekten çalışıyor mu? | Monitör görünür, 4 mod listelenir, 60 Hz vblank | **SONUÇ (S01): ✅ GEÇTİ, Yol A (çalışma zamanı). DP-5/DisplayPort-4, vblank 16.712 ms, 5/5 döngü (`status=off` ile). `docs/olcumler/G1-sanal-ekran.md`.** Yedekler (kullanılmadı) sırayla: (1) `video=DP-N:e` (açılışta) + RandR on/off. (2) **Donanım dummy plug**: USB-C→DP/HDMI EDID emülatörü (programlanabilir EDID, ~10–20 $). Gerçek sink olduğu için mimari aynen korunur. Tablet o durumda diğer USB 3 portuna (C veya A) takılır. (3) Son çare evdi (MOK imzalı). Bu, CPU kopyası içeren ve kullanıcı onayı gerektiren bir **bozulmuş mod** olur; CLAUDE.md yasağına belgelenmiş tek istisnadır |
-| G2 | Konnektör ↔ fiziksel port eşlemesi | Fiziksel porta bağlı olmayan bir DP-N bulunur | En az kullanılan port. **SONUÇ (S01): ✅ DP-5 seçildi. Tek USB-C portu olduğu için en fazla bir DP fiziksel; harici monitör olmadığından kesin eşleme yapılamadı (belgelendi). `docs/olcumler/G2-konnektor-eslemesi.md`** |
-| G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma. **SONUÇ (S02): ✅ koşullu.** FB 2944×1840 tek düzlem DCC'siz, 2 buffer. Ancak Mutter X11 her karede tam ekran hasar üretiyor: eDP hareketi de DP-5 flip'i tetikliyor, XDamage de ayırt etmiyor → K-05 güncellendi |
-| G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek). **SONUÇ (S02): ✅** DRM_PRIME_2 doğrudan import, 1199 kare/20 s, CPU %4.6, EGL gerekmedi |
-| G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar). **SONUÇ (S02): ✅ koşullu.** Native p95 9.18 ms (varsayılan DPM, 800 MHz) / **4.12 ms** (vclk 2400 MHz); 2× 2.89 / 1.51 ms. Koşul: VCN saat yükseltme (K-08, S07). Varsayılan mod native kalır |
-| G6 | Idea Tab Pro: `MediaCodecList`, `areSizeAndRateSupported` (4 mod × HEVC/AV1/H.264), `FEATURE_LowLatency`, `getSupportedVendorParameters()`, decode süresi | HEVC 2944×1840@60 destekleniyor, decode ≤ 8 ms | Native modu kaldır, 2208×1380 tavan. **SONUÇ (S03): ✅ koşullu.** 4 mod × 3 codec 60 fps, 0 hata (60+27 koşu). Native HEVC p50 ≈10 / p95 ≈13 ms (hedef aşıldı, KPI bütçesi tutuyor). Düşük modlar belirgin hızlı değil (2208: 8.7/11.8), yani mod düşürme etkili bir yedek değil. Çözücü `.lowlatency` + operating-rate |
-| G7 | adb reverse vs AOA: 250 KB (P-kare tavanı), 1 MB (iyileştirme) ve 2 MB (IDR) burst p50/p99 tek yön gecikme, verim (USB 3 kablo ile). Ayrıca **2 MB IDR aktarılırken kontrol soketindeki imleç mesajı gecikmesi** (64 KB parçalama ile ve parçalamasız) | adb: 250 KB p99 ≤ 5 ms, 2 MB p99 ≤ 30 ms, IDR sırasında imleç p99 ≤ 3 ms | K-12'deki tek seçim ölçütü uygulanır (AOA birincil olabilir) |
-| G8 | Renk: full vs limited range doğruluğu (test deseni) | Limited doğru. Full doğruysa full'e geç | Limited'de kal. **SONUÇ (S03): ✅** ikisi de doğru (SurfaceView). Varsayılan **full**, GLES yolu S09'da doğrulanır |
-| G9 | 120 Hz panel modu ve `setFrameRate` davranışı | 120 Hz seçilir | 60 Hz. **SONUÇ (S03): ✅** `preferredDisplayModeId` → SF 120 Hz. Yalnız `setFrameRate(60)` → SF 60 Hz |
-| G10 | HEVC conformance window kırpması 4 modda (özellikle 1380→1384 kırpma) çözücüde doğru mu | Kenar artefaktı yok | Hizalı kodlama + GLES'te kırpma. **SONUÇ (S03): ✅** 4 modda dört kenar simetrik, çöp satır yok |
-| G11 | radeonsi HEVC: packed SPS başlığı kabul ediliyor mu? Çıktı SPS'inde `sps_max_num_reorder_pics=0`, `sps_max_dec_pic_buffering_minus1=1` ve VUI renk alanları (BT.709) var mı (`ffmpeg -bsf:v trace_headers`)? Etkisi: tablette decode çıkış gecikmesi | SPS ve VUI değerleri çıktıda istenen gibi | Host tarafı SPS NAL değiştirme (K-10). **SONUÇ (S02): ✅** packed VPS/SPS/PPS + **packed slice header** ile alanlar aynen yazılıyor (Mesa kaynağı + FFmpeg çıktısı); rewrite gerekmez. Hizalama 64×16, FFmpeg kırpma hatası notu |
-| G12 | radeonsi VA CQP modunda **kare başı QP** değişikliği çalışıyor mu? (VBR yedeği için ayrıca `MaxFrameSize` desteği ölçülür) | Kare başı QP çalışıyor | VBR yedeği (K-10). **SONUÇ (S02): ✅** QP 22/30/40 → 82/34/7 KB. VBR yedeği ince ayarsız (20 Mbps hedefe 41 Mbps), MaxFrameSize yaklaşık uygulanıyor |
-| G13 | eDP 144 Hz + DP-N 60 Hz karışık kadans: kaydırma testinde FB_ID aralık dağılımı (16.7 ms'den sapma) | Sapma görsel olarak fark edilmiyor | K-23 kilidinin varsayılanını "açık" yap. **SONUÇ (S02): ✅** flip p50 16.712 ms; 60 fps videoda tekrar %0.67 (144 Hz) ve %0.44 (60 Hz). K-23 varsayılanı **kapalı** |
+| # | Test | Başarı ölçütü | Başarısızsa (yedek) | **Sonuç (Faz 0)** |
+|---|---|---|---|---|
+| G1 **(sert kapı)** | `drm.edid_firmware` + `status=on` çalışma zamanında DP-N'yi açıyor mu? GNOME Ekranlar'da görünüyor mu? vblank geliyor mu (`drm_info`, vblank sayacı)? Sanal sink'te timing generator gerçekten çalışıyor mu? | Monitör görünür, 4 mod listelenir, 60 Hz vblank |  | ✅ GEÇTİ, Yol A (çalışma zamanı). DP-5/DisplayPort-4, vblank 16.712 ms, 5/5 döngü (`status=off` ile). `docs/olcumler/G1-sanal-ekran.md`. Yedekler (kullanılmadı) sırayla: (1) `video=DP-N:e` (açılışta) + RandR on/off. (2) **Donanım dummy plug**: USB-C→DP/HDMI EDID emülatörü (programlanabilir EDID, ~10–20 $). Gerçek sink olduğu için mimari aynen korunur. Tablet o durumda diğer USB 3 portuna (C veya A) takılır. (3) Son çare evdi (MOK imzalı). Bu, CPU kopyası içeren ve kullanıcı onayı gerektiren bir **bozulmuş mod** olur; CLAUDE.md yasağına belgelenmiş tek istisnadır ([belge](docs/olcumler/G1-sanal-ekran.md)) |
+| G2 | Konnektör ↔ fiziksel port eşlemesi | Fiziksel porta bağlı olmayan bir DP-N bulunur | En az kullanılan port | ✅ DP-5 seçildi. Tek USB-C portu olduğu için en fazla bir DP fiziksel; harici monitör olmadığından kesin eşleme yapılamadı (belgelendi). `docs/olcumler/G2-konnektor-eslemesi.md` ([belge](docs/olcumler/G2-konnektor-eslemesi.md)) |
+| G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma | ✅ koşullu. FB 2944×1840 tek düzlem DCC'siz, 2 buffer. Ancak Mutter X11 her karede tam ekran hasar üretiyor: eDP hareketi de DP-5 flip'i tetikliyor, XDamage de ayırt etmiyor → K-05 güncellendi ([belge](docs/olcumler/G3-scanout-fb.md)) |
+| G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek) | ✅ DRM_PRIME_2 doğrudan import, 1199 kare/20 s, CPU %4.6, EGL gerekmedi ([belge](docs/olcumler/G4-va-import.md)) |
+| G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar) | ✅ koşullu. Native p95 9.18 ms (varsayılan DPM, 800 MHz) / **4.12 ms** (vclk 2400 MHz); 2× 2.89 / 1.51 ms. Koşul: VCN saat yükseltme (K-08, S07). Varsayılan mod native kalır ([belge](docs/olcumler/G5-encode-suresi.md)) |
+| G6 | Idea Tab Pro: `MediaCodecList`, `areSizeAndRateSupported` (4 mod × HEVC/AV1/H.264), `FEATURE_LowLatency`, `getSupportedVendorParameters()`, decode süresi | HEVC 2944×1840@60 destekleniyor, decode ≤ 8 ms | Native modu kaldır, 2208×1380 tavan | ✅ koşullu. 4 mod × 3 codec 60 fps, 0 hata (60+27 koşu). Native HEVC p50 ≈10 / p95 ≈13 ms (hedef aşıldı, KPI bütçesi tutuyor). Düşük modlar belirgin hızlı değil (2208: 8.7/11.8), yani mod düşürme etkili bir yedek değil. Çözücü `.lowlatency` + operating-rate ([belge](docs/olcumler/G6-tablet-cozucu.md)) |
+| G7 | adb reverse vs AOA: 250 KB (P-kare tavanı), 1 MB (iyileştirme) ve 2 MB (IDR) burst p50/p99 tek yön gecikme, verim (USB 3 kablo ile). Ayrıca **2 MB IDR aktarılırken kontrol soketindeki imleç mesajı gecikmesi** (64 KB parçalama ile ve parçalamasız) | adb: 250 KB p99 ≤ 5 ms, 2 MB p99 ≤ 30 ms, IDR sırasında imleç p99 ≤ 3 ms | K-12'deki tek seçim ölçütü uygulanır (AOA birincil olabilir)  | ❌ ölçütler USB 2.0'da tutmuyor (adb 256 KB p99 18.7 ms, 2 MB p99 105 ms, imleç p99 85 ms). AOA daha kötü (9.6 MB/s) → **adb birincil**, USB 2 RC profili eklendi, USB 3 tekrarı S13 ([belge](docs/olcumler/G7-tasima.md)) |
+| G8 | Renk: full vs limited range doğruluğu (test deseni) | Limited doğru. Full doğruysa full'e geç | Limited'de kal | ✅ ikisi de doğru (SurfaceView). Varsayılan **full**, GLES yolu S09'da doğrulanır ([belge](docs/olcumler/G8-renk-araligi.md)) |
+| G9 | 120 Hz panel modu ve `setFrameRate` davranışı | 120 Hz seçilir | 60 Hz | ✅ `preferredDisplayModeId` → SF 120 Hz. Yalnız `setFrameRate(60)` → SF 60 Hz ([belge](docs/olcumler/G9-panel-modu.md)) |
+| G10 | HEVC conformance window kırpması 4 modda (özellikle 1380→1392 kırpma, align(h,16)) çözücüde doğru mu | Kenar artefaktı yok | Hizalı kodlama + GLES'te kırpma | ✅ 4 modda dört kenar simetrik, çöp satır yok ([belge](docs/olcumler/G10-kirpma.md)) |
+| G11 | radeonsi HEVC: packed SPS başlığı kabul ediliyor mu? Çıktı SPS'inde `sps_max_num_reorder_pics=0`, `sps_max_dec_pic_buffering_minus1=1` ve VUI renk alanları (BT.709) var mı (`ffmpeg -bsf:v trace_headers`)? Etkisi: tablette decode çıkış gecikmesi | SPS ve VUI değerleri çıktıda istenen gibi | Host tarafı SPS NAL değiştirme (K-10) | ✅ packed VPS/SPS/PPS + **packed slice header** ile alanlar aynen yazılıyor (Mesa kaynağı + FFmpeg çıktısı); rewrite gerekmez. Hizalama 64×16, FFmpeg kırpma hatası notu ([belge](docs/olcumler/G11-sps-vui.md)) |
+| G12 | radeonsi VA CQP modunda **kare başı QP** değişikliği çalışıyor mu? (VBR yedeği için ayrıca `MaxFrameSize` desteği ölçülür) | Kare başı QP çalışıyor | VBR yedeği (K-10) | ✅ QP 22/30/40 → 82/34/7 KB. VBR yedeği ince ayarsız (20 Mbps hedefe 41 Mbps), MaxFrameSize yaklaşık uygulanıyor ([belge](docs/olcumler/G12-kare-basi-qp.md)) |
+| G13 | eDP 144 Hz + DP-N 60 Hz karışık kadans: kaydırma testinde FB_ID aralık dağılımı (16.7 ms'den sapma) | Sapma görsel olarak fark edilmiyor | K-23 kilidinin varsayılanını "açık" yap | ✅ flip p50 16.712 ms; 60 fps videoda tekrar %0.67 (144 Hz) ve %0.44 (60 Hz). K-23 varsayılanı **kapalı** ([belge](docs/olcumler/G13-karisik-kadans.md)) |
 
 **Kapı sırası ve paralel çalışma:**
 - G1–G4 geçilmeden **host** kodu yazılmaz.
@@ -656,12 +665,12 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 | Kilometre taşı | İçerik | Bitiş ölçütü |
 |---|---|---|
 | **M0 Fizibilite** (S01–S04) | G1–G13 deneyleri, EDID üretici betiği | Tüm kapılar geçti veya yedek seçildi, `docs/olcumler/` dolu, karar.md kesinleşti |
-| **M1 Uçtan uca iskelet** (S05–S10) | `maya-hostd`: KMS yakalama → VA HEVC (G11/G12 sonucuna göre SPS ve hız kontrolü yolu) → adb TCP (veya G7 AOA seçtiyse AOA). `maya-client`: soket → AMediaCodec → AImageReader → GLES → ekran. Sabit native mod | Tablette canlı masaüstü, 60 fps, gecikme ölçümü çalışıyor |
+| **M1 Uçtan uca iskelet** (S05–S10) | `maya-hostd`: KMS yakalama → VA HEVC (G11/G12 sonucuna göre SPS ve hız kontrolü yolu) → adb TCP. `maya-client`: soket → AMediaCodec → AImageReader → GLES → ekran. Sabit native mod | Tablette canlı masaüstü, 60 fps, gecikme ölçümü çalışıyor |
 | **M2 Hasar odaklı akış + geri basınç + imleç** | K-05, K-06, K-14 | Durağan ekranda ~0 trafik, imleç bağımsız hareket ediyor |
 | **M3 Tak/çıkar otomasyonu** (S11) | udev, adb cihaz takibi, sanal çıkış açma/kapama, systemd servisi, mod değişikliği, K-23 eDP 60 Hz kilidi seçeneği | Kabloyu tak → monitör gelir, çek → gider, pencereler geri döner |
 | **M4 Büyütme** | 4 EDID modu, ölçek filtreleri, pinch-zoom, imleci takip et | 2× modda laptop ile birebir boyut, zoom akıcı |
 | **M5 Sağlamlaştırma ve paketleme** | Hata kurtarma (IDR isteği, yeniden bağlanma), uzun süre testi (8 saat), `.deb` + APK, kurulum belgesi | KPI'lar karşılanıyor, temiz kurulumdan çalışıyor |
-| M6 (isteğe bağlı) | AOA arka ucu (G7 sonucuna göre), AV1 (G5/G6 sonucuna göre), doğrudan SurfaceView geçiş modu | Ölçümle kanıtlanmış kazanç |
+| M6 (isteğe bağlı) | **S04 kararı:** AOA ⏭ (G7), AV1 ⏭ (G5/G6). Yalnızca doğrudan SurfaceView geçiş modu (S09/S10 ölçümüne bağlı) | Ölçümle kanıtlanmış kazanç |
 
 ---
 
@@ -687,10 +696,10 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 Bu kararları kullanıcı sormadan verdim. Lütfen kontrol et:
 
 1. **K-03 Büyütme:** Varsayılan **native 2944×1840**. Buna ek olarak (A) GNOME çözünürlük menüsünden kalıcı ölçek (1.33×, 1.5×, 2× modları) ve (B) tablette gerçek detaylı pinch-zoom + imleci takip. *Native modda yazı laptoptakinin yarı boyunda görünür. Kalıcı büyük yazı istersen 2× (1472×920) tek tıkla seçilir. Varsayılanı değiştirmek EDID'de tek satırlık bir değişiklik.*
-2. **K-12 Taşıma:** Birincil `adb reverse` (USB hata ayıklama açık olmalı). AOA, Faz 0 ölçümüne göre ikincil veya birincil olabilir.
+2. **K-12 Taşıma:** Birincil `adb reverse` (USB hata ayıklama açık olmalı). AOA elendi (G7); USB 3 tekrarı S13'te.
 3. **K-18:** Tablet paneli 120 Hz'te çalışır (daha düşük gecikme). Akış yine 60 fps.
-4. **K-07:** Limited range renk (güvenli). Full range Faz 0'a bağlı.
-5. **K-01:** Fiziksel bir porta bağlı olmayan DP konnektörü Faz 0'da seçilecek.
+4. **K-07:** Full range (G8 ✅). GLES yolu S09'da doğrulanır, değilse limited.
+5. **K-01:** DP-5 seçildi (G2).
 6. **Tabletten hosta kontrol mesajları** (IDR isteği, istatistik, yetenek bildirimi) gönderilir. Bu bir dokunma veya girdi değildir.
 7. **K-23:** Laptop eDP 144 Hz'te kalır. Tablet bağlıyken 60 Hz'e kilitleme bir seçenek olarak sunulur ve varsayılan olarak kapalıdır.
 8. **K-10:** Hız kontrolü host tarafında yapılır: CQP modunda kare başı QP seçilir ve P-kare boyutuna tavan konur.
@@ -792,3 +801,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-02 | EDID: 640×480 (VIC1) + VCDB + underscan, yatay aralık 30–120 kHz, üretici `MYA` → `MMR` | `edid-decode --check` PASS; MYA kayıtlı bir firma | S12, S14 |
 | 2026-11-19 | K-04, K-05, K-08, K-09, K-10, K-23, §3.2, G3/G4/G5/G11/G12/G13 | **S02 sonuçları:** VA doğrudan import (EGL yok, TearFree on zorunlu). Mutter X11 tam ekran hasarı nedeniyle FB_ID/XDamage DP-5'i ayırt etmiyor; aynı kareler kodlanıp gönderilir (117 B), opsiyonel GPU karo-farkı S13'te. VCN süresi saate bağlı (9.1 → 3.8 ms), saat yükseltme mekanizması S07'de. SPS yolu packed + **slice header** (rewrite yok). Hizalama 64×16. RC CQP host. Kalite kademesi yok. K-23 kapalı | G3–G13 ölçümleri | S06, S07, S08, S13 |
 | 2026-11-19 | K-07, K-09, K-16, K-18, §2, §3.2, G6/G8/G9/G10 | **S03 sonuçları:** HEVC birincil kaldı (AV1 kazancı yok; H.264 çözmede ≈1.7 ms hızlı ama ≈2× bit). Çözücü `c2.mtk.hevc.decoder.lowlatency` + operating-rate (asıl etki). Native decode ≈10/13 ms. Renk varsayılanı **full range** (GLES yolu S09'da doğrulanacak). 120 Hz `preferredDisplayModeId` ile doğrulandı. Kırpma doğru. Android 16 / API 36 | G6–G10 ölçümleri | S07, S09, S13 |
+| 2026-11-19 | K-12, K-10, §3.2, §6, G7 | **S04 sonuçları (USB 2.0):** adb 24.7 MB/s, AOA 9.6 MB/s → **adb birincil**, AOA elendi (`f_accessory`: 16 KiB mesaj semantiği, `available()` EINVAL, reset gereksinimi). adb'de imleç video FIFO'sunda bekliyor → **bağlantı hızına duyarlı RC profili** (USB 2: P ≤ 96 KB×r, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20r) Mbps). USB 3 tekrarı S13'te | G7 ölçümleri | S07, S08, S11, S13, S15 |
+| 2026-11-19 | Tümü (§6, §3.2, lejant) | **FAZ 0 KAPANIŞI:** G1–G13 sonuçlandı (§6 Sonuç sütunu). Tüm Faz 0 etiketleri DOĞRULANDI veya YEDEK SEÇİLDİ oldu. Açık kalan 2 ölçüm [ÖLÇÜLECEK: S09] (GLES geçişi). Gecikme bütçesi ölçülen aşamalardan: native p50 ≈17/22 ms (VCN saati yüksek/varsayılan). S15 kapsamı: yalnızca SurfaceView geçiş modu (koşullu) | S01–S04 | S05–S15 |

@@ -6,8 +6,7 @@ Android tableti (Lenovo Idea Tab Pro) USB üzerinden Ubuntu 24.04 (X11) laptopa 
 
 ## Mevcut durum
 - **Faz 1 tamamlandı:** mimari ve stack kararları (`karar.md`) + oturum planı (`sessions/`).
-- **Sıradaki adım:** Faz 0 fizibilite kapıları G1–G13 (`karar.md` §6). Bir kapı geçilmeden ilgili modül kodlanmaz.
-- **G1 sert kapıdır.** Geçilmeden host kodu yazılmaz. Android istemci, G6'dan sonra kayıtlı bir test akışıyla paralel geliştirilebilir.
+- **Faz 0 kapandı** (G1–G13, `karar.md` §6 Sonuç sütunu). **Sıradaki: S05** (protokol + host iskeleti).
 
 ## Oturum düzeni (HER PROMPT'TA GEÇERLİ)
 - Proje 14 oturumda (+ koşullu S15) yapılır. Oturum prompt'ları `sessions/SNN-*.txt` dosyalarındadır.
@@ -39,7 +38,7 @@ amdgpu DP-N (zorla bağlı + EDID firmware) → KMS plane FB → dmabuf (kopyas�
 → NDK AMediaCodec (c2.mtk, low-latency) → AImageReader/AHardwareBuffer → GLES (ölçek+zoom+imleç) → SurfaceView
 ```
 - Varsayılan sanal mod **native 2944×1840**. Ölçekli modlar (2208×1380, 1960×1224, 1472×920 = 2×) GNOME'dan seçilebilir. Tablette gerçek detaylı pinch-zoom var.
-- Kareler yalnızca ekran değiştiğinde kodlanır. Boşta host XDamage bekler. Aktifken vblank + FB_ID değişimi kullanılır.
+- Kareler yalnızca ekran değiştiğinde kodlanır. Boşta host XDamage bekler. Aktifken vblank + FB_ID değişimi kullanılır (G3: Mutter X11 tam ekran hasarı nedeniyle içerik aynı olsa da FB flip'inde kare kodlanır).
 - Hız kontrolü host tarafında yapılır (CQP, kare başı QP, P-kare boyut tavanı).
 - İmleç video akışında değil, ayrı kanalda gönderilir ve tablette çizilir.
 - Tabletten PC'ye **girdi gönderilmez**. Yalnızca kontrol ve telemetri mesajları gider.
@@ -70,7 +69,7 @@ cvt -r 2944 1840 60
 adb devices -l
 adb shell getprop ro.product.model
 # Faz 0 hızlı kodlama testi (root/CAP_SYS_ADMIN gerekir):
-# ffmpeg -device /dev/dri/card2 -f kmsgrab -i - -vf 'hwmap=derive_device=vaapi,scale_vaapi=format=nv12' -c:v hevc_vaapi -bf 0 out.mkv
+# ffmpeg -device /dev/dri/cardX -f kmsgrab -i - -vf 'hwmap=derive_device=vaapi,scale_vaapi=format=nv12' -c:v hevc_vaapi -bf 0 out.mkv
 ```
 
 ## Kurallar

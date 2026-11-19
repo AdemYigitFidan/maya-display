@@ -192,7 +192,9 @@ class BenchActivity : Activity() {
         if (pfd == null) { fail("openAccessory returned null"); return }
         accessoryPfd = pfd
         val gen = generation
-        val inp = FileInputStream(pfd.fileDescriptor)
+        // f_accessory has message semantics: each read() consumes a whole USB request and drops what does not fit.
+        // Always read through a large (>=16 KiB) buffer and reassemble frames in userspace.
+        val inp = AccessoryInputStream(FileInputStream(pfd.fileDescriptor))  // exactly 16 KiB per underlying read, never available()
         val out = FileOutputStream(pfd.fileDescriptor)
         connected = true
         Log.i(TAG, "READY aoa")
@@ -203,6 +205,9 @@ class BenchActivity : Activity() {
     private fun le32(b: ByteArray, o: Int) =
         (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8) or
             ((b[o + 2].toInt() and 0xff) shl 16) or ((b[o + 3].toInt() and 0xff) shl 24)
+
+    /** f_accessory: one read == one USB request (BULK_BUFFER_SIZE 16 KiB); smaller loses data, larger -> EINVAL. */
+    private val AOA_READ = 16384
 
     private fun put32(b: ByteArray, o: Int, v: Int) {
         b[o] = v.toByte(); b[o + 1] = (v ushr 8).toByte(); b[o + 2] = (v ushr 16).toByte(); b[o + 3] = (v ushr 24).toByte()
@@ -235,7 +240,7 @@ class BenchActivity : Activity() {
                 if (len < 0) { fail("bad len $len"); break }
                 var left = len
                 while (left > 0) {
-                    val r = inp.read(buf, 0, if (left < buf.size) left else buf.size)
+                    val r = inp.read(buf, 0, if (left < AOA_READ) left else AOA_READ)  // never pass >16 KiB to f_accessory (EINVAL)
                     if (r < 0) { fail("EOF in payload"); return }
                     left -= r
                 }
@@ -256,4 +261,35 @@ class BenchActivity : Activity() {
             if (gen == generation) fail("${e.javaClass.simpleName}: ${e.message}")
         }
     }
+}
+
+/**
+ * f_accessory has message semantics: each read() returns one USB request (<= 16 KiB) and drops what does not
+ * fit the caller's buffer; FIONREAD (available()) is unsupported (EINVAL). This wrapper always reads exactly
+ * 16 KiB from the fd into its own buffer and serves callers from it. It never calls available().
+ */
+class AccessoryInputStream(private val src: java.io.InputStream) : java.io.InputStream() {
+    private val buf = ByteArray(16384)
+    private var pos = 0
+    private var lim = 0
+    private fun fill(): Boolean {
+        val n = src.read(buf, 0, buf.size)
+        if (n < 0) return false
+        pos = 0; lim = n
+        return true
+    }
+    override fun read(): Int {
+        while (pos >= lim) if (!fill()) return -1
+        return buf[pos++].toInt() and 0xff
+    }
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        while (pos >= lim) if (!fill()) return -1
+        val n = minOf(len, lim - pos)
+        System.arraycopy(buf, pos, b, off, n)
+        pos += n
+        return n
+    }
+    override fun available(): Int = lim - pos
+    override fun close() = src.close()
 }

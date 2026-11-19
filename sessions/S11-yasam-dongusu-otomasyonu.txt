@@ -68,6 +68,7 @@ Kullanıcıya özet ver.
 - `host/packaging/udev/70-maya-mirror.rules` nihai:
   (a) AMD kart DP-N `status` dosyası: grup `video`, mod 0664 (S06 taslağının tamamlanmış hali). Kart numarası sabit yazılmaz; udev eşleşmesi `SUBSYSTEM=="drm"`, `ATTRS{vendor}=="0x1002"` ve konnektör adı ile yapılır. Gerekirse kural RUN ile `chgrp`/`chmod` uygular.
   (b) Tablet USB'si için gerekiyorsa `uaccess`.
+  (c) KOŞULLU: yalnızca S07'de `ClockBoost` ioctl yolu (amdgpu stable pstate) başarısız olduysa (bkz. S07 ClockBoost sonucu, ilerleme.md): AMD kartın `power_dpm_force_performance_level` ve `pp_dpm_vclk` sysfs dosyalarını `video` grubuna yazılabilir yapan kural. Ioctl yolu çalışıyorsa bu kural eklenmez.
 - Kullanıcı `video` grubunda değilse: kurulum talimatı.
 - polkit yalnızca udev yetmezse. Karar karar.md K-21'e yazılır.
 - Kurulum ve test onaylı.
@@ -89,7 +90,7 @@ Kullanıcıya özet ver.
 - Daemon hiçbir koşulda çökmez, durumu loglar.
 
 [10] K-23 seçeneği
-- `hostd.conf: lock_edp_60hz=false` (varsayılan S02/G13 sonucuna göre).
+- `hostd.conf: lock_edp_60hz=false` (varsayılan false, G13).
 - true ise: Streaming'e geçerken eDP'nin mevcut hızını sakla ve 60 Hz'e al. TearingDown'da geri yükle. Daemon çökse bile geri yükleme için başlangıçta "kirli durum" dosyası kontrol edilir.
 
 [11] Testler

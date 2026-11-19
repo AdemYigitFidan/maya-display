@@ -34,7 +34,7 @@ Ayarlar ekranı. Dokunmalar PC'ye ASLA gönderilmez.
 
 [2] Mod doğrulaması (host tarafı zaten hazır)
 - GNOME Ayarlar > Ekranlar'da 4 mod görünüyor ve seçilebiliyor (kullanıcı teyidi).
-- Her mod için CONFIG'deki enc_w/h ve logical doğru. 2208x1380'de coded 1384 ve kırpma doğru (G10 kenar testi).
+- Her mod için CONFIG'deki enc_w/h ve logical doğru. 2208x1380'de coded 2240×1392 ve kırpma doğru (G10 kenar testi).
 
 [3] `android/app/src/main/cpp/view_math.hpp` — SAF, header-only, TDD (`android/native-tests/` ile HOST'ta gtest)
 - `struct View { float zoom; float cx, cy; };` (cx, cy: görünür merkez, kaynak normalize [0, 1])
