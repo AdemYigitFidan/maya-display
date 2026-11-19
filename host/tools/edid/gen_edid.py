@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 SIZE_MM = (274, 171)
 NAME = "MAYA-IDEATAB"
-MANUFACTURER = "MYA"
+MANUFACTURER = "MMR"  # unassigned PNP ID (checked against /usr/share/hwdata/pnp.ids)
 PRODUCT_CODE = 0x0001
 WEEK, YEAR = 47, 2026
 

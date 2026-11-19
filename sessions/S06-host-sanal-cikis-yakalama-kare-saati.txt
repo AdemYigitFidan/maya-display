@@ -47,7 +47,7 @@ maya-hostd'nin "göz" kısmını yazmak:
 - Arayüz:
   - `Result<VirtualOutput> create(const Config&, DrmDevice&, xcb_connection_t*)`
   - `Result<void> enable()`: S01'deki yol. Sysfs `status=on` veya RandR `--auto` eşdeğeri. İlk seferde mod = EDID tercihi (2944x1840), konum = eDP'nin sağı.
-  - `Result<void> disable()`: `status=detect` veya RandR off
+  - `Result<void> disable()`: önce RandR `--off`, sonra sysfs `status=off` (`detect` KULLANILMAZ: emüle sink kalır ve konnektör connected görünür; G1 bulgusu)
   - `bool connected() const`
   - `Result<std::vector<Mode>> modes()`
   - `Result<Mode> current_mode()`

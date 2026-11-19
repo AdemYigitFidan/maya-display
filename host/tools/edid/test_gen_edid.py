@@ -62,7 +62,7 @@ def test_dtd_sync_fields_all_modes():
 
 def test_manufacturer_and_version():
     e = build_edid()
-    assert e[8:10] == bytes([0x37, 0x21])  # "MYA" (M=13,Y=25,A=1)
+    assert e[8:10] == bytes([0x35, 0xB2])  # "MMR" (M=13,M=13,R=18): not in hwdata pnp.ids
     assert e[18:20] == bytes([1, 4]) and e[20] == 0xA5
 
 

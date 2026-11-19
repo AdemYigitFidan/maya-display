@@ -1,0 +1,68 @@
+
+=================== 0. PREFLIGHT ===================
+2026-11-19T18:44:18+03:00
+card=card2 connector=DP-5
+status before: connected
+
+=================== 1. reinstall EDID (manufacturer MMR) + param ===================
+[OK] firmware updated
+edid_firmware: 'DP-5:edid/maya-ideatabpro.bin'
+status after reset(off): disconnected
+
+=================== CYCLE 1 ===================
+cycle 1: ON[status=connected uniq_modes=5 xout=DisplayPort-4 monitor=1 manufacturer=MMR vblank: mean_ms: 16.7122 std_ms: 0.0044 missed: 0 ] OFF[status=disconnected xrandr_connected=0 Monitors: 1]
+
+=================== CYCLE 2 ===================
+cycle 2: ON[status=connected uniq_modes=5 xout=DisplayPort-4 monitor=1 manufacturer=MMR vblank: mean_ms: 16.7122 std_ms: 0.0028 missed: 0 ] OFF[status=disconnected xrandr_connected=0 Monitors: 1]
+
+=================== CYCLE 3 ===================
+cycle 3: ON[status=connected uniq_modes=5 xout=DisplayPort-4 monitor=1 manufacturer=MMR vblank: mean_ms: 16.7122 std_ms: 0.0026 missed: 0 ] OFF[status=disconnected xrandr_connected=0 Monitors: 1]
+
+=================== CYCLE 4 ===================
+cycle 4: ON[status=connected uniq_modes=5 xout=DisplayPort-4 monitor=1 manufacturer=MMR vblank: mean_ms: 16.7122 std_ms: 0.0026 missed: 0 ] OFF[status=disconnected xrandr_connected=0 Monitors: 1]
+
+=================== CYCLE 5 ===================
+cycle 5: ON[status=connected uniq_modes=5 xout=DisplayPort-4 monitor=1 manufacturer=MMR vblank: mean_ms: 16.7122 std_ms: 0.0033 missed: 0 ] OFF[status=disconnected xrandr_connected=0 Monitors: 1]
+
+=================== 6. vblank at 1472x920 (600 frames) ===================
+DisplayPort-4 connected 1472x920+1920+0 (normal left inverted right x axis y axis) 274mm x 171mm
+   2944x1840     59.95 +
+card: /dev/dri/card2
+connector: DP-5
+crtc_id: 368
+crtc_index: 1
+samples: 599
+mean_ms: 16.7394
+std_ms: 0.0058
+min_ms: 16.7200
+max_ms: 16.7590
+missed: 0
+refresh_hz: 59.739
+
+=================== 7. vblank at 2944x1840 (600 frames) ===================
+card: /dev/dri/card2
+connector: DP-5
+crtc_id: 368
+crtc_index: 1
+samples: 599
+mean_ms: 16.7122
+std_ms: 0.0029
+min_ms: 16.7050
+max_ms: 16.7190
+missed: 0
+refresh_hz: 59.837
+>>> GNOME Ayarlar > Ekranlar'daki 2. ekranın adı şimdi ne görünüyor? (yaz ve Enter): USER: GNOME display name = MMR 13"
+
+=================== DONE ===================
+
+=================== CLEANUP ===================
+final status: disconnected
+DisplayPort-0 disconnected (normal left inverted right x axis y axis)
+DisplayPort-1 disconnected (normal left inverted right x axis y axis)
+DisplayPort-2 disconnected (normal left inverted right x axis y axis)
+DisplayPort-3 disconnected (normal left inverted right x axis y axis)
+DisplayPort-4 disconnected (normal left inverted right x axis y axis)
+Monitors: 1
+ 0: +*eDP 1920/355x1080/200+0+0  eDP
+
+LOG: /home/vertex/dev/project/maya_mirror/spikes/S01-g1/logs/g1-cycles-20261119-184418-DP-5.log

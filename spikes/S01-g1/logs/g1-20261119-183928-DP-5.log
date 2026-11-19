@@ -1,0 +1,140 @@
+
+=================== 0. PREFLIGHT ===================
+date: 2026-11-19T18:39:28+03:00
+7.0.0-43-generic
+AMD card: card2   connector: DP-5   status file: /sys/class/drm/card2-DP-5/status
+status: disconnected
+edid_firmware (before): ''
+eDP connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 355mm x 200mm
+DisplayPort-0 disconnected (normal left inverted right x axis y axis)
+DisplayPort-1 disconnected (normal left inverted right x axis y axis)
+DisplayPort-2 disconnected (normal left inverted right x axis y axis)
+DisplayPort-3 disconnected (normal left inverted right x axis y axis)
+DisplayPort-4 disconnected (normal left inverted right x axis y axis)
+HDMI-1-0 disconnected (normal left inverted right x axis y axis)
+
+=================== 1. install EDID firmware -> /lib/firmware/edid/maya-ideatabpro.bin ===================
+[OK]   installed
+[OK]   identical
+
+=================== 2. drm.edid_firmware <- DP-5:edid/maya-ideatabpro.bin ===================
+edid_firmware (after): 'DP-5:edid/maya-ideatabpro.bin'
+
+=================== 3. force connector: status <- on ===================
+status: connected
+sysfs modes:
+2944x1840
+2208x1380
+1960x1224
+1472x920
+640x480
+640x480
+[OK]   sysfs connected
+[OK]   sysfs has 6 modes
+--- kernel log (last 25 drm/amdgpu lines) ---
+[    5.562008] amdgpu 0000:05:00.0: [drm] DP-4: PSR support 0, DC PSR ver -1, sink PSR ver 0 DPCD caps 0x0 su_y_granularity 0
+[    5.562082] amdgpu 0000:05:00.0: [drm] DP-5: PSR support 0, DC PSR ver -1, sink PSR ver 0 DPCD caps 0x0 su_y_granularity 0
+[    5.568067] amdgpu: Virtual CRAT table created for GPU
+[    5.568319] amdgpu: Topology: Add GPU node [0x1002:0x1900]
+[    5.568329] amdgpu 0000:05:00.0: SE 1, SH per SE 2, CU per SH 6, active_cu_number 12
+[    5.568333] amdgpu 0000:05:00.0: ring gfx_0.0.0 uses VM inv eng 0 on hub 0
+[    5.568335] amdgpu 0000:05:00.0: ring comp_1.0.0 uses VM inv eng 1 on hub 0
+[    5.568336] amdgpu 0000:05:00.0: ring comp_1.1.0 uses VM inv eng 4 on hub 0
+[    5.568338] amdgpu 0000:05:00.0: ring comp_1.2.0 uses VM inv eng 6 on hub 0
+[    5.568339] amdgpu 0000:05:00.0: ring comp_1.3.0 uses VM inv eng 7 on hub 0
+[    5.568341] amdgpu 0000:05:00.0: ring comp_1.0.1 uses VM inv eng 8 on hub 0
+[    5.568342] amdgpu 0000:05:00.0: ring comp_1.1.1 uses VM inv eng 9 on hub 0
+[    5.568344] amdgpu 0000:05:00.0: ring comp_1.2.1 uses VM inv eng 10 on hub 0
+[    5.568345] amdgpu 0000:05:00.0: ring comp_1.3.1 uses VM inv eng 11 on hub 0
+[    5.568346] amdgpu 0000:05:00.0: ring sdma0 uses VM inv eng 12 on hub 0
+[    5.568348] amdgpu 0000:05:00.0: ring vcn_unified_0 uses VM inv eng 0 on hub 8
+[    5.568349] amdgpu 0000:05:00.0: ring jpeg_dec uses VM inv eng 1 on hub 8
+[    5.568351] amdgpu 0000:05:00.0: ring mes_kiq_3.1.0 uses VM inv eng 13 on hub 0
+[    5.569086] amdgpu 0000:05:00.0: Runtime PM not available
+[    5.569423] amdgpu 0000:05:00.0: [drm] Using custom brightness curve
+[    5.570326] amdgpu 0000:05:00.0: [drm] Registered 4 planes with drm panic
+[    5.570328] [drm] Initialized amdgpu 3.64.0 for 0000:05:00.0 on minor 2
+[    5.574221] fbcon: amdgpudrmfb (fb0) is primary device
+[    5.574225] amdgpu 0000:05:00.0: [drm] fb0: amdgpudrmfb frame buffer device
+[    6.320720] [drm] pre_validate_dsc:1667 MST_DSC dsc precompute is not needed
+
+=================== 4. X/RandR view ===================
+Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+eDP connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 355mm x 200mm
+   1920x1080    144.00*+  60.00  
+   1680x1050    144.00  
+   1280x1024    144.00  
+   1440x900     144.00  
+   1280x800     144.00  
+   1280x720     144.00  
+   1024x768     144.00  
+   800x600      144.00  
+   640x480      144.00  
+DisplayPort-0 disconnected (normal left inverted right x axis y axis)
+DisplayPort-1 disconnected (normal left inverted right x axis y axis)
+DisplayPort-2 disconnected (normal left inverted right x axis y axis)
+DisplayPort-3 disconnected (normal left inverted right x axis y axis)
+DisplayPort-4 connected (normal left inverted right x axis y axis)
+   2944x1840     59.95 +
+   2208x1380     59.92  
+   1960x1224     59.95  
+   1472x920      59.85  
+   640x480       60.00    59.94  
+HDMI-1-0 disconnected (normal left inverted right x axis y axis)
+new RandR output: 'DisplayPort-4'
+[OK]   RandR output DisplayPort-4 appeared
+--- EDID as seen by X (edid-decode) ---
+    Manufacturer: MYA
+    DTD 1:  2944x1840   59.948549 Hz   8:5    113.483 kHz    352.250000 MHz (274 mm x 171 mm)
+    DTD 2:  2208x1380   59.924581 Hz   8:5     85.093 kHz    201.500000 MHz (274 mm x 171 mm)
+    Display Product Name: 'MAYA-IDEATAB'
+    DTD 3:  1960x1224   59.945749 Hz 245:153   75.472 kHz    160.000000 MHz (274 mm x 171 mm)
+    DTD 4:  1472x920    59.851026 Hz   8:5     56.679 kHz     92.500000 MHz (274 mm x 171 mm)
+
+=================== 5. enable: DisplayPort-4 2944x1840 right of eDP ===================
+[OK]   xrandr enable
+Monitors: 2
+ 0: +*eDP 1920/355x1080/200+0+0  eDP
+ 1: +DisplayPort-4 2944/274x1840/171+1920+0  DisplayPort-4
+DisplayPort-4 connected 2944x1840+1920+0 (normal left inverted right x axis y axis) 274mm x 171mm
+   2944x1840     59.95*+
+   2208x1380     59.92  
+   1960x1224     59.95  
+   1472x920      59.85  
+   640x480       60.00    59.94  
+HDMI-1-0 disconnected (normal left inverted right x axis y axis)
+
+>>> GNOME Ayarlar > Ekranlar'da ikinci monitör (MAYA-IDEATAB / 2944x1840) görünüyor mu? [e/h]: USER ANSWER (GNOME Displays shows monitor): e
+
+=================== 6. vblank measurement (600 frames) ===================
+drmWaitVBlank: Device or resource busy
+retry with sudo
+card: /dev/dri/card2
+connector: DP-5
+crtc_id: 368
+crtc_index: 1
+samples: 599
+mean_ms: 16.7121
+std_ms: 0.0028
+min_ms: 16.7060
+max_ms: 16.7190
+missed: 0
+refresh_hz: 59.837
+
+=================== 7. on/off cycles x5 ===================
+cycle 1: off_status=connected off_xrandr_connected=1 | on_status=connected on_modes=6 monitor_active=1
+cycle 2: off_status=connected off_xrandr_connected=1 | on_status=connected on_modes=6 monitor_active=1
+cycle 3: off_status=connected off_xrandr_connected=1 | on_status=connected on_modes=6 monitor_active=1
+cycle 4: off_status=connected off_xrandr_connected=1 | on_status=connected on_modes=6 monitor_active=1
+cycle 5: off_status=connected off_xrandr_connected=1 | on_status=connected on_modes=6 monitor_active=1
+
+=================== DONE (cleanup follows) ===================
+
+=================== CLEANUP (virtual output -> off) ===================
+xrandr --output DisplayPort-4 --off
+status <- detect
+status now: connected
+Monitors: 1
+ 0: +*eDP 1920/355x1080/200+0+0  eDP
+
+LOG: /home/vertex/dev/project/maya_mirror/spikes/S01-g1/logs/g1-20261119-183928-DP-5.log

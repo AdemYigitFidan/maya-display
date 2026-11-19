@@ -139,11 +139,17 @@ Hedef KPI'lar Bölüm 5'te.
 
 **Karar:** AMD 780M'nin boş bir DP konnektörü (`DP-N`), kernel DRM seviyesinde **zorla bağlı** yapılır. EDID **firmware olarak** (`/lib/firmware/edid/maya-ideatabpro.bin`) yüklenir. amdgpu_dm, fiziksel sink yokken **emüle bir sink** oluşturur ve gerçek bir CRTC/timing generator çalıştırır. X amdgpu DDX bu çıkışı bağlı bir monitör olarak görür, GNOME de onu gerçek monitör gibi yönetir.
 
-**Mekanizma:**
-- Kalıcı EDID: kernel komut satırına `drm.edid_firmware=DP-N:edid/maya-ideatabpro.bin` eklenir. EDID dosyası initramfs'e de konur, çünkü amdgpu initramfs'ten yüklenir.
-- **Birincil tak/çıkar yolu, çalışma zamanında sysfs:** tablet bağlanınca `echo on > /sys/class/drm/cardX-DP-N/status` (kart numarası açılışta değişebilir; `maya-hostd` AMD kartını PCI kimliğiyle dinamik bulur), ayrılınca `echo detect > …/status`. Bu bir hotplug olayı üretir ve Mutter monitörü temizce ekler ya da kaldırır.
-- **Yedek yol, açılışta zorlama:** `video=DP-N:e` komut satırına eklenir. Monitör her zaman bağlı görünür ve `maya-hostd` tablet yokken RandR ile çıkışı kapatır (`--off`), bağlanınca açar.
-- Konnektör seçimi: fiziksel bir porta (USB-C alt-mode/HDMI) bağlı **olmayan** DP konnektörü seçilir. Faz 0'da her porta gerçek bir monitör takılarak eşleme çıkarılır. Hiçbiri boş değilse en az kullanılan port seçilir. Fiziksel monitör takılırsa emüle sink'in yerini gerçek sink alır.
+**Mekanizma (S01/G1 ile kesinleşti, [DOĞRULANDI]):**
+- **Seçilen konnektör: `DP-5`** (DRM adı). xrandr adı `DisplayPort-4`, bu açılışta CRTC 368 (index 1). Gerekçe G2'de.
+- **EDID yükleme (çalışma zamanı, Yol A):** `/lib/firmware/edid/maya-ideatabpro.bin` + `/sys/module/drm/parameters/edid_firmware = "DP-5:edid/maya-ideatabpro.bin"`. GRUB, initramfs veya `video=` parametresi **gerekmez**.
+- **Kalıcılık:** parametre reboot'ta sıfırlanır.
+  - Önerilen: açılışta root yetkili tek seferlik `maya-edid.service` parametreyi yazar.
+  - Alternatif: GRUB drop-in ile `drm.edid_firmware=` + initramfs hook.
+  - Kesin seçim S11'de yapılır, paketleme S14'te.
+- **Aç:** `echo on > /sys/class/drm/cardX-DP-5/status`. Kart numarası sabit yazılmaz; `maya-hostd` AMD kartını vendor `0x1002` ile bulur.
+- **Kapat:** önce RandR `--off`, sonra `echo off > …/status`. **`detect` KULLANILMAZ:** amdgpu emüle sink'i tuttuğu için `detect` sonrası konnektör `connected` kalıyor (G1'de 5/5 ölçüldü). `off` ile gerçekten disconnected oluyor, Mutter monitörü kaldırıyor (5/5).
+- **Yedek yol (gerek kalmadı):** `video=DP-N:e` açılış zorlaması + RandR on/off.
+- **Fiziksel port notu:** Laptopta tek USB-C (DP alt-mode) var. DP-1…5'ten en fazla biri fiziksel, hangisi olduğu kesinleştirilemedi. Kullanıcı ileride USB-C'ye gerçek monitör takarsa ve bu DP-5 ise `hostd.conf: connector=` değiştirilir.
 
 **Gerekçe:**
 - Gerçek CRTC olduğu için gerçek 60 Hz vblank ve page-flip olayları var. Kare zamanlaması bu olaylardan doğal olarak çıkar (K-05).
@@ -156,7 +162,8 @@ Hedef KPI'lar Bölüm 5'te.
 - sysfs `status` yazımı `DRM_FORCE_ON` yapıp `fill_modes` çağırıyor [DOĞRULANDI, `drm_sysfs.c status_store()`].
 - `edid_firmware` parametresi çalışma zamanında yazılabilir (0644) ve her EDID okumasında yeniden değerlendiriliyor [DOĞRULANDI, `drm_edid_load.c`].
 - Firmware yüklemede lockdown kontrolü yok [DOĞRULANDI, `firmware_loader/main.c`].
-- **Açık risk:** Emüle sink'in çalışma zamanında `status=on` ile mi, yoksa yalnızca açılış veya HPD yolunda mı oluştuğu kesin değil [FAZ-0 TESTİ]. Çalışma zamanı yolu başarısız olursa yedek yol olan `video=DP-N:e` + RandR on/off kullanılır.
+- Emüle sink çalışma zamanında `status=on` ile oluşuyor. GNOME monitörü gerçek ikinci ekran olarak gösteriyor ("MMR 13""). vblank 2944×1840'ta 16.712 ms (std 0.003 ms, 600 karede 0 kayıp) [DOĞRULANDI, G1].
+- Sanal sinyalin pixel-clock'u nominalden sistematik olarak −%0.19 düşük: 59.95 → 59.84 Hz, 59.85 → 59.74 Hz. Kararlı. Kare saati vblank'ten türetildiği için etkisi yok [DOĞRULANDI, G1].
 - Topluluk kullanımı: `video=…:e` + `drm.edid_firmware` ile Sunshine için başsız sanal ekran rehberleri mevcut [DOĞRULANDI, topluluk raporu].
 
 **Elenen alternatifler:**
@@ -184,7 +191,8 @@ Hedef KPI'lar Bölüm 5'te.
 | 1472×920 @60 | 2.00×, laptop ile birebir aynı fiziksel boyut | 81.3 MP/s | 92.50 MHz, `1472 1520 1552 1632 / 920 923 929 947` | En büyük yazı, en düşük yük |
 
 - Timing'ler `cvt -r` ile bu laptopta hesaplandı [DOĞRULANDI].
-- 352 MHz değeri DP HBR2 ×4 sınırının çok altında. Sanal sink'te bant genişliği doğrulaması büyük olasılıkla devreye girmiyor [FAZ-0 TESTİ].
+- 352 MHz değeri DP HBR2 ×4 sınırının çok altında. Sanal sink'te 4 mod ve 640×480 sorunsuz kabul edildi [DOĞRULANDI, G1].
+- CTA-861 uyumluluğu için EDID'e zorunlu 640×480@60 (established timing) ve VCDB eklendi. Range Limits yatayı 30–120 kHz. Üretici kodu **`MMR`** (kayıtlı olmayan PNP ID; `MYA` "Monydata"ya kayıtlıydı). `edid-decode --check` PASS [DOĞRULANDI, G1].
 - Temel blokta: DTD#1 = tercih edilen native mod, DTD#2 = 2208×1380, Range Limits (56–61 Hz dikey, ≥360 MHz), Monitor Name. Kalan iki mod CTA uzantısındaki DTD'lerdedir. Dijital giriş biti ve 8 bpc ayarlanır.
 
 **Gerekçe:** Büyütme, GNOME'un kendi "Çözünürlük" menüsünden seçilen bir mod olur (K-03). Ek bir araç gerekmez ve her mod gerçek bir RandR modudur.
@@ -526,7 +534,7 @@ Faz 0'da `getSupportedVendorParameters()` ile cihazdaki gerçek `vendor.mtk.*` a
    6. TearFree on yapılır.
    7. `CONFIG` + IDR ile akış başlar.
 2. **Mod değişince** (kullanıcı GNOME'dan çözünürlük değiştirdiğinde): RandR olayı gelir. Encoder yeniden yapılandırılır, `CONFIG` + IDR gönderilir. Tablet çözücüyü yeniden yapılandırır.
-3. **Ayrılınca** (kablo çekildi veya uygulama kapandı): Soket kapanır. Daemon sanal çıkışı **kapatır** (`status=detect` veya RandR `--off`). Mutter pencereleri laptop ekranına geri taşır.
+3. **Ayrılınca** (kablo çekildi veya uygulama kapandı): Soket kapanır. Daemon sanal çıkışı **kapatır** (RandR `--off` + `status=off`; `detect` kullanılmaz, bkz. K-01). Mutter pencereleri laptop ekranına geri taşır.
 4. Daemon bir **systemd user** servisi (`maya-hostd.service`), oturumla başlar.
 
 **Gerekçe:** "Kabloyu tak, monitör gelsin; çek, monitör gitsin." Pencereler görünmez bir ekranda kalmaz (anti-hedef).
@@ -584,8 +592,8 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 
 | # | Test | Başarı ölçütü | Başarısızsa |
 |---|---|---|---|
-| G1 **(sert kapı)** | `drm.edid_firmware` + `status=on` çalışma zamanında DP-N'yi açıyor mu? GNOME Ekranlar'da görünüyor mu? vblank geliyor mu (`drm_info`, vblank sayacı)? Sanal sink'te timing generator gerçekten çalışıyor mu? | Monitör görünür, 4 mod listelenir, 60 Hz vblank | Sırayla: (1) `video=DP-N:e` (açılışta) + RandR on/off. (2) **Donanım dummy plug**: USB-C→DP/HDMI EDID emülatörü (programlanabilir EDID, ~10–20 $). Gerçek sink olduğu için mimari aynen korunur. Tablet o durumda diğer USB 3 portuna (C veya A) takılır. (3) Son çare evdi (MOK imzalı). Bu, CPU kopyası içeren ve kullanıcı onayı gerektiren bir **bozulmuş mod** olur; CLAUDE.md yasağına belgelenmiş tek istisnadır |
-| G2 | Konnektör ↔ fiziksel port eşlemesi | Fiziksel porta bağlı olmayan bir DP-N bulunur | En az kullanılan port |
+| G1 **(sert kapı)** | `drm.edid_firmware` + `status=on` çalışma zamanında DP-N'yi açıyor mu? GNOME Ekranlar'da görünüyor mu? vblank geliyor mu (`drm_info`, vblank sayacı)? Sanal sink'te timing generator gerçekten çalışıyor mu? | Monitör görünür, 4 mod listelenir, 60 Hz vblank | **SONUÇ (S01): ✅ GEÇTİ, Yol A (çalışma zamanı). DP-5/DisplayPort-4, vblank 16.712 ms, 5/5 döngü (`status=off` ile). `docs/olcumler/G1-sanal-ekran.md`.** Yedekler (kullanılmadı) sırayla: (1) `video=DP-N:e` (açılışta) + RandR on/off. (2) **Donanım dummy plug**: USB-C→DP/HDMI EDID emülatörü (programlanabilir EDID, ~10–20 $). Gerçek sink olduğu için mimari aynen korunur. Tablet o durumda diğer USB 3 portuna (C veya A) takılır. (3) Son çare evdi (MOK imzalı). Bu, CPU kopyası içeren ve kullanıcı onayı gerektiren bir **bozulmuş mod** olur; CLAUDE.md yasağına belgelenmiş tek istisnadır |
+| G2 | Konnektör ↔ fiziksel port eşlemesi | Fiziksel porta bağlı olmayan bir DP-N bulunur | En az kullanılan port. **SONUÇ (S01): ✅ DP-5 seçildi. Tek USB-C portu olduğu için en fazla bir DP fiziksel; harici monitör olmadığından kesin eşleme yapılamadı (belgelendi). `docs/olcumler/G2-konnektor-eslemesi.md`** |
 | G3 | TearFree on iken DP-N plane FB boyutu, modifier'ı, FB_ID'nin yalnızca hasarda değişmesi | FB = mod boyutu, flip başına yeni FB_ID | XDamage değişiklik sinyali + SRC kırpma |
 | G4 | `ffmpeg -f kmsgrab … hwmap=derive_device=vaapi,scale_vaapi=format=nv12 … hevc_vaapi` ile import ve encode | Modifier import edilir, CPU < %5 | EGL import + GL shader dönüşüm (K-04 yedek) |
 | G5 | VCN4 kare başı encode süresi (HEVC ve AV1, 4 mod) | Native ≤ 8 ms, 2× ≤ 3 ms | Önce kalite ön ayarı "speed". Yetmezse varsayılan mod önce 2208×1380'e, o da yetmezse 1472×920'ye iner (G6 yedeğiyle aynı basamaklar) |
@@ -742,3 +750,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-01, K-21 | `card2` sabit yazılmaz, AMD kart dinamik bulunur | Kart numarası açılışta değişebilir | S01, S06, S11 |
 | 2026-11-19 | K-13 | Başlık alanı `magic_len` → `type_len` | İsim doğruluğu | S05 |
 | 2026-11-19 | K-23, M3 | eDP 60 Hz kilidi M3'e (S11) bağlandı | Kilometre taşı kapsamı | S11 |
+| 2026-11-19 | K-01, K-20, G1, G2 | **S01 sonucu:** konnektör DP-5 / DisplayPort-4. Yol A (çalışma zamanı, reboot yok) çalışıyor. Kapatma `status=off` (detect değil). Kalıcılık için `maya-edid.service` önerisi. Sistematik −%0.19 pixel-clock sapması | G1/G2 ölçümleri | S06, S11, S14 |
+| 2026-11-19 | K-02 | EDID: 640×480 (VIC1) + VCDB + underscan, yatay aralık 30–120 kHz, üretici `MYA` → `MMR` | `edid-decode --check` PASS; MYA kayıtlı bir firma | S12, S14 |

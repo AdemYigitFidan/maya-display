@@ -138,7 +138,7 @@ maya_mirror/
 | Android native lib | `libmayaclient.so` |
 | Kotlin paket kökü | `dev.mayamirror.client` |
 | Video portu / kontrol portu | `27183` / `27184` (host `127.0.0.1`'de dinler, `adb reverse tcp:P tcp:P`) |
-| Seçilen DP konnektörü | S01'de belirlenir ve `karar.md` K-01'e + `hostd.conf` `connector=DP-N` anahtarına yazılır |
+| Seçilen DP konnektörü | **`DP-5`** (xrandr `DisplayPort-4`), S01/G1'de doğrulandı. `hostd.conf: connector=DP-5`. Aç = sysfs `status=on`, kapat = RandR `--off` + `status=off` (`detect` değil) |
 
 ### 3.3 Protokol (maya-proto v1, karar.md K-13)
 - Little-endian. Başlık 24 bayt:
