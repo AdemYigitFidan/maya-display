@@ -1,0 +1,32 @@
+cmake_minimum_required(VERSION 3.28)
+project(maya_proto LANGUAGES CXX)
+
+add_library(maya_proto INTERFACE)
+target_include_directories(maya_proto INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(maya_proto INTERFACE cxx_std_20)
+
+set(MAYA_PROTO_TEST_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_proto.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/alloc_counter.cpp)
+
+if(NOT PROJECT_IS_TOP_LEVEL)
+  set(MAYA_PROTO_TEST_SOURCES ${MAYA_PROTO_TEST_SOURCES} PARENT_SCOPE)
+else()
+  set(CMAKE_CXX_STANDARD 20)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  set(CMAKE_CXX_EXTENSIONS OFF)
+  if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug)
+  endif()
+  find_package(GTest REQUIRED)
+  include(GoogleTest)
+  enable_testing()
+  add_executable(maya_proto_tests ${MAYA_PROTO_TEST_SOURCES})
+  target_link_libraries(maya_proto_tests PRIVATE maya_proto GTest::gtest_main)
+  target_compile_options(maya_proto_tests PRIVATE -Wall -Wextra -Werror -Wconversion -Wsign-conversion)
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_options(maya_proto_tests PRIVATE -fsanitize=address,undefined)
+    target_link_options(maya_proto_tests PRIVATE -fsanitize=address,undefined)
+  endif()
+  gtest_discover_tests(maya_proto_tests)
+endif()
