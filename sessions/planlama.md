@@ -154,7 +154,17 @@ maya_mirror/
 - Tipler: `HELLO=0x01`, `CONFIG=0x02`, `VIDEO_AU=0x10`, `CURSOR_SHAPE=0x20`, `CURSOR_POS=0x21`, `PING=0x30`, `PONG=0x31`, `REQUEST_IDR=0x40`, `STATS=0x41`, `BYE=0x7F`.
 - Bayraklar: `KEYFRAME=1u<<0`, `CODEC_CONFIG=1u<<1`, `REFINEMENT=1u<<2`.
 - `MAYA_PROTO_VERSION = 1`. Bilinmeyen tip atlanır (uzunluk kadar okunup geçilir), bağlantı kesilmez.
-- Payload yapıları (`HELLO`, `CONFIG`, `CURSOR_*`, `PING/PONG`, `STATS`) S05'te `maya_proto.h`'de tanımlanır ve `PROTOCOL.md`'ye yazılır. Sonraki oturumlar **sadece** bu tanımları kullanır.
+- Payload yapıları **S05'te tanımlandı** (`protocol/maya_proto.h`, `protocol/PROTOCOL.md`; tek doğru kaynak bu iki dosya). Boyutlar:
+  - başlık 24, HELLO 188, CONFIG 20, CURSOR_SHAPE 12 + w·h·4, CURSOR_POS 16
+  - PING 8, PONG 24, REQUEST_IDR 4, STATS 1064, BYE 4
+- Ek alanlar ve kurallar (S05):
+  - `MayaConfig.link_class` (0 USB 2, 1 USB 3; bilgi amaçlı)
+  - `MAYA_BYE_REASON_{NORMAL=0, VERSION=1, INTERNAL=2}`
+  - kısa HELLO/CONFIG → BYE INTERNAL + kapat
+  - scratch'ten büyük bilinmeyen tipler atlanır
+  - alıcı sayıları kırpar (`n_samples` ≤ 32, `n_refresh` ≤ 8, `n_codecs` ≤ 8)
+  - imleç pikselleri bellekte B,G,R,A (Android'de swizzle gerekir)
+- Kodlama API'si: `namespace maya::proto` (`encode_header`, `decode_header`, `write_payload`, `read_payload`, `StreamReassembler` + `write_area()/commit()`; `next()` beslemeler arasında boşaltılmalı). Sonraki oturumlar **sadece** bu tanımları kullanır.
 
 ### 3.4 Sabit değerler (karar.md'den aynen)
 | Konu | Değer |

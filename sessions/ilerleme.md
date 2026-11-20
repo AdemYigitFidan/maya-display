@@ -12,7 +12,7 @@
 | S02 | Yakalama/kodlama fizibilitesi (G3, G4, G5, G11, G12, G13) | ✅ | 2026-11-19 | 7/7 | 6 kapı GEÇTİ (G3/G5 koşullu). Mutter tam ekran hasarı ve VCN saat bulguları |
 | S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ✅ | 2026-11-19 | 6/6 | 4 kapı GEÇTİ (G6 koşullu: decode ≈10/13 ms). HEVC + .lowlatency, full range, 120 Hz |
 | S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ✅ | 2026-11-19 | 7/7 | **M0 ✅.** USB 2.0'da ölçüldü: adb birincil, AOA elendi, USB 2 RC profili. USB 3 tekrarı S13 |
-| S05 | Protokol + host iskeleti | ⏳ | | | |
+| S05 | Protokol + host iskeleti | ✅ | 2026-11-20 | 6/6 | maya-proto v1, host iskeleti, testsend/testrecv. 68/68 test (debug ASan/UBSan + release) |
 | S06 | Host: sanal çıkış + yakalama + kare saati | ⏳ | | | |
 | S07 | Host: renk + kodlama + hız kontrolü | ⏳ | | | |
 | S08 | Host: taşıma + kontrol + imleç | ⏳ | | | |
@@ -46,7 +46,7 @@
 | RC bağlantı profili | USB 2: P ≤ max(48, 96·r) KB, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20·r) Mbps. USB 3: P ≤ max(125, 250·r) KB, IDR 2 MB, iyileştirme 1 MB, max(20, 40·r) Mbps | S04 |
 | Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
 | VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
-| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool` | Her oturum |
+| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool`. S05: `libxcb-randr0-dev`, `libxcb-xfixes0-dev`, `libxcb-damage0-dev`, `libxcb-xinput-dev` | Her oturum |
 
 ## Oturum Kayıtları
 
@@ -71,6 +71,53 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S05 — Protokol + host iskeleti + test araçları — 2026-11-20 — ✅
+**Yapılanlar:**
+- Plan: `docs/superpowers/plans/2026-11-20-s05-protokol-iskelet.md` (kontrat).
+- Uygulama: 4 Sonnet uygulayıcı + 1 Sonnet gözden geçirici.
+- `protocol/` (`021c3c5`):
+  - `maya_proto.h` (C11, sizeof'lar static_assert'li)
+  - `maya_proto_codec.hpp` (header-only, istisnasız, tahsissiz, `StreamReassembler`)
+  - `PROTOCOL.md`
+  - testler (alloc sayacı dahil)
+- `host/` iskeleti (`1c5e43c`):
+  - CMake + presetler (debug ASan/UBSan, release, relwithdebinfo), `maya_warnings`
+  - pkg-config ile 9 bağımlılık bulunuyor (henüz bağlanmıyor)
+  - `src/common`: log, clock, unique_fd, Result, config
+  - `maya-hostd --version`
+  - README "Host derleme" bölümü
+- Test verisi `host/tests/data/short_1472x920.hevc` (180 AU, 773 KB; `.gitignore` istisnası) (`cb13829`).
+- Araçlar (`6c09775`):
+  - `tools/common/{annexb,sock}`
+  - `maya-testsend`, `maya-testrecv`
+  - `tests/integration/roundtrip.sh`: tam tur `cmp`, throttle'lı tur, gönderici öldürme turu
+- Gözden geçirme düzeltmeleri (`130f210`):
+  - reassembler: hata sonrası commit no-op, scratch'ten büyük bilinmeyen tip atlama, güçlendirilmiş tahsis testi
+  - `Result` istisnasız (abort)
+  - socket: `SO_SNDTIMEO` + stop bayrağı, connect timeout mesajı
+  - BYE makroları, kısa HELLO/CONFIG hatası, `RESOURCE_LOCK`
+
+**Kanıt (komut → sonuç; orkestra şefi bağımsız doğruladı):**
+- `cmake --build --preset debug|release` → 0 uyarı
+- `ctest --preset debug` → 68/68 (ASan/UBSan). `ctest --preset release` → 68/68
+- `maya_tests --gtest_filter='Reassembler.*'` → 12/12, 8 ms (sonsuz döngü yok)
+- `clang-format --dry-run --Werror` temiz. `gcc -std=c11 -fsyntax-only maya_proto.h` temiz. clang++ ile codec sözdizimi temiz (NDK benzetimi).
+- roundtrip: 180/180 kare, `cmp` aynı. Localhost gecikme p50 0.13 ms / p99 0.28 ms, RTT ≈0.26 ms.
+
+**Olay:** Güçlendirilmiş `NoAllocationsOnHotPath` testi geliştirme sırasında sonsuz döngüye girdi. Kullanıcı htop'ta fark etti, süreç sonlandırıldı. Kök neden testin kendisiydi (256 B scratch'e 500 B besleme → kalıcı ScratchTooSmall → boş `write_area` → n=0 döngüsü). Test düzeltildi, `ASSERT_FALSE(area.empty())` korumaları eklendi. Kural: testler daima `timeout` ile çalıştırılır.
+
+**S06/S08/S09 için notlar:**
+- Protokol tek doğru kaynağı: `protocol/maya_proto.h` + `PROTOCOL.md` (planlama.md §3.3 güncellendi).
+- `StreamReassembler` sözleşmesi: beslemeler arasında `next()` false dönene kadar boşaltılmalı. Ürün okuması `write_area()/commit()` ile sıfır kopya yapılır.
+- testsend kapanış sırası: önce video `shutdown(SHUT_WR)`, sonra kontrol kanalından BYE. hostd (S08) aynı sırayı izlemeli, yoksa uçuştaki video kaybolur.
+- `Result`: `Err(code,msg)` her `Result<T>`'ye örtük dönüşür. Hatalı `value()` abort eder.
+- `sock.hpp` yalnızca araçlar içindir. S08'in `transport/stream_server` ürün kodu bunu örnek alır, ama kopyalamak yerine kendi epoll tabanlı hâlini yazar.
+- İmleç pikselleri BGRA bellek düzeninde. S09 GLES yüklemesinde `GL_BGRA_EXT` veya swizzle kullanılmalı.
+
+**Sistemde bırakılan değişiklikler:** apt: 4 adet xcb `-dev` paketi.
+
+**Bir sonraki oturuma notlar:** Sıradaki: `sessions/S06-host-sanal-cikis-yakalama-kare-saati.txt`. S09, S05'ten sonra paralel başlayabilir.
 
 ### Ara karar — USB 2.0 referans bağlantı — 2026-11-20
 - **Kullanıcı kararı:** Proje USB 3 olmadan, USB 2.0'a göre final hale getirilecek. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub'da paylaşılacak ve topluluğun çoğunda da yok.
