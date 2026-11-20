@@ -85,7 +85,7 @@ Kullanıcıya özet ver.
 [9] Kullanıcı bildirimleri (İnceleme Odağı 5)
 - Masaüstü bildirimi: `org.freedesktop.Notifications` D-Bus (sd-bus veya `gdbus call` alt süreci). Mesajlar:
   - "Tabletteki USB hata ayıklama onayını verin"
-  - "Tablet USB 2.0 hızında bağlı, USB 3 kablo kullanın" (`/sys/bus/usb/devices/*/speed` < 5000)
+  - Bilgi notu (uyarı değil, oturum başına bir kez): "USB 2.0 bağlantı: normal çalışır; USB 3 kablo hareketli içerikte daha keskin görüntü sağlar" (`speed` < 5000)
   - "Tablet uygulaması yanıt vermiyor"
 - Daemon hiçbir koşulda çökmez, durumu loglar.
 
@@ -122,7 +122,7 @@ Kullanıcıya özet ver.
 === ÇIKIŞ ÖLÇÜTLERİ ===
 [ ] plug_cycle_test 20/20: monitör gelip gidiyor, pencereler dönüyor, akış kendiliğinden başlıyor
 [ ] Mod geçişi kesintisi ≤ 1 s (4 mod × 3 tur)
-[ ] Yetkisiz ve USB 2.0 senaryolarında bildirim, daemon ayakta
+[ ] Yetkisiz senaryoda bildirim, USB 2.0'da bilgi notu, daemon ayakta
 [ ] Servis oturumla otomatik başlıyor
 [ ] K-23 seçeneği true/false iki durumda test edildi, eDP hızı geri yükleniyor
 [ ] Unit testleri yeşil, commit'ler atıldı

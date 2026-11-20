@@ -42,7 +42,7 @@
 | Renk aralığı | **full** (SurfaceView doğrulandı; GLES yolu S09'da doğrulanacak) | S03 |
 | Panel modu (120 / 60 Hz) | **120 Hz** (`preferredDisplayModeId`; Display id 2 / SF hwcId 1). Yalnız `setFrameRate(60)` → 60 Hz | S03 |
 | Taşıma (adb / AOA) | **adb reverse TCP (kesin)**. USB 2.0'da adb 24.7 MB/s, AOA 9.6 MB/s | S04 |
-| USB bağlantısı | **USB 2.0 (480 Mbps).** İki kablo da USB 2.0. Tablet laptopun USB-A portunda (bus 1). Kullanıcı USB 3 kablo alacak, G7 tekrarı S13'te. Ürün USB 2 RC profiliyle de çalışmalı | S04 |
+| USB bağlantısı | **USB 2.0 (480 Mbps) = REFERANS** (kullanıcı kararı 2026-11-20: ürün USB 3 olmadan final olacak, GitHub topluluğu için). Tablet laptopun USB-A portunda (bus 1). KPI'lar USB 2 profiliyle ölçülür; USB 3 otomatik ama doğrulanmamış bonus | S04, 2026-11-20 |
 | RC bağlantı profili | USB 2: P ≤ max(48, 96·r) KB, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20·r) Mbps. USB 3: P ≤ max(125, 250·r) KB, IDR 2 MB, iyileştirme 1 MB, max(20, 40·r) Mbps | S04 |
 | Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
 | VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
@@ -71,6 +71,21 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### Ara karar — USB 2.0 referans bağlantı — 2026-11-20
+- **Kullanıcı kararı:** Proje USB 3 olmadan, USB 2.0'a göre final hale getirilecek. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub'da paylaşılacak ve topluluğun çoğunda da yok.
+- **Uygulanan belge değişiklikleri:**
+  - karar.md K-10, K-12, §3 diyagramı, §5 kabul ölçütü, §8, §9, §13
+  - planlama.md §3.4 ve §6
+  - CLAUDE.md mimari özeti
+  - S10, S11, S13, S14 prompt'ları
+- **Özü:**
+  - USB 2 RC profili varsayılan ve KPI'lar USB 2'de ölçülür
+  - USB 3 otomatik algılanan, doğrulanmamış bonus
+  - USB 2'de uyarı yerine bilgi notu
+  - S13'teki USB 3 tekrarı opsiyonel
+  - Kurulum belgesinde "herhangi bir kablo yeterli" yazacak
+- **Kayıtlı not:** GitHub kitlesi için çoklu donanım desteği (Intel/NVIDIA host, Wayland, başka tabletler) v1.0 sonrası ayrı bir karar konusu. Şimdiki kapsamda değil.
 
 ### S04 — Taşıma fizibilitesi + FAZ 0 KAPANIŞI — 2026-11-19 — ✅ (M0 ✅)
 **Yapılanlar:**

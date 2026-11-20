@@ -89,7 +89,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 │   ├─ İmleç: XFixes şekil + konum ─► ayrı kontrol kanalı (K-06)                       │
 │   └─ Gönderici: tek uçuşta kare, geri basınç (K-14)                                  │
 │                    │ video TCP            │ kontrol/imleç TCP                        │
-│                    └────── adb server (localhost:5037) ── USB 3.2 Gen1 ──────────────┼──┐
+│                    └────── adb server (localhost:5037) ── USB 2.0 (referans; 3.x otomatik)┼──┐
 └──────────────────────────────────────────────────────────────────────────────────────┘  │
                                                                                           │
 ┌──────────────────────────── TABLET (Idea Tab Pro, Android 16 ) ────────────────────────┐ │
@@ -328,7 +328,7 @@ Yedekler:
 - **H.264 High @ Level 5.2:** Son çare uyumluluk yedeği.
 
 **Gerekçe (encoder, decoder ve taşıma birlikte değerlendirildi):**
-- Bant genişliği darboğaz değil: USB 3.2 Gen1 + adb, onlarca MB/s sağlar. Ama büyük kare boyutu doğrudan aktarım gecikmesi demek. HEVC, H.264'e göre aynı kalitede ~%30–40 daha küçük kare üretir ve bu kare başı transfer süresini kısaltır.
+- Bant genişliği darboğaz değil: referans bağlantı USB 2.0 + adb bile 24.7 MB/s sağlar (G7). Ama büyük kare boyutu doğrudan aktarım gecikmesi demek. HEVC, H.264'e göre aynı kalitede ~%30–40 daha küçük kare üretir ve bu kare başı transfer süresini kısaltır.
 - H.264, 2944×1840@60'ta **Level 5.2** gerektirir (21 160 MB × 60 = 1.27 M MB/s > 5.1 sınırı 983 040). Mobil çözücülerde 5.2 desteği belirsizdir. HEVC bu çözünürlükte standart 4K60 profili içinde kalır.
 - AV1, Mesa'nın VCN encode yolunda ve MediaTek çözücü düşük gecikme davranışında HEVC'den daha az olgun. Kazancı sıkıştırma oranında, bu projede ise darboğaz sıkıştırma değil. Bu yüzden ölçüm sonucuna bırakıldı.
 - HEVC boyut hizalaması [G11, S02]: VCN4 kodlanan boyutu **genişlikte 64'e, yükseklikte 16'ya** hizalar (FFmpeg 2208×1380 → 2240×1392).
@@ -359,7 +359,7 @@ Yedekler:
 | Hız kontrolü | **Host tarafı hız kontrolü:** VA **CQP** modunda kare başı QP host tarafından seçilir. Son kare boyutlarına göre hedef bit bütçesi izlenir. Native: hedef ortalama 40 Mbps. 2× mod: 20 Mbps | Normal kareler, IDR ve iyileştirme karesi tek mekanizmayla, birbiriyle çelişmeden yönetilir. G12 ile doğrulanır |
 | Kare boyutu tavanı | **Normal P-kareler:** ≈250 KB (native) / ≈125 KB (2×). CQP modunda tavan **yalnızca host QP seçimiyle** uygulanır: önceki kare boyutları ve hasar alanından tahmin yapılır, kare tavanı aşarsa sonraki karelerin QP'si yükseltilir. `VAEncMiscParameterBufferMaxFrameSize` yalnızca VBR yedeğinde kullanılır, CQP'de etkisizdir. **Muaf:** IDR (oturum başı, tek sefer, ≤2 MB) ve iyileştirme karesi (≤1 MB, ekran durağanken gönderildiği için gecikmeyi etkilemez) | Etkileşim sırasında aktarım gecikmesi sınırlı kalır. `KEY_MAX_INPUT_SIZE` = 2 MB muaf kareleri karşılar (K-16) |
 | Yedek hız kontrolü | Kare başı CQP desteklenmezse: VBR (hedef 40 / tepe 120 Mbps native), VBV ≈1 kare. İyileştirme karesi, kısa süreli RC parametre değişikliğiyle gönderilir; bu da olmazsa iyileştirme karesinden vazgeçilir | |
-| **Bağlantı profili [G7]** | Host, tabletin USB `speed` değerini sysfs'ten okur. **USB 3 (≥5000):** yukarıdaki değerler. **USB 2 (480):** P-kare tavanı `max(48 KB, 96 KB × r)`, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, ortalama hedef `max(10, 20 × r)` Mbps. Ayrıca kullanıcıya bildirim | adb'de imleç, video baytlarıyla aynı FIFO'da bekliyor. USB 2'de tavanlar aktarımı ≤ 4 ms'de tutar (G7) |
+| **Bağlantı profili [G7; USB 2.0 = REFERANS, 2026-11-20]** | Host, tabletin USB `speed` değerini sysfs'ten okur. **USB 2 (480) — referans ve varsayılan profil:** P-kare tavanı `max(48 KB, 96 KB × r)`, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, ortalama hedef `max(10, 20 × r)` Mbps. **USB 3 (≥5000) — otomatik bonus profil, doğrulanmamış:** yukarıdaki büyük değerler. USB 3 kablosu olan bir katkıcı ölçerse doğrulanır. Hız okunamazsa USB 2 profili kullanılır. USB 2'de kullanıcıya yalnızca bilgi notu gösterilir (uyarı değil) | Ürün herhangi bir USB kabloyla çalışmalı (kullanıcı kararı: USB 3 kablo yok, topluluğun çoğunda da yok). adb'de imleç video baytlarıyla aynı FIFO'da bekliyor; USB 2 tavanları aktarımı ≤ 4 ms'de tutar (G7) |
 | Asenkron derinlik | 1 (kuyruk yok) | Tek giriş, tek çıkış |
 | Slice | 1 | MediaCodec kısmi AU kabul etmez. Çoklu slice'ın kazancı yok |
 | Kalite ön ayarı | Belirtilmez (0). G5'te 32 kademenin hiçbiri süreyi kısaltmadı; süreyi belirleyen VCN saati (K-08) | |
@@ -394,25 +394,25 @@ Yedekler:
 
 ### K-12 Taşıma katmanı (USB transport)
 
-**Karar [DOĞRULANDI, G7 — USB 2.0; USB 3 tekrarı S13'te]:** **`adb reverse` TCP tüneli** üzerinden iki ham TCP soketi.
+**Karar [DOĞRULANDI, G7 — USB 2.0 referans bağlantıda; USB 3 opsiyonel/doğrulanmamış]:** **`adb reverse` TCP tüneli** üzerinden iki ham TCP soketi.
 
 **G7 ölçümleri (USB 2.0, 480 Mbps):**
 - adb: 24.7 MB/s, 256 KB p50/p99 11.6/18.7 ms, 2 MB 94/105 ms.
 - AOA: 9.6 MB/s, 256 KB 19.3/98.2 ms, 2 MB 207/492 ms.
 - Tek seçim ölçütüne göre adb birincil. AOA hiçbir ölçütü karşılamıyor, adb'den kötü.
-- AOA (`f_accessory`) bulguları G7 belgesinde: mesaj semantiği, 16 KiB okuma, `available()` EINVAL, reset gereksinimi. AOA M6/S15'ten çıkarıldı (USB 3 tekrarı aksini göstermedikçe).
+- AOA (`f_accessory`) bulguları G7 belgesinde: mesaj semantiği, 16 KiB okuma, `available()` EINVAL, reset gereksinimi. AOA M6/S15'ten çıkarıldı.
 - adb, iki soketi tek USB borusunda FIFO çokluyor. Büyük video kareleri imleç mesajını bekletiyor (2 MB IDR sırasında imleç p50 41 ms). Uygulama tarafında parça boyutu etkisiz (32/64/128 KB aynı). Çare kareleri küçük tutmak: **bağlantı hızına duyarlı RC profili** (K-10).
 
 Soketler:
 - `video`: host dinler `tcp:27183`, tablet `localhost:27183`'e bağlanır.
 - `control`: `tcp:27184`.
 - Her iki uçta `TCP_NODELAY`. Gönderici soket buffer'ı küçük tutulur (≈2 tepe kare), çünkü kuyruk birikmesi yerine uygulama seviyesinde geri basınç kullanılır (K-14).
-- **Kablo:** USB-C ↔ USB-C, **USB 3.x (5 Gbps+) dereceli** kablo, laptopun 10 Gbps USB-C portuna. Birçok C-C kablo sadece USB 2.0 hızındadır, bu kurulum belgesinde vurgulanacak.
+- **Kablo [2026-11-20, kullanıcı kararı]:** **herhangi bir veri kablosu** (USB 2.0 yeterli; referans ölçümler A-C USB 2.0 kabloyla). USB 3.x kablo varsa host bunu algılar ve daha yüksek bit hızı tavanlı USB 3 profilini otomatik kullanır (daha keskin görüntü, özellikle hareketli içerikte). Kurulum belgesi bunu "opsiyonel iyileştirme" olarak anlatır.
 
 **Gerekçe:**
 - Kullanıcının istediği "USB üzerinden ham soket" semantiğini birebir sağlar.
 - scrcpy ile kanıtlanmış bir yoldur [DOĞRULANDI, scrcpy `develop.md`].
-- adbd, USB 3'te FunctionFS ile yüksek verim sağlar. Ek gecikme birkaç yüz µs ile 1–3 ms arasında.
+- adbd, FunctionFS (AIO) ile USB 2.0'da 24.7 MB/s verim sağlıyor (G7). Küçük mesaj RTT p50 1.4–1.7 ms, p99 6.7–8.2 ms.
 - Kablo kayıpsız olduğu için TCP'nin kayıp kaynaklı head-of-line bloklaması pratikte oluşmaz.
 - Video ve kontrol ayrı soketlerdedir. Ancak adb iki akışı tek USB bulk borusunda, adb paketi düzeyinde çoklar. Bu yüzden büyük bir kare imleç mesajını kısa süre geciktirebilir. Video soketine ≤64 KB'lık parçalarla yazılır (G7: adb'de etkisiz ama zararsız). Asıl çare kare boyutunu bağlantı hızına duyarlı RC profiliyle sınırlamaktır (K-10). Büyük kareler zaten IDR veya iyileştirme karesi gibi seyrek durumlardır.
 - UDP yalnızca USB tethering ile mümkün, adb UDP tünellemez. Kayıpsız kabloda UDP'nin TCP'ye üstünlüğü yok.
@@ -629,7 +629,7 @@ Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mt
 | Durağan ekranda USB trafiği | Video 0. Kontrol < 1 KB/s (2 s'de bir PING, 1 Hz STATS). İmleç yalnızca hareket ettiğinde | aynı |
 | Ortalama bit hızı (masaüstü kullanımı) | 10–40 Mbps | 5–20 Mbps |
 
-**Kabul ölçütü:** Bu tablo, §0 ve §3.2 için tek bağlayıcı hedeftir. Ölçüm DP-N vblank'inden başlar. Mutter ve DDX'in kareyi üretme süresi (uygulama → compositor → flip), her fiziksel monitörde de var olan sistem gecikmesidir ve bu ölçüme dahil değildir. Ayrıca K-22 ile ayrı raporlanır.
+**Kabul ölçütü:** Bu tablo, §0 ve §3.2 için tek bağlayıcı hedeftir. **Tüm KPI'lar referans bağlantı USB 2.0 (480 Mbps, adb) üzerinde, USB 2 RC profiliyle ölçülür ve karşılanmalıdır** (2026-11-20). USB 3 sonuçları varsa ek bilgi olarak raporlanır. Ölçüm DP-N vblank'inden başlar. Mutter ve DDX'in kareyi üretme süresi (uygulama → compositor → flip), her fiziksel monitörde de var olan sistem gecikmesidir ve bu ölçüme dahil değildir. Ayrıca K-22 ile ayrı raporlanır.
 
 ---
 
@@ -685,7 +685,7 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 | radeonsi VA'da düşük gecikme modu veya maks. kare boyutu yok | Orta | Düşük | VBR + küçük VBV, gerekirse Mesa ortam değişkenleri ve sürüm güncellemesi |
 | Mutter, harici RandR değişikliklerini geri alıyor | Düşük-Orta | Orta | Çıkış yönetimini sysfs `status` ile yapmak (hotplug semantiği, Mutter doğal tepki verir) |
 | MediaTek çözücü kare tutuyor (+1–2 kare) | Orta | Orta | SPS `sps_max_num_reorder_pics=0` / `sps_max_dec_pic_buffering_minus1=1`, `vdec-lowlatency`, vendor parametre keşfi (G6, G11) |
-| USB-C kablo USB 2.0 hızında | Yüksek (yaygın) | Orta | Kurulum belgesinde uyarı. Host USB hızını sysfs'ten okur (`speed` < 5000 ise) ve masaüstü bildirimi gösterir |
+| Kablo USB 2.0 hızında | Yüksek (yaygın; **referans durum**) | Düşük | Tasarım USB 2.0'a göre yapıldı (USB 2 profili varsayılan). Ağır hareketli içerikte QP yükselir (geçici bulanıklık), iyileştirme karesi keskinliği geri getirir. Host USB 3'ü algılarsa otomatik büyük tavanlar |
 | Kernel/Mesa güncellemesi davranışı değiştiriyor | Düşük | Orta | Faz 0 betikleri regresyon testi olarak saklanır |
 | Fiziksel DP/USB-C monitör takılınca konnektör çakışması | Düşük | Düşük | G2'de fiziksel porta bağlı olmayan konnektör seçimi |
 
@@ -696,7 +696,7 @@ Her test atılacak kısa bir deney (spike) olarak yapılır. Sonuçlar `docs/olc
 Bu kararları kullanıcı sormadan verdim. Lütfen kontrol et:
 
 1. **K-03 Büyütme:** Varsayılan **native 2944×1840**. Buna ek olarak (A) GNOME çözünürlük menüsünden kalıcı ölçek (1.33×, 1.5×, 2× modları) ve (B) tablette gerçek detaylı pinch-zoom + imleci takip. *Native modda yazı laptoptakinin yarı boyunda görünür. Kalıcı büyük yazı istersen 2× (1472×920) tek tıkla seçilir. Varsayılanı değiştirmek EDID'de tek satırlık bir değişiklik.*
-2. **K-12 Taşıma:** Birincil `adb reverse` (USB hata ayıklama açık olmalı). AOA elendi (G7); USB 3 tekrarı S13'te.
+2. **K-12 Taşıma:** Birincil `adb reverse` (USB hata ayıklama açık olmalı). AOA elendi (G7). **Referans bağlantı USB 2.0** (kullanıcı kararı 2026-11-20); USB 3 otomatik ve opsiyonel.
 3. **K-18:** Tablet paneli 120 Hz'te çalışır (daha düşük gecikme). Akış yine 60 fps.
 4. **K-07:** Full range (G8 ✅). GLES yolu S09'da doğrulanır, değilse limited.
 5. **K-01:** DP-5 seçildi (G2).
@@ -803,3 +803,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-07, K-09, K-16, K-18, §2, §3.2, G6/G8/G9/G10 | **S03 sonuçları:** HEVC birincil kaldı (AV1 kazancı yok; H.264 çözmede ≈1.7 ms hızlı ama ≈2× bit). Çözücü `c2.mtk.hevc.decoder.lowlatency` + operating-rate (asıl etki). Native decode ≈10/13 ms. Renk varsayılanı **full range** (GLES yolu S09'da doğrulanacak). 120 Hz `preferredDisplayModeId` ile doğrulandı. Kırpma doğru. Android 16 / API 36 | G6–G10 ölçümleri | S07, S09, S13 |
 | 2026-11-19 | K-12, K-10, §3.2, §6, G7 | **S04 sonuçları (USB 2.0):** adb 24.7 MB/s, AOA 9.6 MB/s → **adb birincil**, AOA elendi (`f_accessory`: 16 KiB mesaj semantiği, `available()` EINVAL, reset gereksinimi). adb'de imleç video FIFO'sunda bekliyor → **bağlantı hızına duyarlı RC profili** (USB 2: P ≤ 96 KB×r, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20r) Mbps). USB 3 tekrarı S13'te | G7 ölçümleri | S07, S08, S11, S13, S15 |
 | 2026-11-19 | Tümü (§6, §3.2, lejant) | **FAZ 0 KAPANIŞI:** G1–G13 sonuçlandı (§6 Sonuç sütunu). Tüm Faz 0 etiketleri DOĞRULANDI veya YEDEK SEÇİLDİ oldu. Açık kalan 2 ölçüm [ÖLÇÜLECEK: S09] (GLES geçişi). Gecikme bütçesi ölçülen aşamalardan: native p50 ≈17/22 ms (VCN saati yüksek/varsayılan). S15 kapsamı: yalnızca SurfaceView geçiş modu (koşullu) | S01–S04 | S05–S15 |
+| 2026-11-20 | K-10, K-12, §0/§3 diyagram, §5, §8, §9 | **USB 2.0 referans bağlantı (kullanıcı kararı):** Ürün USB 3 olmadan, herhangi bir kabloyla final olacak. USB 2 RC profili varsayılan ve KPI'lar USB 2'de ölçülür. USB 3 profili otomatik ama doğrulanmamış bonus. USB 2'de uyarı yerine bilgi notu. S13'teki USB 3 tekrarı opsiyonel. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub topluluğunun çoğunda da yok; G7'ye göre USB 2 bant genişliği (24.7 MB/s) ve gecikme bütçesi yeterli | Kullanıcı + G7 | S10, S11, S13, S14 |
+

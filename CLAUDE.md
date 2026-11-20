@@ -34,7 +34,7 @@ Android tableti (Lenovo Idea Tab Pro) USB üzerinden Ubuntu 24.04 (X11) laptopa 
 ## Mimari özeti
 ```
 amdgpu DP-N (zorla bağlı + EDID firmware) → KMS plane FB → dmabuf (kopyasız)
-→ VA-API VPP RGB→NV12 → VCN4 HEVC (low-delay P, B=0) → adb reverse TCP (USB 3)
+→ VA-API VPP RGB→NV12 → VCN4 HEVC (low-delay P, B=0) → adb reverse TCP (USB 2.0 referans; USB 3 otomatik)
 → NDK AMediaCodec (c2.mtk, low-latency) → AImageReader/AHardwareBuffer → GLES (ölçek+zoom+imleç) → SurfaceView
 ```
 - Varsayılan sanal mod **native 2944×1840**. Ölçekli modlar (2208×1380, 1960×1224, 1472×920 = 2×) GNOME'dan seçilebilir. Tablette gerçek detaylı pinch-zoom var.

@@ -168,14 +168,15 @@ maya_mirror/
 | Aynı içerikli kareler | Mutter X11 tam ekran hasarı yüzünden eDP hareketi DP-5 karesi üretir (G3). Kodlanıp gönderilir (117 B). GPU karo-farkı S13'te opsiyonel |
 | DRM kartı | `card2` sabit yazılmaz. AMD (PCI vendor `0x1002`) kartı dinamik bulunur |
 | Hız kontrolü | Host tarafı, VA CQP + kare başı QP (G12 başarısızsa VBR yedeği) |
-| Ortalama hedef (USB 3) | `max(20, 40 × r)` Mbps, burada `r = (w·h)/(2944·1840)` |
+| **Referans bağlantı** | **USB 2.0 (480 Mbps)**, kullanıcı kararı 2026-11-20. Tüm KPI'lar USB 2 profiliyle ölçülür. USB 3 profili otomatik ama doğrulanmamış |
+| Ortalama hedef (USB 3, bonus) | `max(20, 40 × r)` Mbps, burada `r = (w·h)/(2944·1840)` |
 | P-kare tavanı | USB 3: `max(125 KB, 250 KB × r)` · **USB 2: `max(48 KB, 96 KB × r)`** (G7 bağlantı profili, `link_class_from_speed`) |
 | IDR / iyileştirme tavanı | USB 3: 2 MB / 1 MB · **USB 2: 384 KB / 192 KB** |
 | Ortalama hedef (USB 2) | `max(10, 20 × r)` Mbps (USB 3 satırı yukarıda) |
 | Muaf kareler | IDR ≤ 2 MB, iyileştirme karesi ≤ 1 MB |
 | İyileştirme karesi | 150 ms durağanlık sonrası, QP 18–20 |
 | Video yazma parçası | ≤ 64 KB (G7: adb'de etkisiz ama zararsız; tek `writev` + 64 KB sınırı korunur) |
-| Taşıma | **adb reverse TCP (kesin, G7)**. AOA elendi (USB 2'de 9.6 MB/s, `f_accessory` kısıtları). USB 3 kablo gelince G7 tekrarı S13'te |
+| Taşıma | **adb reverse TCP (kesin, G7)**. AOA elendi (USB 2'de 9.6 MB/s, `f_accessory` kısıtları). USB 3 tekrarı opsiyonel (kablo varsa S13) |
 | Uçuştaki kare | En fazla 1 (K-14) |
 | Android | Cihaz Android 16 / API 36. `minSdk 34`, compile/target 36. Araçlar: AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0, NDK 27.3.13750724, CMake 3.31.6, build-tools 36.1.0. Çözücü **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). `KEY_MAX_INPUT_SIZE = 2 MB`. `low-latency=1`, `vdec-lowlatency=1`, `KEY_OPERATING_RATE=Short.MAX_VALUE` (yoksa `KEY_PRIORITY=0`) — asıl etki operating-rate'te (G6). `color-range` FULL. adb yalnızca `~/Android/Sdk/platform-tools/adb` (37.0.1) |
 | Panel | 120 Hz tercih, yoksa 60 Hz (K-18) |
@@ -396,7 +397,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
     - çözücü hatası (bozuk AU enjeksiyonu)
     - GNOME oturum kapat/aç
     - laptop suspend/resume (bağlıyken ve bağlı değilken)
-    - USB 2.0 kablo (uyarı + gecikme artmadan fps düşüşü)
+    - Referans USB 2.0 bağlantı: ağır hareketli içerikte gecikme büyümüyor, QP yükselip iyileştirme karesiyle toparlanıyor
   - 8 saat dayanıklılık testi (`SOAK-8h.md`): bellek, fd, GEM, sıcaklık, kare kaybı
   - Güç: dGPU D3cold, host CPU, laptop pil tüketim farkı
   - Metin kalitesi ayarı: RC parametreleri, iyileştirme karesi QP'si, test deseni (ince yazı, renkli metin)
@@ -416,7 +417,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
     - EDID firmware + initramfs hook
     - `maya-setup` yardımcı betiği: kernel parametresini onaylı ekler/kaldırır, `--uninstall` geri alma
   - APK release (yerel imza anahtarı repo'ya **girmez**)
-  - Belgeler: `docs/KURULUM.md`, `KULLANIM.md`, `SORUN-GIDERME.md`. USB 3 kablo uyarısı, USB hata ayıklama adımları, Secure Boot notları.
+  - Belgeler: `docs/KURULUM.md`, `KULLANIM.md`, `SORUN-GIDERME.md`. Herhangi bir veri kablosu yeterli (USB 3 opsiyonel iyileştirme), USB hata ayıklama adımları, Secure Boot notları.
   - **Temiz kurulum testi:** her şeyi kaldır → belgeyi adım adım izle → çalışıyor
   - Final kabul listesi (§5 ve `karar.md` §1)
   - `git tag v1.0.0`
@@ -449,7 +450,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 1. **Akış sırasında kablo çekilip yeniden takılması:** monitör kaybolur, pencereler eDP'ye döner, yeniden takınca kendiliğinden geri gelir. Test sahibi S11 (20 döngü betiği) ve S13 (IDR ortasında çekme).
 2. **Laptop suspend/resume:** zorlanmış konnektör ve oturum geri gelir, hayalet monitör kalmaz. Test sahibi S13.
 3. **GNOME'dan akış sırasında mod değişimi:** uygulama yeniden başlamadan ≤1 s'de yeni çözünürlük. Test sahibi S11.
-4. **Yavaş veya USB 2.0 kablo:** gecikme büyümez, fps düşer, kullanıcı uyarılır. Test sahibi S08 (geri basınç testi) ve S13.
+4. **USB 2.0 (referans) ve daha yavaş bağlantılar:** gecikme büyümez, gerekirse fps düşer. USB 2 bilgi notu gösterilir. Test sahibi S08 (geri basınç testi), S10 ve S13.
 5. **Yetkisiz adb / USB hata ayıklama kapalı:** daemon çökmez, masaüstü bildirimi ve log ile net mesaj verir, monitör açılmaz. Test sahibi S11.
 
 ## 7. Kilometre Taşları

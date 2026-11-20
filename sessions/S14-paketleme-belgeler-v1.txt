@@ -55,7 +55,7 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
 - Lintian kontrolü (varsa), `dpkg -c` ile içerik listesi.
 
 [3] `maya-setup` (bash veya Python 3.12 stdlib; ürün aracı, TDD: Python ise pytest)
-- `maya-setup check`: AMD kart, boş DP konnektörleri, Secure Boot/lockdown, video grubu, adb, USB 3 portları, servis durumu → renkli rapor.
+- `maya-setup check`: AMD kart, boş DP konnektörleri, Secure Boot/lockdown, video grubu, adb, tabletin USB bağlantı hızı (bilgi), servis durumu → renkli rapor.
 - `maya-setup install`:
   - konnektör seçimi (S01'deki yöntem; varsayılan config'teki)
   - `maya-edid.service` etkin mi kontrol eder, değilse etkinleştirir (varsayılan yol, GRUB'a dokunmaz)
@@ -76,7 +76,7 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
 
 [5] Belgeler (Türkçe, `docs/`)
 - `KURULUM.md`:
-  - gereksinimler (USB 3 C-C kablo! Kablonun 5 Gbps+ olduğu nasıl anlaşılır)
+  - gereksinimler: **herhangi bir USB veri kablosu yeterli** (USB 2.0 referans). USB 3 kablo opsiyonel iyileştirme: hareketli içerikte daha keskin görüntü. Nasıl anlaşılır: `maya-setup check` hızı gösterir
   - tablette geliştirici seçenekleri ve USB hata ayıklama
   - `.deb` kurulumu, `maya-setup check` / `install`, reboot
   - APK kurulumu, ilk bağlantı ve adb onayı
@@ -89,7 +89,7 @@ Projeyi temiz bir Ubuntu 24.04 kurulumunda belgeyi izleyerek ~15 dakikada kurula
 - `SORUN-GIDERME.md`:
   - HATA-KURTARMA senaryoları
   - monitör görünmüyor (kernel parametreleri, `maya-setup check`)
-  - unauthorized, USB 2.0 uyarısı
+  - unauthorized, USB 2.0 bilgi notu (normal durum)
   - loglar (`journalctl --user -u maya-hostd`), istatistik CSV yeri
   - tamamen kaldırma
 - `README.md` güncelle: kısa tanıtım, ekran görüntüsü (kullanıcıdan), hızlı başlangıç, belgelere bağlantılar, KPI özeti.

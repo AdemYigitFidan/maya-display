@@ -46,7 +46,7 @@ Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını,
   | 6 | Laptop suspend/resume (bağlıyken) | logind `PrepareForSleep` (D-Bus) → temiz kapanış → uyanınca yeniden kurulum; zorlanmış konnektör durumu doğru (hayalet monitör yok) |
   | 7 | Laptop suspend/resume (bağlı değilken) | hayalet monitör yok |
   | 8 | Tablet reboot | yeniden bağlanma |
-  | 9 | USB 2.0 kablo | bildirim; fps düşebilir, gecikme büyümez |
+  | 9 | Referans USB 2.0 bağlantı, ağır hareket (tam ekran video/kaydırma) | gecikme büyümez, QP yükselir, iyileştirme karesiyle keskinlik geri gelir; bilgi notu bir kez |
   | 10 | maya-hostd çökmesi (`kill -9`) | systemd yeniden başlatır, başlangıçta kirli durum temizlenir |
   | 11 | Mutter yeniden başlatma (X11'de `Alt+F2 r`) | çıkış ve TearFree yeniden uygulanır |
   | 12 | Hızlı tak/çıkar (1 s içinde 3 kez) | durum makinesi tutarlı, sızıntı yok |
@@ -81,11 +81,11 @@ Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını,
 - RateController parametreleri (qp_min, qp_refine, hedef bit hızı) ve keskinleştirme gücü için küçük ızgara araması. Gecikme KPI'sını bozmayan en iyi SSIM seçilir.
 - Seçilen değerler karar.md K-10 ve planlama.md §3.4'e işlenir (§13 kaydı).
 
-[6b] **USB 3 tekrarı (G7, kullanıcı USB 3 kablo aldıysa).**
+[6b] **(OPSİYONEL) USB 3 tekrarı.** Referans bağlantı USB 2.0'dır (2026-11-20 kararı). Bu adım yalnızca USB 3 kablo varsa yapılır, yoksa ⏭ ve v1.0 bundan etkilenmez.
 - Önce `speed=5000` doğrulanır.
 - `spikes/S04-transport/host/tbench` adb modu `--test all` (64 KB ve tek yazma). AOA, yalnızca adb ölçütleri USB 3'te de tutmazsa denenir (`f_accessory` bulguları için G7 belgesine bak).
 - Sonuçla USB 3 RC profili (P tavanı 250 KB, IDR 2 MB) doğrulanır veya düzeltilir → karar.md K-10/K-12 + §13.
-- USB 3 kablo yoksa bu adım ⏭ olarak işaretlenir ve ürün USB 2 profiliyle teslim edilir.
+- USB 3 kablo yoksa bu adım ⏭ olarak işaretlenir. Ürün USB 2 profiliyle teslim edilir, USB 3 profili "doğrulanmamış bonus" olarak belgelenir.
 
 [7] KPI-r2 → `docs/olcumler/KPI-r2.md`
 - `kpi_run.sh` 4 senaryo × 2 mod (native + 2×). §5 tablosu: hedef / ölçülen / GEÇTİ-KALDI.

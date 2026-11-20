@@ -20,7 +20,7 @@ Kullanıcıya özet ver.
 
 === ADIM 1 — ÖN KOŞUL KONTROLÜ ===
 - S08 ✅ ve S09 ✅. Host unit ve hw testleri ile Android testleri yeşil.
-- Tablet bağlı ve "device". Bağlantı sınıfı `speed` ile kaydedilir. USB 3 kablo yoksa USB 2 RC profiliyle ölçülür ve KPI-r1.md'de belirtilir.
+- Tablet bağlı ve "device". Bağlantı sınıfı `speed` ile kaydedilir. **Referans bağlantı USB 2.0'dır** (2026-11-20 kararı). KPI'lar USB 2 RC profiliyle ölçülür.
 
 === AMAÇ ===
 Gerçek maya-hostd ile gerçek Android uygulamasını birleştirip tabletin canlı genişletilmiş masaüstü olarak çalıştığını göstermek. Kare başı gecikme telemetrisini tamamlamak. §5 KPI'larını ilk kez ölçmek (KPI-r1). Darboğazları bulup düzeltmek.
@@ -74,7 +74,7 @@ Gerçek maya-hostd ile gerçek Android uygulamasını birleştirip tabletin canl
 - KPI'yı tutturmak için mimari karar DEĞİŞTİRİLMEZ (ör. CPU kopyalı yol, NVENC). Mimari değişiklik gerekiyorsa kullanıcıya sun ve karar.md §13 sürecini izle.
 
 === KURALLAR ===
-- Ölçümler: bağlantı sınıfı kaydedilir (USB 3 kablo yoksa USB 2 profiliyle), tablet şarjda, laptop prizde (ayrıca pilde bir kez), eDP 144 Hz (K-23 varsayılanı).
+- Ölçümler: referans bağlantı USB 2.0 (USB 2 profili), bağlantı sınıfı kaydedilir, tablet şarjda, laptop prizde (ayrıca pilde bir kez), eDP 144 Hz (K-23 varsayılanı).
 - Her ölçüm belgesi: tarih, commit hash, mod, senaryo, ham CSV yolu.
 - Sistem değişikliği (setcap) onaylı.
 
