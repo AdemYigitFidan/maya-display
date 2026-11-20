@@ -3,11 +3,15 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
+#include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <numeric>
 #include <thread>
 #include <vector>
 
+#include "clock.hpp"
 #include "maya_proto_codec.hpp"
 #include "sock.hpp"
 
@@ -101,4 +105,43 @@ TEST(Sock, AcceptTimeout) {
 TEST(Sock, ConnectTimeoutWhenNobodyListens) {
     auto c = connect_tcp(37192, 250);
     EXPECT_FALSE(c.ok());
+}
+
+TEST(Sock, WriteAllHonoursStopFlag) {
+    int sv[2];
+    ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+    UniqueFd a(sv[0]), b(sv[1]);
+    int small = 4096;
+    ::setsockopt(a.get(), SOL_SOCKET, SO_SNDBUF, &small, sizeof small);
+    timeval tv{0, 100 * 1000};
+    ::setsockopt(a.get(), SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    ::signal(SIGPIPE, SIG_IGN);
+    std::atomic<bool> stop{false};
+    std::atomic<bool> returned{false};
+    bool result = true;
+    std::vector<uint8_t> big(8 << 20, 1);
+    std::thread t([&] {
+        result = write_all(a.get(), big, &stop);
+        returned = true;
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT_FALSE(returned.load()); // blocked: no reader
+    stop = true;
+    for (int i = 0; i < 40 && !returned.load(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_TRUE(returned.load());
+    if (!returned.load())
+        b.reset(); // unblock so join cannot hang
+    t.join();
+    EXPECT_FALSE(result);
+}
+
+TEST(Sock, ConnectHonoursDeadline) {
+    const uint64_t t0 = now_us();
+    auto c = connect_tcp(37193, 250);
+    const uint64_t dt = now_us() - t0;
+    ASSERT_FALSE(c.ok());
+    EXPECT_LT(dt, 350000u);
+    EXPECT_GE(dt, 240000u);
+    EXPECT_FALSE(c.error().message.empty());
 }

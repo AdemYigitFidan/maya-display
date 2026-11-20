@@ -208,7 +208,7 @@ void control_loop(int cfd, proto::StreamReassembler &re, uint32_t next_seq, Cont
     auto send_ctl = [&](uint8_t type, auto payload_struct) {
         std::array<uint8_t, sizeof payload_struct> buf;
         proto::write_payload(payload_struct, buf);
-        auto r = send_msg(cfd, type, next_seq++, now_us(), 0, buf);
+        auto r = send_msg(cfd, type, next_seq++, now_us(), 0, buf, 65536, &g_stop);
         if (!r.ok())
             MAYA_LOG(LogLevel::Debug, kMod, "control send failed: %s", r.error().message.c_str());
         return r.ok();
@@ -294,7 +294,7 @@ void control_loop(int cfd, proto::StreamReassembler &re, uint32_t next_seq, Cont
     // Orderly close: BYE, half-close, then drain so the peer does not see a reset.
     if (!st.peer_bye.load() && !st.peer_gone.load()) {
         MayaBye b{};
-        b.reason = 0;
+        b.reason = MAYA_BYE_REASON_NORMAL;
         send_ctl(MAYA_MSG_BYE, b);
     }
     ::shutdown(cfd, SHUT_WR);
@@ -390,7 +390,18 @@ int main(int argc, char **argv) {
         while (!got && !g_stop.load()) {
             proto::MessageView m;
             while (re.next(m)) {
-                if (m.hdr.type == MAYA_MSG_HELLO && proto::read_payload(m.payload, hello)) {
+                if (m.hdr.type == MAYA_MSG_HELLO) {
+                    if (!proto::read_payload(m.payload, hello)) {
+                        std::fprintf(stderr,
+                                     "maya-testsend: short HELLO payload (%zu < %zu bytes)\n",
+                                     m.payload.size(), sizeof(MayaHello));
+                        MayaBye b{};
+                        b.reason = MAYA_BYE_REASON_INTERNAL;
+                        std::array<uint8_t, sizeof b> bb;
+                        proto::write_payload(b, bb);
+                        (void)send_msg(csock, MAYA_MSG_BYE, 0, now_us(), 0, bb, 65536, &g_stop);
+                        return 1;
+                    }
                     got = true;
                     break;
                 }
@@ -422,10 +433,10 @@ int main(int argc, char **argv) {
     uint32_t ctl_seq = 0;
     if (hello.proto_version != MAYA_PROTO_VERSION) {
         MayaBye b{};
-        b.reason = 1;
+        b.reason = MAYA_BYE_REASON_VERSION;
         std::array<uint8_t, sizeof b> buf;
         proto::write_payload(b, buf);
-        (void)send_msg(csock, MAYA_MSG_BYE, ctl_seq++, now_us(), 0, buf);
+        (void)send_msg(csock, MAYA_MSG_BYE, ctl_seq++, now_us(), 0, buf, 65536, &g_stop);
         std::fprintf(stderr, "maya-testsend: protocol version mismatch (peer %u, ours %u)\n",
                      hello.proto_version, MAYA_PROTO_VERSION);
         return 1;
@@ -443,7 +454,7 @@ int main(int argc, char **argv) {
     {
         std::array<uint8_t, sizeof cfg> buf;
         proto::write_payload(cfg, buf);
-        auto r = send_msg(csock, MAYA_MSG_CONFIG, ctl_seq++, now_us(), 0, buf);
+        auto r = send_msg(csock, MAYA_MSG_CONFIG, ctl_seq++, now_us(), 0, buf, 65536, &g_stop);
         if (!r.ok()) {
             std::fprintf(stderr, "maya-testsend: CONFIG send failed: %s\n",
                          r.error().message.c_str());
@@ -488,8 +499,9 @@ int main(int argc, char **argv) {
             flags |= MAYA_FLAG_KEYFRAME;
         if (au.has_param_sets)
             flags |= MAYA_FLAG_CODEC_CONFIG;
-        auto r = send_msg(vsock, MAYA_MSG_VIDEO_AU, seq, now_us(), flags,
-                          std::span<const uint8_t>(data).subspan(au.offset, au.size), o.chunk);
+        auto r =
+            send_msg(vsock, MAYA_MSG_VIDEO_AU, seq, now_us(), flags,
+                     std::span<const uint8_t>(data).subspan(au.offset, au.size), o.chunk, &g_stop);
         if (!r.ok()) {
             MAYA_LOG(LogLevel::Error, kMod, "video send failed: %s", r.error().message.c_str());
             video_ok = false;

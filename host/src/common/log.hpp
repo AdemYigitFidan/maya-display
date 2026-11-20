@@ -10,7 +10,8 @@ LogLevel log_level();
 bool parse_log_level(std::string_view s, LogLevel &out);
 
 // Formats "YYYY-MM-DDTHH:MM:SS.mmm LEVEL module: msg\n" into a thread-local 1 KiB buffer
-// and emits it with a single write(2). Never allocates.
+// and emits it with a single write(2). No heap allocation on the formatting path;
+// localtime_r may initialize tz data on first use.
 void log_write(LogLevel level, const char *module, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 

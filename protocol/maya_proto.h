@@ -40,6 +40,10 @@ extern "C" {
 #define MAYA_CAP_LOW_LATENCY (1u << 1)
 
 /* MayaRequestIdr.reason */
+#define MAYA_BYE_REASON_NORMAL 0u
+#define MAYA_BYE_REASON_VERSION 1u
+#define MAYA_BYE_REASON_INTERNAL 2u
+
 #define MAYA_IDR_REASON_DECODER_ERROR 1
 #define MAYA_IDR_REASON_START 2
 #define MAYA_IDR_REASON_CONFIG_CHANGE 3

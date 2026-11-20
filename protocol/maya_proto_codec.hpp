@@ -97,6 +97,12 @@ template <class T> bool read_payload(std::span<const uint8_t> in, T &v) noexcept
 
 // Reassembles messages from a byte stream into a caller-provided linear scratch buffer.
 // Data lives in scratch[rd_, wr_). Compaction (memmove) is lazy.
+//
+// Usage contract: after every feed()/commit() the caller MUST drain next() until it returns false
+// before feeding more, otherwise the scratch can fill up. A feed() that does not fit is a sticky
+// ScratchTooSmall error (nothing is partially copied). Oversize messages of an UNKNOWN type
+// (24 + len > scratch size, len <= max_payload) are skipped without buffering their payload;
+// oversize messages of a known type are ScratchTooSmall; len > max_payload is PayloadTooLarge.
 class StreamReassembler {
   public:
     explicit StreamReassembler(std::span<uint8_t> scratch,
@@ -105,7 +111,14 @@ class StreamReassembler {
 
     // Copies bytes into the scratch. Sets ScratchTooSmall if they cannot fit.
     void feed(std::span<const uint8_t> bytes) noexcept {
-        if (error_ != ProtoError::None || bytes.empty())
+        if (error_ != ProtoError::None)
+            return;
+        if (discard_ != 0) {
+            std::size_t d = bytes.size() < discard_ ? bytes.size() : discard_;
+            discard_ -= d;
+            bytes = bytes.subspan(d);
+        }
+        if (bytes.empty())
             return;
         if (bytes.size() > buf_.size() - wr_)
             compact();
@@ -127,8 +140,23 @@ class StreamReassembler {
 
     // Marks n bytes of the last write_area() as received.
     void commit(std::size_t n) noexcept {
+        if (error_ != ProtoError::None)
+            return;
         std::size_t room = buf_.size() - wr_;
-        wr_ += n < room ? n : room;
+        n = n < room ? n : room;
+        if (discard_ != 0) {
+            // The buffer is empty while discarding: drop the head of the new bytes and move the
+            // rest (the start of the next message) to the front.
+            std::size_t d = n < discard_ ? n : discard_;
+            discard_ -= d;
+            std::size_t rest = n - d;
+            if (rest != 0)
+                std::memmove(buf_.data(), buf_.data() + wr_ + d, rest);
+            rd_ = 0;
+            wr_ = rest;
+            return;
+        }
+        wr_ += n;
     }
 
     // Payload span points into scratch; valid until the next feed/commit/next/write_area.
@@ -150,8 +178,19 @@ class StreamReassembler {
             }
             std::size_t total = MAYA_HEADER_SIZE + static_cast<std::size_t>(h.len);
             if (total > buf_.size()) {
-                error_ = ProtoError::ScratchTooSmall;
-                return false;
+                if (is_known_type(h.type)) {
+                    error_ = ProtoError::ScratchTooSmall;
+                    return false;
+                }
+                // Oversize unknown type: drop header, then discard the payload as it arrives.
+                ++skipped_unknown_;
+                std::size_t have = avail - MAYA_HEADER_SIZE;
+                std::size_t d = have < h.len ? have : static_cast<std::size_t>(h.len);
+                discard_ = static_cast<std::size_t>(h.len) - d;
+                rd_ += MAYA_HEADER_SIZE + d;
+                if (rd_ == wr_)
+                    rd_ = wr_ = 0;
+                continue;
             }
             if (avail < total)
                 return false;
@@ -188,6 +227,7 @@ class StreamReassembler {
     std::size_t wr_ = 0;
     ProtoError error_ = ProtoError::None;
     uint64_t skipped_unknown_ = 0;
+    std::size_t discard_ = 0; // payload bytes of an oversize unknown message still to drop
 };
 
 } // namespace maya::proto

@@ -74,7 +74,7 @@ FourCC değerleri: `hvc1` (HEVC), `av01` (AV1), `avc1` (AVC). İlk bayt en düş
 | `link_class` | u8 | 19 | 0 = USB 2.0, 1 = USB 3; yalnızca bilgi (S04 kararı, v1'e eklenen tek alan) |
 
 ### `MayaCursorShape` (12 B + piksel)
-`shape_id` u32 @0, `w` u16 @4, `h` u16 @6, `hot_x` i16 @8, `hot_y` i16 @10. Ardından `w·h·4` bayt ARGB8888 (premultiplied değil; bellekte B,G,R,A sırası, yani u32 little-endian `0xAARRGGBB`). Payload uzunluğu `12 + w·h·4` olmalıdır.
+`shape_id` u32 @0, `w` u16 @4, `h` u16 @6, `hot_x` i16 @8, `hot_y` i16 @10. Ardından `w·h·4` bayt ARGB8888 (premultiplied değil; bellekte B,G,R,A sırası, yani u32 little-endian `0xAARRGGBB`). Payload uzunluğu `12 + w·h·4` olmalıdır. Piksel baytları bellekte B,G,R,A sırasındadır: Android tarafı kanalları takas etmeli (swizzle) veya BGRA olarak yüklemelidir (`GL_BGRA_EXT`).
 
 ### `MayaCursorPos` (16 B)
 `shape_id` u32 @0, `x` i32 @4, `y` i32 @8, `visible` u8 @12, `pad[3]` @13. Koordinatlar `logical` masaüstü pikselidir.
@@ -89,7 +89,7 @@ FourCC değerleri: `hvc1` (HEVC), `av01` (AV1), `avc1` (AVC). İlk bayt en düş
 `reason` u32 @0: 1 = `MAYA_IDR_REASON_DECODER_ERROR`, 2 = `_START`, 3 = `_CONFIG_CHANGE`.
 
 ### `MayaBye` (4 B)
-`reason` u32 @0. Tanımlı değerler: 0 = normal kapanış, 1 = sürüm uyuşmazlığı, 2 = iç hata.
+`reason` u32 @0. Tanımlı değerler: `MAYA_BYE_REASON_NORMAL` (0) = normal kapanış, `MAYA_BYE_REASON_VERSION` (1) = sürüm uyuşmazlığı, `MAYA_BYE_REASON_INTERNAL` (2) = iç hata (ör. protokol hatası).
 
 ### `MayaStats` (1064 B)
 `interval_ms`, `frames_recv`, `frames_decoded`, `frames_rendered`, `frames_dropped`, `decode_us_p50`, `decode_us_p95`, `render_us_p50`, `render_us_p95`, `n_samples` (hepsi u32, offset 0, 4, …, 36), ardından `samples[32]` @40.
@@ -130,6 +130,10 @@ Host zamanı = tablet zamanı − `offset`. En düşük RTT'li örnek tercih edi
 
 ## Hata davranışı
 - **Bilinmeyen tip** (geçerli başlık, bilinmeyen tip değeri): payload'ı tümüyle okunup atlanır, mesaj yok sayılır (ileri uyumluluk). `StreamReassembler::skipped_unknown()` sayar.
+- **Boyutu scratch'ten büyük bilinmeyen tip** (`24 + len` > scratch, `len` <= `max_payload`): reassembler payload'ı tamponlamadan atlar (kalan baytlar gelirken düşürülür), `skipped_unknown()` artar, akış normal devam eder. Bilinen tip aynı durumda `ScratchTooSmall`'dir.
+- **Kısa HELLO/CONFIG** (payload < `sizeof`): protokol hatasıdır; alıcı `BYE` (`MAYA_BYE_REASON_INTERNAL`) gönderip bağlantıyı kapatır.
+- **Dizi sınırları:** alıcı indekslemeden önce `n_samples` ≤ 32, `n_refresh` ≤ 8, `n_codecs` ≤ 8 değerlerine kırpma (clamp) yapmak ZORUNDADIR.
+- **Çağıran kuralı:** her `feed()`/`commit()` sonrası `next()` false dönene dek çekilmelidir; `feed()` taşması yapışkan `ScratchTooSmall`'dir.
 - **`len > MAYA_MAX_PAYLOAD`** (veya reassembler'a verilen daha küçük `max_payload`): `PayloadTooLarge`. Bağlantı kapatılır.
 - **Tip 0 (`BadHeader`)**: akış bozuk kabul edilir, bağlantı kapatılır.
 - **`24 + len` scratch'ten büyük**: `ScratchTooSmall`, alıcı hatası; bağlantı kapatılır (taşma olmaz).
@@ -138,6 +142,6 @@ Host zamanı = tablet zamanı − `offset`. En düşük RTT'li örnek tercih edi
 - **CONFIG, oturum ortasında değişirse**: tablet decoder'ı yeniden kurar ve `REQUEST_IDR` (reason 3) gönderir. Host sonraki AU'yu `KEYFRAME | CODEC_CONFIG` ile yollar.
 
 ## Sürümleme kuralı
-- `MAYA_PROTO_VERSION` = 1. `HELLO.proto_version` host'unkiyle eşleşmezse host `BYE` (reason 1) gönderir ve bağlantıyı kapatır.
+- `MAYA_PROTO_VERSION` = 1. `HELLO.proto_version` host'unkiyle eşleşmezse host `BYE` (`MAYA_BYE_REASON_VERSION`) gönderir ve bağlantıyı kapatır.
 - Mevcut alan taşınmaz, silinmez, yeniden anlamlandırılmaz. Yeni alanlar yalnızca yapıların **sonuna eklenir** ve sürüm artırılır. Yeni mesaj tipleri eski taraflarca atlandığı için sürüm artırmak gerektirmez, ancak anlam taşıyorsa artırılır.
 - Alıcı, beklenenden uzun payload'ı kabul eder (ilk `sizeof` baytını okur); kısa payload'ı reddeder.

@@ -150,7 +150,7 @@ void control_loop(int cfd, proto::StreamReassembler &re, uint32_t next_seq, Shar
     auto send_ctl = [&](uint8_t type, const auto &payload) {
         std::array<uint8_t, sizeof payload> buf;
         proto::write_payload(payload, buf);
-        return send_msg(cfd, type, next_seq++, now_us(), 0, buf).ok();
+        return send_msg(cfd, type, next_seq++, now_us(), 0, buf, 65536, &g_stop).ok();
     };
     bool alive = true;
     while (alive && !sh.stop_control.load()) {
@@ -284,7 +284,7 @@ int main(int argc, char **argv) {
         std::strncpy(h.decoder_name, "maya-testrecv", MAYA_DECODER_NAME_LEN - 1);
         std::array<uint8_t, sizeof h> buf;
         proto::write_payload(h, buf);
-        auto r = send_msg(csock, MAYA_MSG_HELLO, ctl_seq++, now_us(), 0, buf);
+        auto r = send_msg(csock, MAYA_MSG_HELLO, ctl_seq++, now_us(), 0, buf, 65536, &g_stop);
         if (!r.ok()) {
             std::fprintf(stderr, "maya-testrecv: HELLO send failed: %s\n",
                          r.error().message.c_str());
@@ -304,7 +304,19 @@ int main(int argc, char **argv) {
             while (cre.next(m)) {
                 if (m.hdr.type == MAYA_MSG_CONFIG) {
                     MayaConfig c;
-                    if (proto::read_payload(m.payload, c)) {
+                    if (!proto::read_payload(m.payload, c)) {
+                        std::fprintf(stderr,
+                                     "maya-testrecv: short CONFIG payload (%zu < %zu bytes)\n",
+                                     m.payload.size(), sizeof(MayaConfig));
+                        MayaBye b{};
+                        b.reason = MAYA_BYE_REASON_INTERNAL;
+                        std::array<uint8_t, sizeof b> bb;
+                        proto::write_payload(b, bb);
+                        (void)send_msg(csock, MAYA_MSG_BYE, ctl_seq++, now_us(), 0, bb, 65536,
+                                       &g_stop);
+                        return 1;
+                    }
+                    {
                         MAYA_LOG(LogLevel::Info, kMod,
                                  "CONFIG session=%u codec=0x%08x enc=%ux%u range=%u link=%u",
                                  c.session_id, c.codec_fourcc, c.enc_w, c.enc_h, c.color_range,

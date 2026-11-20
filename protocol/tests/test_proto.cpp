@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -365,10 +366,85 @@ TEST(Reassembler, ZeroCopyWriteAreaCommit) {
     EXPECT_EQ(r.error(), ProtoError::None);
 }
 
+TEST(Reassembler, CommitAfterErrorIsNoop) {
+    std::vector<uint8_t> scratch(256);
+    StreamReassembler r(scratch);
+    auto bad = encode_header(0, 0, 0, 0, 0); // type 0 -> BadHeader
+    r.feed(bad);
+    MessageView m;
+    EXPECT_FALSE(r.next(m));
+    ASSERT_EQ(r.error(), ProtoError::BadHeader);
+    std::size_t before = r.buffered();
+    r.commit(100);
+    EXPECT_EQ(r.buffered(), before);
+}
+
+TEST(Reassembler, SkipsOversizeUnknownType) {
+    std::vector<uint8_t> big = make_msg(0x55, 1, 10000);
+    std::vector<uint8_t> ping = make_msg(MAYA_MSG_PING, 2, 8);
+    std::vector<uint8_t> all = big;
+    all.insert(all.end(), ping.begin(), ping.end());
+    for (int mode = 0; mode < 2; ++mode) {
+        for (std::size_t chunk : {1u, 7u, 100u, 200u, 255u, 1000u}) {
+            if (mode == 0 && chunk > 200)
+                continue; // feed() must fit the scratch next to a <24 B partial header
+            std::vector<uint8_t> scratch(256);
+            StreamReassembler r(scratch);
+            MessageView m;
+            bool got = false;
+            std::size_t pos = 0;
+            while (pos < all.size()) {
+                std::size_t n = std::min(chunk, all.size() - pos);
+                if (mode == 0) {
+                    r.feed(std::span<const uint8_t>(all).subspan(pos, n));
+                } else {
+                    auto area = r.write_area();
+                    n = std::min(n, area.size());
+                    ASSERT_GT(n, 0u);
+                    std::memcpy(area.data(), all.data() + pos, n);
+                    r.commit(n);
+                }
+                pos += n;
+                while (r.next(m)) {
+                    EXPECT_EQ(m.hdr.type, MAYA_MSG_PING);
+                    got = true;
+                }
+                ASSERT_EQ(r.error(), ProtoError::None) << "mode " << mode << " chunk " << chunk;
+            }
+            EXPECT_TRUE(got) << "mode " << mode << " chunk " << chunk;
+            EXPECT_EQ(r.skipped_unknown(), 1u);
+            EXPECT_EQ(r.buffered(), 0u);
+        }
+    }
+}
+
+TEST(Reassembler, OversizeKnownTypeStillFatalAndTooLargeSticky) {
+    std::vector<uint8_t> scratch(256);
+    StreamReassembler r(scratch, 5000);
+    auto big = make_msg(MAYA_MSG_VIDEO_AU, 1, 1000);
+    r.feed(std::span<const uint8_t>(big).first(100));
+    MessageView m;
+    EXPECT_FALSE(r.next(m));
+    EXPECT_EQ(r.error(), ProtoError::ScratchTooSmall);
+    StreamReassembler r2(scratch, 5000);
+    auto huge = make_msg(0x55, 1, 6000);
+    r2.feed(std::span<const uint8_t>(huge).first(100));
+    EXPECT_FALSE(r2.next(m));
+    EXPECT_EQ(r2.error(), ProtoError::PayloadTooLarge);
+}
+
 TEST(Reassembler, NoAllocationsOnHotPath) {
     std::vector<uint8_t> scratch(8192);
     std::vector<uint8_t> msg = make_msg(MAYA_MSG_VIDEO_AU, 1, 64);
+    std::vector<uint8_t> unk = make_msg(0x55, 3, 40);
+    std::vector<uint8_t> ping = make_msg(MAYA_MSG_PING, 4, 8);
+    std::vector<uint8_t> stream;
+    for (const auto &v : {ping, msg, ping})
+        stream.insert(stream.end(), v.begin(), v.end());
+    std::vector<uint8_t> small_scratch(256);
+    std::vector<uint8_t> big_unk = make_msg(0x55, 5, 1000);
     StreamReassembler r(scratch);
+    StreamReassembler r2(small_scratch);
     volatile uint32_t sink = 0;
 
     std::size_t before = maya_test_alloc_count();
@@ -382,7 +458,50 @@ TEST(Reassembler, NoAllocationsOnHotPath) {
         while (r.next(m))
             sink = sink + static_cast<uint32_t>(m.payload.size());
     }
+    // write_area/commit with partial tails (forces compaction), unknown type, split feeds.
+    for (int i = 0; i < 200; ++i) {
+        std::size_t pos = 0;
+        while (pos < stream.size()) {
+            auto area = r.write_area();
+            ASSERT_FALSE(area.empty());
+            std::size_t n = std::min<std::size_t>({stream.size() - pos, area.size(), 37});
+            std::memcpy(area.data(), stream.data() + pos, n);
+            r.commit(n);
+            pos += n;
+            MessageView m;
+            while (r.next(m))
+                sink = sink + m.hdr.seq;
+        }
+        r.feed(std::span<const uint8_t>(unk).first(30));
+        r.feed(std::span<const uint8_t>(unk).subspan(30));
+        r.feed(std::span<const uint8_t>(msg).first(10));
+        MessageView m;
+        while (r.next(m))
+            sink = sink + 1;
+        r.feed(std::span<const uint8_t>(msg).subspan(10));
+        while (r.next(m))
+            sink = sink + 1;
+        // Oversize unknown message through both paths.
+        for (std::size_t p1 = 0; p1 < big_unk.size(); p1 += 200) {
+            r2.feed(std::span<const uint8_t>(big_unk).subspan(
+                p1, std::min<std::size_t>(200, big_unk.size() - p1)));
+            while (r2.next(m))
+                sink = sink + 1;
+        }
+        std::size_t p2 = 0;
+        while (p2 < big_unk.size()) {
+            auto area = r2.write_area();
+            ASSERT_FALSE(area.empty());
+            std::size_t n = std::min<std::size_t>({big_unk.size() - p2, area.size(), 91});
+            std::memcpy(area.data(), big_unk.data() + p2, n);
+            r2.commit(n);
+            p2 += n;
+            while (r2.next(m))
+                sink = sink + 1;
+        }
+    }
     std::size_t after = maya_test_alloc_count();
     EXPECT_EQ(after - before, 0u);
     EXPECT_EQ(r.error(), ProtoError::None);
+    EXPECT_EQ(r2.error(), ProtoError::None);
 }

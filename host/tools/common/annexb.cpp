@@ -57,6 +57,9 @@ std::vector<AccessUnit> split_aus_hevc(std::span<const uint8_t> d) {
             if (nal.type >= kFirstIrap && nal.type <= kLastIrap)
                 aus.back().irap = true;
         } else if ((nal.type >= kVps && nal.type <= kAud) || nal.type == kPrefixSei) {
+            // AU boundary rule: a parameter set / AUD / prefix SEI that follows a VCL NAL starts a
+            // new AU. This is valid for our encoder output, which never emits parameter sets
+            // mid-picture (between slices of one picture).
             // Start of a new picture's leading chain (unless still in the chain of this AU).
             if (first)
                 start_au(0);

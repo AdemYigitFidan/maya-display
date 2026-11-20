@@ -1,5 +1,7 @@
 #pragma once
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <variant>
@@ -20,23 +22,38 @@ template <class T> class Result {
     explicit operator bool() const noexcept { return ok(); }
 
     T &value() & {
-        assert(ok());
-        return std::get<0>(v_);
+        if (T *p = std::get_if<0>(&v_))
+            return *p;
+        die("Result::value() on error");
     }
     const T &value() const & {
-        assert(ok());
-        return std::get<0>(v_);
+        if (const T *p = std::get_if<0>(&v_))
+            return *p;
+        die("Result::value() on error");
     }
     T &&value() && {
-        assert(ok());
-        return std::get<0>(std::move(v_));
+        if (T *p = std::get_if<0>(&v_))
+            return std::move(*p);
+        die("Result::value() on error");
+    }
+    const T &&value() const && {
+        if (const T *p = std::get_if<0>(&v_))
+            return std::move(*p);
+        die("Result::value() on error");
     }
     const Error &error() const {
-        assert(!ok());
-        return std::get<1>(v_);
+        if (const Error *e = std::get_if<1>(&v_))
+            return *e;
+        die("Result::error() on ok value");
     }
 
   private:
+    [[noreturn]] static void die(const char *msg) {
+        std::fputs(msg, stderr);
+        std::fputc('\n', stderr);
+        std::abort();
+    }
+
     std::variant<T, Error> v_;
 };
 

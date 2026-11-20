@@ -41,3 +41,8 @@ TEST(Result, VoidErr) {
     EXPECT_EQ(r.error().code, 3);
     EXPECT_EQ(r.error().message, "bad");
 }
+
+TEST(ResultDeathTest, ValueOnErrorAborts) {
+    Result<int> r = Err(1, "x");
+    EXPECT_DEATH((void)r.value(), "Result::value\\(\\) on error");
+}
