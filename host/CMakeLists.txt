@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.28)
+project(maya_mirror_host VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(MAYA_SANITIZE "Build with AddressSanitizer + UBSan" OFF)
+
+# --- Shared protocol (INTERFACE target maya_proto, variable MAYA_PROTO_TEST_SOURCES) ---
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../protocol ${CMAKE_BINARY_DIR}/protocol)
+
+# --- System libraries: located only, not linked yet ---
+find_package(PkgConfig REQUIRED)
+foreach(mod libdrm libva libva-drm xcb xcb-randr xcb-xfixes xcb-damage xcb-xinput libudev)
+    string(MAKE_C_IDENTIFIER "${mod}" _id)
+    pkg_check_modules(MAYA_${_id} REQUIRED IMPORTED_TARGET ${mod})
+    message(STATUS "Found ${mod} ${MAYA_${_id}_VERSION}")
+endforeach()
+
+find_package(GTest REQUIRED)
+include(GoogleTest)
+enable_testing()
+
+# --- Warnings / sanitizers ---
+add_library(maya_warnings INTERFACE)
+target_compile_options(maya_warnings INTERFACE
+    -Wall -Wextra -Werror -Wconversion -Wsign-conversion)
+if(MAYA_SANITIZE)
+    target_compile_options(maya_warnings INTERFACE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(maya_warnings INTERFACE -fsanitize=address,undefined)
+endif()
+
+# --- Core library ---
+file(GLOB MAYA_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/common/*.cpp)
+add_library(maya_core STATIC ${MAYA_CORE_SOURCES})
+target_include_directories(maya_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/common)
+target_link_libraries(maya_core PUBLIC maya_proto PRIVATE maya_warnings)
+
+# --- Daemon ---
+add_executable(maya-hostd src/daemon/main.cpp)
+target_compile_definitions(maya-hostd PRIVATE MAYA_VERSION="${PROJECT_VERSION}")
+target_link_libraries(maya-hostd PRIVATE maya_core maya_proto maya_warnings)
+
+# --- Tests ---
+file(GLOB MAYA_UNIT_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_*.cpp)
+add_executable(maya_tests ${MAYA_PROTO_TEST_SOURCES} ${MAYA_UNIT_TESTS})
+target_link_libraries(maya_tests PRIVATE maya_core maya_proto maya_warnings GTest::gtest_main)
+gtest_discover_tests(maya_tests PROPERTIES LABELS unit)
+
+# --- Tools (testsend/testrecv, added in a later task) ---
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/CMakeLists.txt)
+    add_subdirectory(tools)
+endif()
+# Integration tests (added in a later task).
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/CMakeLists.txt)
+    add_subdirectory(tests/integration)
+endif()

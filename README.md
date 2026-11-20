@@ -14,3 +14,13 @@ Lenovo Idea Tab Pro'yu USB kablo ile Ubuntu 24.04 (X11) laptopa **gerçek, geni�
 
 ## Durum
 Faz 0 (fizibilite) — S01: sanal ekran testi.
+
+## Host derleme
+Gereksinimler: GCC 13, CMake 3.28, Ninja, GoogleTest, libdrm/libva/xcb/libudev geliştirme paketleri.
+
+```bash
+cd host
+cmake --preset debug && cmake --build --preset debug && ctest --preset debug       # ASan + UBSan
+cmake --preset release && cmake --build --preset release && ctest --preset release # -O2
+```
+Donanım gerektiren testler `hw` etiketini taşır ve varsayılan test presetlerinde dışlanır. Çalıştırmak için `ctest --test-dir host/build/debug -L hw` (şu an yok).
