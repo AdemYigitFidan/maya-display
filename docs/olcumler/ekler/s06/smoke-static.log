@@ -1,0 +1,37 @@
+UpdateCTestConfiguration  from :/home/vertex/dev/project/maya_mirror/host/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/home/vertex/dev/project/maya_mirror/host/build/debug/DartConfiguration.tcl
+Test project /home/vertex/dev/project/maya_mirror/host/build/debug
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 145
+    Start 145: capture_smoke
+
+145: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_capture_smoke "--idle-seconds" "10" "--scroll-seconds" "10"
+145: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+145: Environment variables: 
+145:  ASAN_OPTIONS=detect_leaks=0
+145: Test timeout computed to be: 180
+145: mode 2944x1840@59.95
+145: output rect 1920,0 2944x1840
+145: 2026-11-26T01:38:32.964 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+145: IDLE 10s: wakeups_idle=0 wakeups_total=0 damage_events=0 vblanks=0
+145: started xterm pid 136775
+145: SCROLL 10s: fb_changes/s=59.82 fb_unique=0 frames_captured=599 capture_errors=0 vblanks=599 damage_events=599
+145: format fourcc=0x34325258 modifier=0x0200000010401b04
+145: stopped
+145: SMOKE PASS
+1/1 Test #145: capture_smoke ....................   Passed   28.95 sec
+
+The following tests passed:
+	capture_smoke
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+hw    =  28.95 sec*proc (1 test)
+
+Total Test time (real) =  28.96 sec

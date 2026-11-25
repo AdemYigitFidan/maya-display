@@ -1,0 +1,164 @@
+UpdateCTestConfiguration  from :/home/vertex/dev/project/maya_mirror/host/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/home/vertex/dev/project/maya_mirror/host/build/debug/DartConfiguration.tcl
+Test project /home/vertex/dev/project/maya_mirror/host/build/debug
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 139
+    Start 139: HwVirtualOutput.EnableDisableFiveCycles
+
+139: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwVirtualOutput.EnableDisableFiveCycles" "--gtest_also_run_disabled_tests"
+139: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+139: Environment variables: 
+139:  ASAN_OPTIONS=detect_leaks=0
+139: Test timeout computed to be: 180
+139: Running main() from ./googletest/src/gtest_main.cc
+139: Note: Google Test filter = HwVirtualOutput.EnableDisableFiveCycles
+139: [==========] Running 1 test from 1 test suite.
+139: [----------] Global test environment set-up.
+139: [----------] 1 test from HwVirtualOutput
+139: [ RUN      ] HwVirtualOutput.EnableDisableFiveCycles
+139: [       OK ] HwVirtualOutput.EnableDisableFiveCycles (1643 ms)
+139: [----------] 1 test from HwVirtualOutput (1643 ms total)
+139: 
+139: [----------] Global test environment tear-down
+139: [==========] 1 test from 1 test suite ran. (1644 ms total)
+139: [  PASSED  ] 1 test.
+1/7 Test #139: HwVirtualOutput.EnableDisableFiveCycles ...........   Passed    1.69 sec
+test 140
+    Start 140: HwVirtualOutput.CaptureAfterDisableFailsCleanly
+
+140: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwVirtualOutput.CaptureAfterDisableFailsCleanly" "--gtest_also_run_disabled_tests"
+140: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+140: Environment variables: 
+140:  ASAN_OPTIONS=detect_leaks=0
+140: Test timeout computed to be: 180
+140: Running main() from ./googletest/src/gtest_main.cc
+140: Note: Google Test filter = HwVirtualOutput.CaptureAfterDisableFailsCleanly
+140: [==========] Running 1 test from 1 test suite.
+140: [----------] Global test environment set-up.
+140: [----------] 1 test from HwVirtualOutput
+140: [ RUN      ] HwVirtualOutput.CaptureAfterDisableFailsCleanly
+140: capture after disable: errno 2: plane has no framebuffer
+140: [       OK ] HwVirtualOutput.CaptureAfterDisableFailsCleanly (1778 ms)
+140: [----------] 1 test from HwVirtualOutput (1778 ms total)
+140: 
+140: [----------] Global test environment tear-down
+140: [==========] 1 test from 1 test suite ran. (1779 ms total)
+140: [  PASSED  ] 1 test.
+2/7 Test #140: HwVirtualOutput.CaptureAfterDisableFailsCleanly ...   Passed    1.79 sec
+test 141
+    Start 141: HwCapture.FbSizeEqualsModeWithTearFree
+
+141: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwCapture.FbSizeEqualsModeWithTearFree" "--gtest_also_run_disabled_tests"
+141: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+141: Environment variables: 
+141:  ASAN_OPTIONS=detect_leaks=0
+141: Test timeout computed to be: 180
+141: Running main() from ./googletest/src/gtest_main.cc
+141: Note: Google Test filter = HwCapture.FbSizeEqualsModeWithTearFree
+141: [==========] Running 1 test from 1 test suite.
+141: [----------] Global test environment set-up.
+141: [----------] 1 test from HwCapture
+141: [ RUN      ] HwCapture.FbSizeEqualsModeWithTearFree
+141: fourcc=0x34325258 modifier=0x0200000010401b04 (expected XR24 0x34325258, 0x0200000010401b04)
+141: [       OK ] HwCapture.FbSizeEqualsModeWithTearFree (1780 ms)
+141: [----------] 1 test from HwCapture (1780 ms total)
+141: 
+141: [----------] Global test environment tear-down
+141: [==========] 1 test from 1 test suite ran. (1780 ms total)
+141: [  PASSED  ] 1 test.
+3/7 Test #141: HwCapture.FbSizeEqualsModeWithTearFree ............   Passed    1.79 sec
+test 142
+    Start 142: HwCapture.TearFreeToggleInvalidatesCache
+
+142: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwCapture.TearFreeToggleInvalidatesCache" "--gtest_also_run_disabled_tests"
+142: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+142: Environment variables: 
+142:  ASAN_OPTIONS=detect_leaks=0
+142: Test timeout computed to be: 180
+142: Running main() from ./googletest/src/gtest_main.cc
+142: Note: Google Test filter = HwCapture.TearFreeToggleInvalidatesCache
+142: [==========] Running 1 test from 1 test suite.
+142: [----------] Global test environment set-up.
+142: [----------] 1 test from HwCapture
+142: [ RUN      ] HwCapture.TearFreeToggleInvalidatesCache
+142: [       OK ] HwCapture.TearFreeToggleInvalidatesCache (3928 ms)
+142: [----------] 1 test from HwCapture (3928 ms total)
+142: 
+142: [----------] Global test environment tear-down
+142: [==========] 1 test from 1 test suite ran. (3928 ms total)
+142: [  PASSED  ] 1 test.
+4/7 Test #142: HwCapture.TearFreeToggleInvalidatesCache ..........   Passed    3.94 sec
+test 143
+    Start 143: HwCapture.RejectsMultiPlaneFbWhenTearFreeOff
+
+143: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwCapture.RejectsMultiPlaneFbWhenTearFreeOff" "--gtest_also_run_disabled_tests"
+143: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+143: Environment variables: 
+143:  ASAN_OPTIONS=detect_leaks=0
+143: Test timeout computed to be: 180
+143: Running main() from ./googletest/src/gtest_main.cc
+143: Note: Google Test filter = HwCapture.RejectsMultiPlaneFbWhenTearFreeOff
+143: [==========] Running 1 test from 1 test suite.
+143: [----------] Global test environment set-up.
+143: [----------] 1 test from HwCapture
+143: [ RUN      ] HwCapture.RejectsMultiPlaneFbWhenTearFreeOff
+143: TearFree off -> multi-plane framebuffer (modifier 0x200000010437b04): TearFree must be on
+143: [       OK ] HwCapture.RejectsMultiPlaneFbWhenTearFreeOff (4879 ms)
+143: [----------] 1 test from HwCapture (4879 ms total)
+143: 
+143: [----------] Global test environment tear-down
+143: [==========] 1 test from 1 test suite ran. (4879 ms total)
+143: [  PASSED  ] 1 test.
+5/7 Test #143: HwCapture.RejectsMultiPlaneFbWhenTearFreeOff ......   Passed    4.89 sec
+test 144
+    Start 144: HwCapture.NoFdLeak1000Captures
+
+144: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_hw_tests "--gtest_filter=HwCapture.NoFdLeak1000Captures" "--gtest_also_run_disabled_tests"
+144: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+144: Environment variables: 
+144:  ASAN_OPTIONS=detect_leaks=0
+144: Test timeout computed to be: 180
+144: Running main() from ./googletest/src/gtest_main.cc
+144: Note: Google Test filter = HwCapture.NoFdLeak1000Captures
+144: [==========] Running 1 test from 1 test suite.
+144: [----------] Global test environment set-up.
+144: [----------] 1 test from HwCapture
+144: [ RUN      ] HwCapture.NoFdLeak1000Captures
+144: fds base=9 end=9 gem first=1 max=1
+144: [       OK ] HwCapture.NoFdLeak1000Captures (1788 ms)
+144: [----------] 1 test from HwCapture (1788 ms total)
+144: 
+144: [----------] Global test environment tear-down
+144: [==========] 1 test from 1 test suite ran. (1788 ms total)
+144: [  PASSED  ] 1 test.
+6/7 Test #144: HwCapture.NoFdLeak1000Captures ....................   Passed    1.80 sec
+test 145
+    Start 145: capture_smoke
+
+145: Test command: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw/maya_capture_smoke "--idle-seconds" "10" "--scroll-seconds" "10"
+145: Working Directory: /home/vertex/dev/project/maya_mirror/host/build/debug/tests/hw
+145: Environment variables: 
+145:  ASAN_OPTIONS=detect_leaks=0
+145: Test timeout computed to be: 180
+145: mode 2944x1840@59.95
+145: output rect 1920,0 2944x1840
+145: 2026-11-26T01:48:19.990 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+145: IDLE 10s: wakeups_idle=0 wakeups_total=0 damage_events=0 vblanks=0
+145: started xterm pid 144722
+145: SCROLL 10s: fb_changes/s=59.91 fb_unique=2 frames_captured=599 capture_errors=0 vblanks=600 damage_events=600
+145: format fourcc=0x34325258 modifier=0x0200000010401b04
+145: stopped
+145: SMOKE PASS
+7/7 Test #145: capture_smoke .....................................   Passed   25.83 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Label Time Summary:
+hw    =  41.74 sec*proc (7 tests)
+
+Total Test time (real) =  41.75 sec

@@ -6,7 +6,7 @@ Android tableti (Lenovo Idea Tab Pro) USB üzerinden Ubuntu 24.04 (X11) laptopa 
 
 ## Mevcut durum
 - **Faz 1 tamamlandı:** mimari ve stack kararları (`karar.md`) + oturum planı (`sessions/`).
-- **Faz 0 kapandı** (G1–G13, `karar.md` §6 Sonuç sütunu). **Sıradaki: S05** (protokol + host iskeleti).
+- **Faz 0 kapandı** (G1–G13). S05 ✅, S06 ✅. **Sıradaki: S07**; S09 paralel yürüyor (worktree `../maya_mirror-s09`, cihaz adımları tablet bekliyor). Güncel durum: `sessions/ilerleme.md`.
 
 ## Oturum düzeni (HER PROMPT'TA GEÇERLİ)
 - Proje 14 oturumda (+ koşullu S15) yapılır. Oturum prompt'ları `sessions/SNN-*.txt` dosyalarındadır.

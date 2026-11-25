@@ -13,10 +13,10 @@
 | S03 | Tablet fizibilitesi (G6, G8, G9, G10) | ✅ | 2026-11-19 | 6/6 | 4 kapı GEÇTİ (G6 koşullu: decode ≈10/13 ms). HEVC + .lowlatency, full range, 120 Hz |
 | S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ✅ | 2026-11-19 | 7/7 | **M0 ✅.** USB 2.0'da ölçüldü: adb birincil, AOA elendi, USB 2 RC profili. USB 3 tekrarı S13 |
 | S05 | Protokol + host iskeleti | ✅ | 2026-11-20 | 6/6 | maya-proto v1, host iskeleti, testsend/testrecv. 68/68 test (debug ASan/UBSan + release) |
-| S06 | Host: sanal çıkış + yakalama + kare saati | ⏳ | | | |
+| S06 | Host: sanal çıkış + yakalama + kare saati | ✅ | 2026-11-26 | 5/5 | hw 7/7: boşta 0 uyanış, kaydırma 59.91 FB/s, fb_unique 2, sızıntı yok. 138 birim test |
 | S07 | Host: renk + kodlama + hız kontrolü | ⏳ | | | |
 | S08 | Host: taşıma + kontrol + imleç | ⏳ | | | |
-| S09 | Android istemci çekirdeği | ⏳ | | | |
+| S09 | Android istemci çekirdeği | 🔄 | | | Paralel, worktree `../maya_mirror-s09` dalı `s09-android`. Task 1–10 kodu ✅ incelendi; cihaz adımları (T8 Step 4, T10 Step 2/4, T11) tablet bekliyor |
 | S10 | Uçtan uca entegrasyon + KPI-r1 | ⏳ | | | |
 | S11 | Yaşam döngüsü otomasyonu | ⏳ | | | |
 | S12 | Büyütme | ⏳ | | | |
@@ -46,7 +46,9 @@
 | RC bağlantı profili | USB 2: P ≤ max(48, 96·r) KB, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20·r) Mbps. USB 3: P ≤ max(125, 250·r) KB, IDR 2 MB, iyileştirme 1 MB, max(20, 40·r) Mbps | S04 |
 | Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
 | VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
-| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool`. S05: `libxcb-randr0-dev`, `libxcb-xfixes0-dev`, `libxcb-damage0-dev`, `libxcb-xinput-dev` | Her oturum |
+| Yakalama API'si (S06) | `DrmDevice::open_amd_with_connector("DP-5")` → `resolve()` (yalnızca çıkış **açıldıktan sonra**) → `KmsPlaneCapture` → `FrameLoop` (epoll: XDamage + vblank + eventfd). `on_frame` dmabuf fd'si yalnızca çağrı süresince geçerli; TearFree buffer ~2 flip sonra yeniden yazılır | S06 |
+| Geliştirme yetkileri (S06) | Kullanıcı `video` grubunda (geri alma `sudo gpasswd -d $USER video`). udev taslak kuralı `/etc/udev/rules.d/70-maya-mirror.rules` (geri alma: `sudo rm` + `udevadm control --reload`). hw ikilileri: `host/scripts/dev-setcap.sh host/build/debug/tests/hw` (her derlemede tekrar). hw testleri `ctest --preset debug-hw`, `sg video -c` ile ve **durağan masaüstünde** | S06 |
+| Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool`. S05: `libxcb-randr0-dev`, `libxcb-xfixes0-dev`, `libxcb-damage0-dev`, `libxcb-xinput-dev`. S06: `shellcheck` | Her oturum |
 
 ## Oturum Kayıtları
 
@@ -71,6 +73,31 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S06 — Host: sanal çıkış + KMS plane yakalama + kare saati — 2026-11-26 — ✅
+**Yapılanlar:**
+- Plan: `docs/superpowers/plans/2026-11-25-s06-cikis-yakalama-saat.md`. Uygulama subagent-driven (Sonnet uygulayıcı + Sonnet inceleyici, görev başına), S09 ile paralel.
+- Kod (`host/src`): `common/drm_device` (AMD kartı vendor 0x1002 ile dinamik, UNIVERSAL_PLANES+ATOMIC), `capture/{fb_cache,kms_plane_capture}` (kopyasız dmabuf, GEM handle hemen kapanır, çok düzlemli FB → ENOTSUP, SRC_* prop id'leri bir kez çözülür), `output/{randr,randr_xcb,virtual_output}` (aç: sysfs `on`; kapat: RandR off → sysfs `off`), `clock/{frame_pacer,vblank_util,log_throttle,frame_loop}`.
+- Testler: 138 birim (debug ASan/UBSan + release), 7 hw (`ctest --preset debug-hw`). Betikler: `host/scripts/{dev-setcap.sh,gen_activity.sh}`, `host/packaging/udev/70-maya-mirror.rules` (taslak).
+- Ölçüm: `docs/olcumler/S06-capture-smoke.md` (hw 7/7; boşta 0 uyanış; kaydırma 59.91 FB/s; fb_unique 2; fd 9→9, GEM max 1).
+
+**Kararlar (oturum içi, kod düzeyi):**
+- R1: XDamage her olayda hemen `subtract`; Aktifken hasar iyileştirme zamanlayıcısını sıfırlar (son güncellemenin kaybolmaması için).
+- R4: `FramePacer::on_capture_failed` — başarısız yakalamada IDR/iyileştirme kaybolmaz. DRM fd `O_NONBLOCK`; 8 boş uyanış → ENODEV.
+- `wakeups_idle` = Idle'da uyanıp Idle kalan uyanışlar. `set_sender_busy`/`request_idr` döngü iş parçacığından çağrılırsa senkron uygulanır.
+- İki xcb bağlantısı: VirtualOutput istek/cevap, FrameLoop olaylar.
+
+**Sistem değişiklikleri (onaylı, geri alma yazılı):** `video` grubu, udev taslak kuralı, `shellcheck` (apt), `edid_firmware` çalışma zamanında yeniden yazıldı (reboot sonrası boş geliyordu), hw ikililerine setcap.
+
+**Açık sorunlar / sonraki oturumlara aktarılanlar:**
+- S07: VPP, dmabuf'tan `on_frame` içinde gönderilmeli (veya fd `dup`). `apply_sync` hata dönüşleri yutuluyor (küçük).
+- S08: `on_randr_event` yakalama iş parçacığında bloklayan X sorgusu yapıyor → işçi iş parçacığına taşı (`GetScreenResourcesCurrent`). Her `enable()` sonrası KMS yolu yeniden çözülüp capture/loop yeniden kurulmalı; `disable()` öncesi döngü durdurulmalı. `enable()` TearFree açmıyor (S08 açmalı). K-14 yolu (busy, catch-up, IDR, Refinement) için hw testi eklenmeli. XFixes imleci premultiplied → protokol premultiplied değil, host dönüştürmeli.
+- S11: `edid_firmware` kalıcılığı (reboot'ta boş). udev kuralı kesinleşecek. Küçük temizlikler (çift GetResources, xcb hata olaylarının loglanması, smoke sinyal sonrası kaydırma bloğu).
+- S05 `roundtrip` testi ağır paralel derleme altında iki kez zaman aşımına düştü; tek başına geçiyor. S06 ile ilgisiz.
+
+**Bir sonraki oturuma notlar:**
+- Reboot sonrası hw testlerinden önce: `echo 'DP-5:edid/maya-ideatabpro.bin' | sudo tee /sys/module/drm/parameters/edid_firmware` (kullanıcı onayıyla).
+- Sıradaki: `sessions/S07-host-renk-kodlama-hiz-kontrolu.txt`. S09 cihaz adımları tablet bağlanınca tamamlanacak.
 
 ### S05 — Protokol + host iskeleti + test araçları — 2026-11-20 — ✅
 **Yapılanlar:**
