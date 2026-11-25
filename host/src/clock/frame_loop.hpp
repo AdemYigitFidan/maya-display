@@ -56,7 +56,10 @@ class FrameLoop {
 
   Result<void> start();
   // Wakes the loop, joins the thread and returns the loop's exit status
-  // (an error if it died on its own, e.g. EPIPE / ETIMEDOUT).
+  // (an error if it died on its own, e.g. EPIPE / ETIMEDOUT / ENODEV).
+  // Called from inside a callback (loop thread) it only requests the stop and
+  // returns Ok(); the loop exits after the callback returns and the thread is
+  // joined by a later stop() from another thread or by the destructor.
   Result<void> stop();
 
   void set_sender_busy(bool busy);  // thread-safe

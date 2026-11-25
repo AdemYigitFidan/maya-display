@@ -29,6 +29,9 @@ class FramePacer {
   PacerAction on_vblank(uint64_t t_us, bool fb_changed);
   PacerAction on_sender_busy(bool busy);
   PacerAction on_idr_requested();
+  // The capture requested by an earlier action failed: restore the consumed
+  // IDR request / dirty flag so the frame is retried (re-activates from Idle).
+  PacerAction on_capture_failed(FrameKind kind, bool force_idr, uint64_t t_us);
   PacerState state() const { return state_; }
 
  private:

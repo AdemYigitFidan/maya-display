@@ -254,3 +254,42 @@ TEST(FramePacer, IdleBusyIdrThenDamageThenUnbusy) {
   EXPECT_EQ(*a.capture, FrameKind::Normal);
   EXPECT_TRUE(a.force_idr);
 }
+
+TEST(FramePacer, FailedIdrCaptureIsRetried) {
+  FramePacer p;
+  auto a = p.on_idr_requested();
+  ASSERT_TRUE(a.capture);
+  ASSERT_TRUE(a.force_idr);
+  auto r = p.on_capture_failed(*a.capture, a.force_idr, 1000);
+  EXPECT_TRUE(r.arm_vblank);
+  EXPECT_EQ(p.state(), PacerState::Active);
+  auto v = p.on_vblank(1000 + kVb, false);
+  ASSERT_TRUE(v.capture);
+  EXPECT_TRUE(v.force_idr);
+}
+
+TEST(FramePacer, FailedRefinementReturnsToActive) {
+  FramePacer p;
+  p.on_damage(0);
+  auto a = p.on_vblank(kRefine + 1, false);
+  ASSERT_TRUE(a.capture);
+  ASSERT_EQ(*a.capture, FrameKind::Refinement);
+  ASSERT_EQ(p.state(), PacerState::Idle);
+  auto r = p.on_capture_failed(*a.capture, a.force_idr, kRefine + 1);
+  EXPECT_TRUE(r.arm_vblank);
+  EXPECT_EQ(p.state(), PacerState::Active);
+  auto v = p.on_vblank(kRefine + 1 + kVb, false);
+  ASSERT_TRUE(v.capture);
+}
+
+TEST(FramePacer, FailedNormalCaptureRetriesNextVblank) {
+  FramePacer p;
+  p.on_damage(0);
+  auto a = p.on_vblank(kVb, true);
+  ASSERT_TRUE(a.capture);
+  auto r = p.on_capture_failed(*a.capture, a.force_idr, kVb);
+  EXPECT_TRUE(empty(r));
+  auto v = p.on_vblank(2 * kVb, false);
+  ASSERT_TRUE(v.capture);
+  EXPECT_EQ(*v.capture, FrameKind::Normal);
+}

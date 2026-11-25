@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/eventfd.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -137,6 +138,7 @@ Result<void> FrameLoop::stop() {
   stop_.store(true);
   uint64_t one = 1;
   (void)!::write(wake_fd_.get(), &one, sizeof one);
+  if (std::this_thread::get_id() == thread_.get_id()) return Ok();  // called from a callback
   if (thread_.joinable()) thread_.join();
   started_ = false;
   return exit_status_;
@@ -248,6 +250,7 @@ void FrameLoop::note_state() {
 }
 
 Result<void> FrameLoop::apply(const PacerAction& a, uint64_t t_us) {
+  bool failed = false;
   if (a.capture) {
     auto f = capture_.capture_current(t_us);
     if (f) {
@@ -259,12 +262,19 @@ Result<void> FrameLoop::apply(const PacerAction& a, uint64_t t_us) {
       c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
       MAYA_LOG(LogLevel::Warn, "frame_loop", "capture failed: %s (%d)",
                f.error().message.c_str(), f.error().code);
+      failed = true;
     }
   }
   if (a.disarm_vblank) {
     disarm_vblank();
   } else if (a.arm_vblank) {
     want_vblank_ = true;
+  }
+  if (failed) {
+    // Give the consumed IDR/refinement request back to the pacer; it may
+    // re-activate from Idle, in which case vblank delivery is wanted again.
+    PacerAction r = pacer_.on_capture_failed(*a.capture, a.force_idr, t_us);
+    if (r.arm_vblank) want_vblank_ = true;
   }
   note_state();
   return Ok();
@@ -291,6 +301,9 @@ Result<void> FrameLoop::handle_drm() {
   ctx.version = 2;
   ctx.vblank_handler = &FrameLoop::vblank_cb;
   got_vblank_ = false;
+  int avail = 0;
+  if (::ioctl(dev_.fd(), FIONREAD, &avail) == 0 && avail == 0)
+    return Err(ENODEV, "DRM fd readable but empty (device gone)");
   if (drmHandleEvent(dev_.fd(), &ctx) < 0) {
     int e = errno;
     if (e != EAGAIN && e != EINTR)
@@ -401,6 +414,8 @@ Result<void> FrameLoop::run() {
       uint64_t tag = evs[i].data.u64;
       if (tag == kTagXcb && (evs[i].events & (EPOLLHUP | EPOLLERR)))
         return Err(EPIPE, "xcb connection hung up");
+      if (tag == kTagDrm && (evs[i].events & (EPOLLHUP | EPOLLERR)))
+        return Err(ENODEV, "DRM fd hung up");
       Result<void> r = Ok();
       switch (tag) {
         case kTagXcb: r = handle_xcb(); break;

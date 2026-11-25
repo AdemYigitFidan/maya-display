@@ -61,4 +61,16 @@ PacerAction FramePacer::on_idr_requested() {
   return {};
 }
 
+PacerAction FramePacer::on_capture_failed(FrameKind, bool force_idr, uint64_t t_us) {
+  PacerAction a;
+  if (force_idr) pending_idr_ = true;
+  dirty_ = true;  // next vblank captures even if the FB id did not change
+  if (state_ == PacerState::Idle) {
+    state_ = PacerState::Active;
+    last_change_us_ = t_us;
+    a.arm_vblank = true;
+  }
+  return a;
+}
+
 }  // namespace maya
