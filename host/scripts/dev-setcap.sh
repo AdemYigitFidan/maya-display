@@ -35,15 +35,22 @@ for name in "$@"; do
 done
 
 caps="cap_sys_admin,cap_sys_nice+ep"
+# setcap wants the capability text before EACH file.
+set_args=()
+undo_args=()
+for p in "${paths[@]}"; do
+  set_args+=("${caps}" "${p}")
+  undo_args+=("-r" "${p}")
+done
 echo "About to run:"
-echo "  sudo setcap ${caps} ${paths[*]}"
+echo "  sudo setcap ${set_args[*]}"
 echo "Undo with:"
-echo "  sudo setcap -r ${paths[*]}"
+echo "  sudo setcap ${undo_args[*]}"
 read -r -p "Proceed? [y/N] " answer
 if [[ "${answer}" != "y" && "${answer}" != "Y" ]]; then
   echo "aborted." >&2
   exit 1
 fi
 
-sudo setcap "${caps}" "${paths[@]}"
+sudo setcap "${set_args[@]}"
 getcap "${paths[@]}"
