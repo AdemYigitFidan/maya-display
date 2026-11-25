@@ -6,6 +6,9 @@
 #   xrandr --output DisplayPort-4 --off
 #   echo off > /sys/class/drm/cardN-DP-5/status     (cardN = AMD card, vendor 0x1002)
 # Every hw test starts with a best-effort disable() so the next run begins from a known state. They need CAP_SYS_ADMIN (host/scripts/dev-setcap.sh).
+# LeakSanitizer is disabled for the hw tests: setcap'd binaries are non-dumpable, so LSan's
+# StopTheWorld fails ("does not work under ptrace") and turns the exit code non-zero.
+# ASan/UBSan stay active; fd/GEM leaks are covered by HwCapture.NoFdLeak1000Captures.
 add_executable(maya_capture_smoke capture_smoke.cpp)
 target_compile_definitions(maya_capture_smoke PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
@@ -14,7 +17,9 @@ target_link_libraries(maya_capture_smoke PRIVATE maya_hw maya_core maya_proto ma
 add_executable(maya_hw_tests test_hw.cpp)
 target_link_libraries(maya_hw_tests PRIVATE maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_hw_tests DISCOVERY_MODE PRE_TEST
-    PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output)
+    PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output
+                    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 
 add_test(NAME capture_smoke COMMAND maya_capture_smoke --idle-seconds 10 --scroll-seconds 10)
-set_tests_properties(capture_smoke PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output)
+set_tests_properties(capture_smoke PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output
+                    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")

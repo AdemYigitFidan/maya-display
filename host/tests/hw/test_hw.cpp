@@ -32,6 +32,8 @@ class HwFixture : public ::testing::Test {
         auto t = env->out->set_tearfree(true);
         EXPECT_TRUE(t.ok()) << (t.ok() ? "" : t.error().message);
         std::this_thread::sleep_for(1500ms);
+        auto rp = env->resolve_path(); // only valid once the output is active
+        EXPECT_TRUE(rp.ok()) << (rp.ok() ? "" : rp.error().message);
         auto m = env->out->current_mode();
         EXPECT_TRUE(m.ok()) << (m.ok() ? "" : m.error().message);
         return m.ok() ? m.value() : Mode{};

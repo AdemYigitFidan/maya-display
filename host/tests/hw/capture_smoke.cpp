@@ -102,6 +102,10 @@ int run(int idle_s, int scroll_s) {
         return 1;
     }
     nap(1500ms);
+    if (auto rp = env->resolve_path(); !rp.ok()) { // needs an active crtc: after enable()
+        std::printf("SMOKE FAIL: resolve KMS path: %s\n", rp.error().message.c_str());
+        return 1;
+    }
     auto mode = env->out->current_mode();
     if (!mode.ok()) {
         std::printf("SMOKE FAIL: current_mode: %s\n", mode.error().message.c_str());

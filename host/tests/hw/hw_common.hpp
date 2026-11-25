@@ -89,6 +89,15 @@ struct Env {
     std::unique_ptr<VirtualOutput> out;
     std::unique_ptr<OutputGuard> guard;
     std::string status_path;
+
+    // KMS path (needs an ACTIVE crtc): call only after enable().
+    Result<void> resolve_path() {
+        auto p = drm->resolve(connector_name());
+        if (!p.ok())
+            return p.error();
+        path = p.value();
+        return Ok();
+    }
 };
 
 inline Result<std::unique_ptr<Env>> open_all() {
@@ -106,11 +115,6 @@ inline Result<std::unique_ptr<Env>> open_all() {
     if (!d.ok())
         return d.error();
     env->drm = std::make_unique<DrmDevice>(std::move(d).value());
-
-    auto p = env->drm->resolve(conn);
-    if (!p.ok())
-        return p.error();
-    env->path = p.value();
 
     env->status_path = env->drm->sysfs_card_path() + "-" + conn + "/status";
     if (::access(env->status_path.c_str(), W_OK) != 0)
