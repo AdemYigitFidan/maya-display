@@ -252,6 +252,7 @@ int run(int idle_s, int scroll_s) {
 } // namespace maya
 
 int main(int argc, char **argv) {
+    std::setvbuf(stdout, nullptr, _IOLBF, 0); // keep numbers even if the process dies abruptly
     struct sigaction sa {};
     sa.sa_handler = maya::on_signal; // no SA_RESTART: nap() polls g_stop
     sigemptyset(&sa.sa_mask);
@@ -272,5 +273,6 @@ int main(int argc, char **argv) {
         return 2;
     const int rc = maya::run(idle_s, scroll_s);
     std::printf("SMOKE %s\n", rc == 0 ? "PASS" : "FAIL");
+    std::fflush(stdout);
     return rc;
 }

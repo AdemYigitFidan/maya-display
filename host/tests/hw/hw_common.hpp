@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <utility>
@@ -111,6 +112,23 @@ inline Result<std::unique_ptr<Env>> open_all() {
         return Err(ECONNREFUSED, "cannot open second X connection");
 
     const std::string conn = connector_name();
+    {
+        // The tablet EDID is loaded through this runtime (non-persistent) parameter; without
+        // it the emulated sink only offers the 640x480 fallback mode.
+        std::ifstream f("/sys/module/drm/parameters/edid_firmware");
+        std::string v;
+        std::getline(f, v);
+        if (v.find(conn) == std::string::npos)
+            return Err(ENOENT,
+                       "drm.edid_firmware (currently '" + v + "') does not mention " + conn +
+                           ": the virtual output would only offer 640x480. It is reset at every "
+                           "boot. Fix (needs root, user approval): echo "
+                           "'" +
+                           conn +
+                           ":edid/maya-ideatabpro.bin' | sudo tee "
+                           "/sys/module/drm/parameters/edid_firmware   (undo: echo '' | sudo tee "
+                           "the same file)");
+    }
     auto d = DrmDevice::open_amd_with_connector(conn);
     if (!d.ok())
         return d.error();
