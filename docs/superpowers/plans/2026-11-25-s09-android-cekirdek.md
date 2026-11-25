@@ -91,7 +91,7 @@ Tanımlar: `decode_us = t_decoded − t_recv`, `render_us = t_swap − t_decoded
 
 ---
 
-### Görev 1: Gradle iskeleti + native CMake + native-tests iskeleti
+### Task 1: Gradle iskeleti + native CMake + native-tests iskeleti
 
 **Files:**
 - Create: `android/.gitignore`, `android/settings.gradle.kts`, `android/gradle.properties`, `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/*` (hepsi `spikes/S03-probe-app/`'ten kopya; `rootProject.name = "maya-client"`), `android/app/build.gradle.kts`, `android/app/proguard-rules.pro`, `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/cpp/CMakeLists.txt`, `android/app/src/main/cpp/jni_bridge.cpp` (yalnızca `JNI_OnLoad` + log), `android/app/src/main/cpp/log.hpp`, `android/native-tests/CMakeLists.txt`, `android/native-tests/tests/smoke_test.cpp`
@@ -113,7 +113,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 2: `DisplayModeSelector` (TDD, JVM)
+### Task 2: `DisplayModeSelector` (TDD, JVM)
 
 **Files:** Create `android/app/src/main/kotlin/dev/mayamirror/client/DisplayModeSelector.kt`, Test `android/app/src/test/kotlin/dev/mayamirror/client/DisplayModeSelectorTest.kt`
 
@@ -135,7 +135,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 3: `DecoderSelector` + `CapsCollector` + `HelloJson` (TDD, JVM)
+### Task 3: `DecoderSelector` + `CapsCollector` + `HelloJson` (TDD, JVM)
 
 **Files:** Create `DecoderSelector.kt`, `CapsCollector.kt`, `HelloJson.kt` (aynı paket), `app/src/test/resources/hello_caps_golden.json` (yukarıdaki şema örneği, ham dosya); Test `DecoderSelectorTest.kt`, `HelloJsonTest.kt`
 
@@ -154,7 +154,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 4: Çekirdek kapları + `net_reader` (TDD, host'ta GoogleTest)
+### Task 4: Çekirdek kapları + `net_reader` (TDD, host'ta GoogleTest)
 
 **Files:** Create `core/{clock,event,spsc_queue,au_pool}.hpp`, `net_reader.{hpp,cpp}`; Test `native-tests/tests/{containers_test,net_reader_test}.cpp` (+ test içi yardımcı: loopback sunucu)
 
@@ -185,7 +185,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 5: `control_client` + HELLO/JSON, istatistik yapıları (TDD, host'ta)
+### Task 5: `control_client` + HELLO/JSON, istatistik yapıları (TDD, host'ta)
 
 **Files:** Create `core/{hello_caps,latency_window,stats}.hpp`, `control_client.{hpp,cpp}`; Test `native-tests/tests/{hello_caps_test,stats_test,control_client_test}.cpp`
 
@@ -214,7 +214,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 6: `decoder` (async AMediaCodec, kurtarma)
+### Task 6: `decoder` (async AMediaCodec, kurtarma)
 
 **Files:** Create `core/decoder_policy.hpp`, `decoder.{hpp,cpp}`; Test `native-tests/tests/decoder_policy_test.cpp`
 
@@ -235,7 +235,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 7: `renderer` (EGL, AImageReader, OES, imleç)
+### Task 7: `renderer` (EGL, AImageReader, OES, imleç)
 
 **Files:** Create `core/view_math.hpp`, `renderer.{hpp,cpp}`; Test `native-tests/tests/view_math_test.cpp`
 
@@ -266,7 +266,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 8: `perf_hint` + `session` + `jni_bridge` + Kotlin kabuk
+### Task 8: `perf_hint` + `session` + `jni_bridge` + Kotlin kabuk
 
 **Files:** Create `perf_hint.{hpp,cpp}`, `session.{hpp,cpp}`; Modify `jni_bridge.cpp`, `MainActivity.kt`, `DiagnosticsActivity.kt`; Create `NativeBridge.kt`
 
@@ -288,7 +288,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 9: `maya-testsend --corrupt-every N` (host, TDD)
+### Task 9: `maya-testsend --corrupt-every N` (host, TDD)
 
 **Files:** Create `host/tools/common/corrupt.{hpp,cpp}`, `host/tests/unit/test_corrupt.cpp`; Modify `host/tools/CMakeLists.txt` (`maya_tools_common`'a `common/corrupt.cpp`), `host/tools/testsend/main.cpp`, `host/tests/integration/roundtrip.sh`
 
@@ -309,7 +309,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 10: Instrumented çözme testi
+### Task 10: Instrumented çözme testi
 
 **Files:** Create `android/app/src/androidTest/assets/test_1472x920.hevc` (kopya `host/tests/data/short_1472x920.hevc`), `…/androidTest/kotlin/dev/mayamirror/client/{AnnexBSplitter,DecodeInstrumentedTest}.kt`; Modify `jni_bridge.cpp`, `NativeBridge.kt`, `decoder.cpp` (yalnızca sayaç erişimi)
 
@@ -325,7 +325,7 @@ git add android/ && git commit -m "build(android): add Gradle/NDK skeleton, nati
 
 ---
 
-### Görev 11: Cihazda doğrulama ve kapanış
+### Task 11: Cihazda doğrulama ve kapanış
 
 Tümü **[TABLET]**; host'ta `maya-testsend` derlidir (`host/build…/tools/`). Her koşuda: `adb reverse tcp:27183 tcp:27183; adb reverse tcp:27184 tcp:27184`, `adb logcat -c`, uygulama açık ve ekran uyanık. Ham çıktılar `docs/olcumler/S09-android-istemci.md` içine tarih, komut ve sayılarla yazılır.
 
