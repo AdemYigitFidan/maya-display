@@ -112,6 +112,11 @@ TEST_F(HwCapture, TearFreeToggleInvalidatesCache) {
     ASSERT_TRUE(cap.ok()) << cap.error().message;
     ASSERT_TRUE(cap.value().capture_current(now_us()).ok());
 
+    struct Restore {
+        VirtualOutput *out;
+        ~Restore() { (void)out->set_tearfree(true); }
+    } restore{env->out.get()};
+
     ASSERT_TRUE(env->out->set_tearfree(false).ok());
     cap.value().invalidate();
     std::this_thread::sleep_for(500ms);

@@ -6,6 +6,7 @@
 
 #include <xcb/xcb.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -65,8 +66,14 @@ class OutputGuard {
     OutputGuard(const OutputGuard &) = delete;
     OutputGuard &operator=(const OutputGuard &) = delete;
     ~OutputGuard() {
-        if (out_)
-            (void)out_->disable();
+        if (!out_)
+            return;
+        if (auto r = out_->disable(); !r.ok())
+            std::fprintf(stderr,
+                         "WARNING: failed to switch the virtual output OFF: %s\n"
+                         "Recover: xrandr --output <DisplayPort-N> --off; then "
+                         "echo off > <sysfs card>-<connector>/status\n",
+                         r.error().message.c_str());
     }
 
   private:
@@ -122,6 +129,8 @@ inline Result<std::unique_ptr<Env>> open_all() {
         return vo.error();
     env->out = std::make_unique<VirtualOutput>(std::move(vo).value());
     env->guard = std::make_unique<OutputGuard>(*env->out);
+    // Known starting state: a previous run killed by a timeout/signal may have left it ON.
+    (void)env->out->disable();
     return env;
 }
 
