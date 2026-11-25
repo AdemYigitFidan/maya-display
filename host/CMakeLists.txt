@@ -74,3 +74,7 @@ endif()
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/CMakeLists.txt)
     add_subdirectory(tests/integration)
 endif()
+# Hardware tests (label hw, excluded from default presets).
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/hw/CMakeLists.txt)
+    add_subdirectory(tests/hw)
+endif()

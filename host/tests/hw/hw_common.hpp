@@ -1,0 +1,128 @@
+#pragma once
+// Shared helpers for the hardware tests (label "hw"). They need the real AMD
+// GPU, an X11 session, CAP_SYS_ADMIN on the binary and a writable sysfs
+// connector "status" file (see host/scripts/dev-setcap.sh and the udev draft).
+#include <unistd.h>
+
+#include <xcb/xcb.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "config.hpp"
+#include "drm_device.hpp"
+#include "randr.hpp"
+#include "result.hpp"
+#include "virtual_output.hpp"
+
+namespace maya::hw {
+
+inline std::string connector_name() {
+    const char *e = std::getenv("MAYA_TEST_CONNECTOR");
+    return (e && *e) ? e : "DP-5";
+}
+
+// Number of entries in /proc/self/fd (the directory iterator's own fd is
+// counted identically on every call, so differences are meaningful).
+inline int count_fds() {
+    int n = 0;
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator("/proc/self/fd", ec);
+         !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+        ++n;
+    return n;
+}
+
+struct XcbConn {
+    xcb_connection_t *c = nullptr;
+    XcbConn() = default;
+    explicit XcbConn(xcb_connection_t *p) : c(p) {}
+    XcbConn(XcbConn &&o) noexcept : c(std::exchange(o.c, nullptr)) {}
+    XcbConn &operator=(XcbConn &&o) noexcept {
+        if (this != &o) {
+            reset();
+            c = std::exchange(o.c, nullptr);
+        }
+        return *this;
+    }
+    XcbConn(const XcbConn &) = delete;
+    XcbConn &operator=(const XcbConn &) = delete;
+    ~XcbConn() { reset(); }
+    void reset() {
+        if (c)
+            xcb_disconnect(c);
+        c = nullptr;
+    }
+};
+
+// RAII: whatever happens, the virtual output is switched OFF on destruction.
+class OutputGuard {
+  public:
+    explicit OutputGuard(VirtualOutput &o) : out_(&o) {}
+    OutputGuard(const OutputGuard &) = delete;
+    OutputGuard &operator=(const OutputGuard &) = delete;
+    ~OutputGuard() {
+        if (out_)
+            (void)out_->disable();
+    }
+
+  private:
+    VirtualOutput *out_;
+};
+
+// Everything a hw test needs. Member order matters: the guard is destroyed
+// first (output off), the connections last.
+struct Env {
+    XcbConn req, ev;
+    std::unique_ptr<DrmDevice> drm;
+    KmsPath path{};
+    std::unique_ptr<VirtualOutput> out;
+    std::unique_ptr<OutputGuard> guard;
+    std::string status_path;
+};
+
+inline Result<std::unique_ptr<Env>> open_all() {
+    auto env = std::make_unique<Env>();
+    int scr = 0;
+    env->req = XcbConn(xcb_connect(nullptr, &scr));
+    if (!env->req.c || xcb_connection_has_error(env->req.c))
+        return Err(ECONNREFUSED, "cannot open X connection (is DISPLAY set?)");
+    env->ev = XcbConn(xcb_connect(nullptr, &scr));
+    if (!env->ev.c || xcb_connection_has_error(env->ev.c))
+        return Err(ECONNREFUSED, "cannot open second X connection");
+
+    const std::string conn = connector_name();
+    auto d = DrmDevice::open_amd_with_connector(conn);
+    if (!d.ok())
+        return d.error();
+    env->drm = std::make_unique<DrmDevice>(std::move(d).value());
+
+    auto p = env->drm->resolve(conn);
+    if (!p.ok())
+        return p.error();
+    env->path = p.value();
+
+    env->status_path = env->drm->sysfs_card_path() + "-" + conn + "/status";
+    if (::access(env->status_path.c_str(), W_OK) != 0)
+        return Err(
+            EACCES,
+            env->status_path +
+                " is not writable by this user. hw tests FAIL (never skip) without it. Fix: "
+                "install host/packaging/udev/70-maya-mirror.rules (see its header), make sure "
+                "you are in the 'video' group (run via `sg video -c '...'` or re-login), and "
+                "apply host/scripts/dev-setcap.sh to the build directory.");
+
+    Config cfg;
+    cfg.connector = conn;
+    auto vo = VirtualOutput::create(cfg, *env->drm, env->req.c);
+    if (!vo.ok())
+        return vo.error();
+    env->out = std::make_unique<VirtualOutput>(std::move(vo).value());
+    env->guard = std::make_unique<OutputGuard>(*env->out);
+    return env;
+}
+
+} // namespace maya::hw

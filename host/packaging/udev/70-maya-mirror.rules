@@ -7,11 +7,14 @@
 # Install:
 #   sudo install -m644 host/packaging/udev/70-maya-mirror.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload
-#   sudo udevadm trigger --action=add --subsystem-match=drm
+#   sudo udevadm trigger --action=change /sys/class/drm/cardN-DP-*
+#     (substitute the AMD card: the cardN whose /sys/class/drm/cardN/device/vendor
+#      reads 0x1002. Only DP connectors get a "change" event; never trigger
+#      card-level "add" events, Xorg may treat them as GPU hotplug.)
 # Undo:
 #   sudo rm /etc/udev/rules.d/70-maya-mirror.rules
 #   sudo udevadm control --reload
-#   sudo udevadm trigger --subsystem-match=drm
+#   sudo udevadm trigger --action=change /sys/class/drm/cardN-DP-*   (same cardN as above)
 # Note: the sysfs permission change is not persistent. It is reset on
 # reboot (and when the device re-probes) once the rule is removed.
 

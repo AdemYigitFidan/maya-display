@@ -46,6 +46,20 @@
       "configurePreset": "release",
       "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "hw" } }
+    },
+    {
+      "name": "debug-hw",
+      "configurePreset": "debug",
+      "output": { "outputOnFailure": true },
+      "execution": { "timeout": 300 },
+      "filter": { "include": { "label": "hw" } }
+    },
+    {
+      "name": "relwithdebinfo-hw",
+      "configurePreset": "relwithdebinfo",
+      "output": { "outputOnFailure": true },
+      "execution": { "timeout": 300 },
+      "filter": { "include": { "label": "hw" } }
     }
   ]
 }
