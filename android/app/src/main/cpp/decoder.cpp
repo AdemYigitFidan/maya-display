@@ -23,8 +23,10 @@ Decoder::~Decoder() { stop(); }
 
 void Decoder::on_input(AMediaCodec *, void *ud, int32_t index) {
     auto *d = static_cast<Decoder *>(ud);
-    if (!d->free_in_.try_push(index))
-        MAYA_LOGW("decoder: free input index queue full, dropping index %d", index);
+    const uint32_t gen = d->generation_.load(std::memory_order_acquire);
+    if (!d->free_in_.try_push(pack_input_index(index, gen)))
+        MAYA_LOGE("decoder: free input index queue full, losing index %d (should not happen)",
+                  index);
     d->au_ready_.signal();
 }
 
@@ -138,7 +140,7 @@ bool Decoder::start(const DecoderParams &params, ANativeWindow *out_window) {
     policy_.reset_for_start();
     error_pending_.store(false);
     error_fatal_.store(false);
-    reset_inputs();
+    bump_generation();
     codec_ = build_codec();
     if (!codec_)
         return false;
@@ -156,15 +158,20 @@ void Decoder::stop() {
     if (thread_.joinable())
         thread_.join();
     destroy_codec();
+    if (held_au_) {
+        pool_.release(held_au_);
+        held_au_ = nullptr;
+    }
+    held_ = kNoInputIndex;
     drain_queue();
     started_ = false;
 }
 
-void Decoder::reset_inputs() {
-    int32_t junk;
-    while (free_in_.try_pop(junk)) {
-    }
-    held_idx_ = -1;
+// Invalidates every index issued so far. Must run BEFORE flush/start/destroy/build; the queue is
+// never cleared afterwards (fresh indices from the new codec state may already be in it).
+void Decoder::bump_generation() {
+    generation_.fetch_add(1, std::memory_order_acq_rel);
+    held_ = kNoInputIndex;
 }
 
 void Decoder::drain_queue() {
@@ -195,8 +202,11 @@ void Decoder::worker_main() {
                 drop_slot(s);
             if (now - last_rebuild_try >= kRebuildRetryUs) {
                 last_rebuild_try = now;
+                bump_generation();
                 codec_ = build_codec();
                 if (codec_) {
+                    error_pending_.store(false, std::memory_order_release);
+                    error_fatal_.store(false, std::memory_order_release);
                     policy_.on_error(now, false);
                     recoveries.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -220,60 +230,83 @@ void Decoder::handle_error() {
     errors.fetch_add(1, std::memory_order_relaxed);
     const bool fatal = error_fatal_.exchange(false, std::memory_order_acq_rel);
     const auto action = policy_.on_error(now_us(), fatal);
-    if (action == RecoveryPolicy::Action::Recreate) {
-        MAYA_LOGW("decoder: recreating codec");
-        destroy_codec();
-        reset_inputs();
-        codec_ = build_codec();
-        if (!codec_)
-            MAYA_LOGE("decoder: recreate failed, will retry");
-    } else {
-        // Async mode: flush leaves the codec stopped-ish; start() is required to resume.
-        if (AMediaCodec_flush(codec_) != AMEDIA_OK || AMediaCodec_start(codec_) != AMEDIA_OK) {
+    bool ok = false;
+    if (action == RecoveryPolicy::Action::Flush) {
+        // Async mode: start() is required after flush to resume input callbacks.
+        bump_generation();
+        ok = AMediaCodec_flush(codec_) == AMEDIA_OK && AMediaCodec_start(codec_) == AMEDIA_OK;
+        if (!ok)
             MAYA_LOGW("decoder: flush/start failed, escalating to recreate");
-            destroy_codec();
-            codec_ = build_codec();
-        }
-        reset_inputs();
     }
-    recoveries.fetch_add(1, std::memory_order_relaxed);
-    if (codec_ && policy_.should_request_idr(now_us()))
-        events_.on_decoder_idr_needed(MAYA_IDR_REASON_DECODER_ERROR);
+    if (!ok) {
+        MAYA_LOGW("decoder: recreating codec");
+        bump_generation();
+        destroy_codec();
+        codec_ = build_codec();
+        ok = codec_ != nullptr;
+        if (!ok)
+            MAYA_LOGE("decoder: recreate failed, will retry");
+    }
+    if (ok) {
+        // Errors raised by the old codec state are obsolete now.
+        error_pending_.store(false, std::memory_order_release);
+        error_fatal_.store(false, std::memory_order_release);
+        recoveries.fetch_add(1, std::memory_order_relaxed);
+        if (policy_.should_request_idr(now_us()))
+            events_.on_decoder_idr_needed(MAYA_IDR_REASON_DECODER_ERROR);
+    }
 }
 
 void Decoder::pump_input() {
     for (;;) {
-        if (held_idx_ < 0 && !free_in_.try_pop(held_idx_)) {
-            held_idx_ = -1;
-            return;
+        // 1. A free input index of the current generation (stale ones are discarded).
+        const uint32_t gen = generation_.load(std::memory_order_acquire);
+        if (!input_index_current(held_, gen)) {
+            held_ = kNoInputIndex;
+            uint64_t p;
+            do {
+                if (!free_in_.try_pop(p))
+                    return;
+            } while (!input_index_current(p, gen));
+            held_ = p;
         }
-        AuSlot *s = nullptr;
-        if (!queue_.try_pop(s))
-            return; // keep held_idx_ for the next AU
-        if (!policy_.allow_au((s->flags & MAYA_FLAG_KEYFRAME) != 0)) {
-            drop_slot(s); // undecodable until the next keyframe
+        // 2. An AU (held across iterations when its index turned out to be unusable).
+        if (!held_au_ && !queue_.try_pop(held_au_)) {
+            held_au_ = nullptr;
+            return; // keep held_ for the next AU
+        }
+        AuSlot *s = held_au_;
+        // 3. Validate the buffer BEFORE the policy so a bad index never eats a keyframe.
+        size_t cap = 0;
+        uint8_t *buf = AMediaCodec_getInputBuffer(codec_, static_cast<size_t>(unpack_input_index(held_)), &cap);
+        if (!buf) {
+            MAYA_LOGW("decoder: input index %d unusable, discarding it", unpack_input_index(held_));
+            held_ = kNoInputIndex; // keep the AU for the next index
             continue;
         }
-        size_t cap = 0;
-        uint8_t *buf = AMediaCodec_getInputBuffer(codec_, static_cast<size_t>(held_idx_), &cap);
-        if (!buf || s->size > cap) {
-            MAYA_LOGW("decoder: AU %u (%u bytes) does not fit input buffer (%zu)", s->seq, s->size,
-                      cap);
+        if (s->size > cap) {
+            MAYA_LOGW("decoder: AU %u (%u bytes) exceeds input buffer (%zu)", s->seq, s->size, cap);
+            held_au_ = nullptr;
             drop_slot(s);
-            held_idx_ = -1; // index may be stale; wait for a fresh one
-            error_pending_.store(true, std::memory_order_release);
-            return;
+            continue;
+        }
+        if (!policy_.allow_au((s->flags & MAYA_FLAG_KEYFRAME) != 0)) {
+            held_au_ = nullptr;
+            drop_slot(s); // undecodable until the next keyframe
+            continue;
         }
         std::memcpy(buf, s->data, s->size);
         auto &tr = stats_.trace[s->seq & 63];
         tr.t_recv.store(s->t_recv_us, std::memory_order_release);
         tr.t_decoded.store(0, std::memory_order_relaxed);
         const media_status_t st = AMediaCodec_queueInputBuffer(
-            codec_, static_cast<size_t>(held_idx_), 0, s->size, s->seq, 0);
-        held_idx_ = -1;
+            codec_, static_cast<size_t>(unpack_input_index(held_)), 0, s->size, s->seq, 0);
+        held_ = kNoInputIndex;
+        held_au_ = nullptr;
         pool_.release(s); // the decoder worker is the only releaser
         if (st != AMEDIA_OK) {
             MAYA_LOGW("decoder: queueInputBuffer failed: %d", static_cast<int>(st));
+            policy_.require_key(); // that AU never reached the codec
             error_pending_.store(true, std::memory_order_release);
             return;
         }

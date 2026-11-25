@@ -65,6 +65,9 @@ class RecoveryPolicy {
         return true;
     }
 
+    // Undo an allow_au(true) whose AU could not actually be submitted.
+    void require_key() noexcept { need_key_ = true; }
+
     bool need_key() const noexcept { return need_key_; }
 
     void reset_for_start() noexcept {

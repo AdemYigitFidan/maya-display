@@ -10,6 +10,7 @@
 #include "core/au_pool.hpp"
 #include "core/decoder_policy.hpp"
 #include "core/event.hpp"
+#include "core/input_index.hpp"
 #include "core/spsc_queue.hpp"
 #include "core/stats.hpp"
 
@@ -57,7 +58,7 @@ class Decoder {
     void worker_main();
     void handle_error();
     void pump_input();
-    void reset_inputs();
+    void bump_generation();
     void drop_slot(AuSlot *s);
 
     AuPool &pool_;
@@ -74,8 +75,10 @@ class Decoder {
     std::atomic<bool> running_{false};
     bool started_ = false;
 
-    SpscQueue<int32_t, 32> free_in_; // producer: NDK callback thread, consumer: worker
-    int32_t held_idx_ = -1; // worker-only: free input index waiting for an AU
+    SpscQueue<uint64_t, 32> free_in_; // packed {index,generation}; producer: NDK thread, consumer: worker
+    uint64_t held_ = kNoInputIndex;    // worker-only: free input index waiting for an AU
+    AuSlot *held_au_ = nullptr;        // worker-only: popped AU waiting for a usable index
+    std::atomic<uint32_t> generation_{0};
     std::atomic<bool> error_pending_{false};
     std::atomic<bool> error_fatal_{false};
 };
