@@ -53,6 +53,7 @@ class KmsPlaneCapture {
 
   int fd_;  // borrowed from DrmDevice
   uint32_t plane_id_;
+  uint32_t src_prop_ids_[4]{};  // SRC_X/Y/W/H property ids, resolved once in create()
   FbCache cache_;
   uint32_t last_fb_id_ = 0;
   uint32_t last_gem_handle_ = 0;

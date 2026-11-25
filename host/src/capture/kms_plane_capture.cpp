@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -44,7 +45,25 @@ Error errno_err(const char* what) {
 
 Result<KmsPlaneCapture> KmsPlaneCapture::create(DrmDevice& dev, const KmsPath& path) {
   if (path.primary_plane_id == 0) return Err(EINVAL, "KmsPlaneCapture: no primary plane");
-  return KmsPlaneCapture(dev.fd(), path.primary_plane_id);
+  KmsPlaneCapture cap(dev.fd(), path.primary_plane_id);
+  Ptr<drmModeObjectProperties> props(
+      drmModeObjectGetProperties(cap.fd_, cap.plane_id_, DRM_MODE_OBJECT_PLANE));
+  if (!props) return errno_err("drmModeObjectGetProperties");
+  static constexpr const char* kNames[4] = {"SRC_X", "SRC_Y", "SRC_W", "SRC_H"};
+  bool found[4]{};
+  for (uint32_t i = 0; i < props->count_props; ++i) {
+    Ptr<drmModePropertyRes> p(drmModeGetProperty(cap.fd_, props->props[i]));
+    if (!p) continue;
+    for (size_t k = 0; k < 4; ++k) {
+      if (std::strcmp(p->name, kNames[k]) == 0) {
+        cap.src_prop_ids_[k] = props->props[i];
+        found[k] = true;
+      }
+    }
+  }
+  if (!(found[0] && found[1] && found[2] && found[3]))
+    return Err(ENOTSUP, "plane SRC_X/Y/W/H properties not found");
+  return cap;
 }
 
 Result<uint32_t> KmsPlaneCapture::peek_fb_id() {
@@ -59,19 +78,16 @@ Result<Rect> KmsPlaneCapture::read_src_rect() {
   if (!props) return errno_err("drmModeObjectGetProperties");
   uint64_t v[4]{};
   bool found[4]{};
-  static constexpr const char* kNames[4] = {"SRC_X", "SRC_Y", "SRC_W", "SRC_H"};
   for (uint32_t i = 0; i < props->count_props; ++i) {
-    Ptr<drmModePropertyRes> p(drmModeGetProperty(fd_, props->props[i]));
-    if (!p) continue;
     for (size_t k = 0; k < 4; ++k) {
-      if (std::strcmp(p->name, kNames[k]) == 0) {
+      if (props->props[i] == src_prop_ids_[k]) {
         v[k] = props->prop_values[i];
         found[k] = true;
       }
     }
   }
   if (!(found[0] && found[1] && found[2] && found[3]))
-    return Err(ENOENT, "plane SRC_X/Y/W/H properties not found");
+    return Err(ENOENT, "plane SRC_X/Y/W/H values missing");
   // SRC_* are 16.16 fixed point.
   return Rect{static_cast<uint32_t>(v[0] >> 16), static_cast<uint32_t>(v[1] >> 16),
               static_cast<uint32_t>(v[2] >> 16), static_cast<uint32_t>(v[3] >> 16)};
@@ -106,6 +122,19 @@ Result<CapturedFrame> KmsPlaneCapture::capture_current(uint64_t t_vblank_us) {
       return Err(ENOTSUP, "multi-buffer framebuffer: TearFree must be on");
     }
 
+    uint32_t populated = 0;
+    for (uint32_t i = 1; i < 4; ++i)
+      if (fb->handles[i] != 0 || fb->pitches[i] != 0) ++populated;
+    if (populated > 0) {
+      char mod[32];
+      std::snprintf(mod, sizeof mod, "0x%llx",
+                    static_cast<unsigned long long>(
+                        (fb->flags & DRM_MODE_FB_MODIFIERS) ? fb->modifier : 0));
+      close_all();
+      return Err(ENOTSUP, std::string("multi-plane framebuffer (modifier ") + mod +
+                              "): TearFree must be on");
+    }
+
     FbMeta meta;
     meta.width = fb->width;
     meta.height = fb->height;
@@ -125,7 +154,8 @@ Result<CapturedFrame> KmsPlaneCapture::capture_current(uint64_t t_vblank_us) {
     const int saved = errno;
     close_all();  // success and failure alike
     if (rc != 0) {
-      return Err(saved, std::string("drmPrimeHandleToFD: ") + std::strerror(saved));
+      const int code = (rc < -1) ? -rc : (saved != 0 ? saved : EIO);
+      return Err(code, std::string("drmPrimeHandleToFD: ") + std::strerror(code));
     }
     cache_.insert(fb_id, dmabuf, meta);
   }
