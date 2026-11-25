@@ -41,6 +41,20 @@ add_library(maya_core STATIC ${MAYA_CORE_SOURCES})
 target_include_directories(maya_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/common)
 target_link_libraries(maya_core PUBLIC maya_proto PkgConfig::MAYA_libdrm PRIVATE maya_warnings)
 
+# --- Hardware library (output / capture / clock) ---
+file(GLOB MAYA_HW_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/output/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/capture/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/clock/*.cpp)
+add_library(maya_hw STATIC ${MAYA_HW_SOURCES})
+target_include_directories(maya_hw PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/output
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/capture
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/clock)
+target_link_libraries(maya_hw
+    PUBLIC maya_core PkgConfig::MAYA_xcb PkgConfig::MAYA_xcb_randr PkgConfig::MAYA_xcb_damage
+    PRIVATE maya_warnings)
+
 # --- Daemon ---
 add_executable(maya-hostd src/daemon/main.cpp)
 target_compile_definitions(maya-hostd PRIVATE MAYA_VERSION="${PROJECT_VERSION}")
@@ -49,7 +63,7 @@ target_link_libraries(maya-hostd PRIVATE maya_core maya_proto maya_warnings)
 # --- Tests ---
 file(GLOB MAYA_UNIT_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_*.cpp)
 add_executable(maya_tests ${MAYA_PROTO_TEST_SOURCES} ${MAYA_UNIT_TESTS})
-target_link_libraries(maya_tests PRIVATE maya_core maya_proto maya_warnings GTest::gtest_main)
+target_link_libraries(maya_tests PRIVATE maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_tests PROPERTIES LABELS unit)
 
 # --- Tools (testsend/testrecv, added in a later task) ---
