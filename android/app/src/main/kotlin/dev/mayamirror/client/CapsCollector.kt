@@ -4,11 +4,13 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import kotlin.math.roundToInt
 
 /** Gathers display modes and MediaCodecList decoders (REGULAR_CODECS). Android-dependent; not JVM-tested. */
 object CapsCollector {
+    private const val TAG = "MAYACLIENT"
     private val MIMES = listOf("video/hevc", "video/av01", "video/avc")
 
     fun collect(display: Display, metrics: DisplayMetrics): CapsReport {
@@ -19,8 +21,7 @@ object CapsCollector {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
             .filter { !it.isEncoder }
             .mapNotNull { toCodecInfo(it) }
-        val panelW = mode.physicalWidth
-        val panelH = mode.physicalHeight
+        val (panelW, panelH) = HelloJson.landscapePanel(mode.physicalWidth, mode.physicalHeight)
         val selected = DecoderSelector.selectAll(codecs, "video/hevc", panelW, panelH).take(2)
         return CapsReport(
             androidApi = Build.VERSION.SDK_INT,
@@ -34,7 +35,7 @@ object CapsCollector {
     }
 
     private fun toCodecInfo(ci: MediaCodecInfo): CodecInfo? {
-        val mimes = ci.supportedTypes.filter { t -> MIMES.any { it.equals(t, true) } }.toSet()
+        val mimes = ci.supportedTypes.map { it.lowercase() }.filter { it in MIMES }.toSet()
         if (mimes.isEmpty()) return null
         var lowLatency = false
         var maxW = 0
@@ -46,7 +47,7 @@ object CapsCollector {
                 val v = c.videoCapabilities ?: continue
                 if (m == "video/hevc") { maxW = v.supportedWidths.upper; maxH = v.supportedHeights.upper }
                 else if (maxW == 0) { maxW = v.supportedWidths.upper; maxH = v.supportedHeights.upper }
-            } catch (_: Throwable) {}
+            } catch (e: Exception) { Log.w(TAG, "caps query failed for ${ci.name} $m", e) }
         }
         return CodecInfo(
             name = ci.name,
@@ -56,8 +57,8 @@ object CapsCollector {
             lowLatencyFeature = lowLatency,
             supports = { mime, w, h, fps ->
                 try {
-                    ci.getCapabilitiesForType(mime).videoCapabilities?.areSizeAndRateSupported(w, h, fps) ?: false
-                } catch (_: Throwable) { false }
+                    ci.getCapabilitiesForType(mime.lowercase()).videoCapabilities?.areSizeAndRateSupported(w, h, fps) ?: false
+                } catch (e: Exception) { Log.w(TAG, "size/rate query failed for ${ci.name}", e); false }
             },
             maxW = maxW,
             maxH = maxH,

@@ -21,6 +21,9 @@ object HelloJson {
 
     private val FOURCC = listOf("video/hevc" to "hvc1", "video/av01" to "av01", "video/avc" to "avc1")
 
+    /** Panel size in landscape order (app is landscape-only; Display.Mode reports natural, portrait, orientation). */
+    fun landscapePanel(w: Int, h: Int): Pair<Int, Int> = Pair(maxOf(w, h), minOf(w, h))
+
     fun build(r: CapsReport): String {
         val refresh = r.modes
             .filter { (it.w == r.panelW && it.h == r.panelH) || (it.w == r.panelH && it.h == r.panelW) }

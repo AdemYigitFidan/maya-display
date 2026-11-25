@@ -51,4 +51,9 @@ class HelloJsonTest {
         assertEquals(1, codecs.length())
         assertEquals("hvc1", codecs.getJSONObject(0).getString("fourcc"))
     }
+
+    @Test fun `landscape panel normalizes portrait-reported size`() {
+        assertEquals(Pair(2944, 1840), HelloJson.landscapePanel(1840, 2944))
+        assertEquals(Pair(2944, 1840), HelloJson.landscapePanel(2944, 1840))
+    }
 }
