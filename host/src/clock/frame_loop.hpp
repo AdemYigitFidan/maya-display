@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <thread>
 
 #include "drm_device.hpp"
@@ -21,14 +22,19 @@ struct LoopStats {
     uint64_t wakeups_idle = 0;  // woke while Idle, stayed Idle, produced no frame
     uint64_t vblanks = 0;
     uint64_t fb_changes = 0; // vblanks whose FB_ID differed from the previous vblank's
-    uint64_t fb_unique = 0;  // distinct FB_IDs seen (saturates at kMaxTrackedFbs)
+    uint64_t fb_unique = 0;  // distinct FB_IDs seen, cumulative since loop start (saturates at
+                             // kMaxTrackedFbs); do not subtract snapshots
     uint64_t frames_captured = 0;
     uint64_t damage_events = 0; // XDamage events intersecting output_rect
     uint64_t capture_errors = 0;
 };
 
 struct FrameLoopCallbacks {
-    // The frame (and its dmabuf fd) is only valid for the duration of the call.
+    // All callbacks run on the capture thread. on_randr_event must not do
+    // blocking X round-trips (post to a worker instead; S08).
+    // The frame (fb_id and dmabuf fd) is only valid for the duration of the
+    // call: the TearFree buffer is rewritten ~2 flips later, so S07 must submit
+    // VPP inside on_frame or dup the fd.
     std::function<void(const CapturedFrame &, FrameKind, bool force_idr)> on_frame;
     std::function<void(PacerState)> on_state_change;
     std::function<void(const xcb_generic_event_t &)> on_randr_event;
@@ -63,8 +69,13 @@ class FrameLoop {
     // joined by a later stop() from another thread or by the destructor.
     Result<void> stop();
 
-    void set_sender_busy(bool busy); // thread-safe
-    void request_idr();              // thread-safe
+    // Thread-safe. From another thread they take effect at the next loop
+    // iteration (the wake event is processed before DRM events of the same
+    // batch); a consumer must tolerate at most one on_frame after
+    // set_sender_busy(true). Called from inside on_frame (loop thread) they are
+    // applied synchronously; any capture they trigger runs after on_frame returns.
+    void set_sender_busy(bool busy);
+    void request_idr();
     LoopStats stats() const;
     PacerState state() const { return state_.load(std::memory_order_relaxed); }
 
@@ -88,6 +99,7 @@ class FrameLoop {
     Result<void> handle_retry_timer();
     Result<void> apply(const PacerAction &a, uint64_t t_us);
     void note_state();
+    void apply_sync(const PacerAction &a);
     void log_failure(LogThrottle &th, const char *what, const Error &e);
     void note_success(LogThrottle &th, const char *what);
     static void page_flip_cb(int fd, unsigned seq, unsigned sec, unsigned usec, void *user);
@@ -120,6 +132,8 @@ class FrameLoop {
     size_t fb_set_n_ = 0;
     PacerState last_state_ = PacerState::Idle;
     bool frame_this_wake_ = false;
+    bool in_callback_ = false;
+    std::optional<PacerAction> deferred_;
     unsigned empty_drm_wakes_ = 0;
     bool drm_event_seen_ = false;
     LogThrottle capture_throttle_, peek_throttle_;

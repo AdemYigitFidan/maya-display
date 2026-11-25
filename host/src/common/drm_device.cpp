@@ -207,7 +207,7 @@ Result<DrmDevice> DrmDevice::open_amd_with_connector(std::string_view connector_
         return card.error();
     const std::string &name = card.value();
 
-    UniqueFd fd(::open(("/dev/dri/" + name).c_str(), O_RDWR | O_CLOEXEC));
+    UniqueFd fd(::open(("/dev/dri/" + name).c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK));
     if (!fd)
         return Err(errno, "open /dev/dri/" + name + ": " + std::strerror(errno));
     if (drmSetClientCap(fd.get(), DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) != 0)

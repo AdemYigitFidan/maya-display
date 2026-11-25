@@ -20,10 +20,33 @@ struct FreeDel {
 template <class T> using Reply = std::unique_ptr<T, FreeDel>;
 
 Error x_error(const char *what, xcb_generic_error_t *e) {
-    int code = e ? e->error_code : 0;
+    const bool have = e != nullptr;
+    const int code = have ? e->error_code : 0;
     std::free(e);
     return Err(EIO, std::string(what) + " failed" +
-                        (e ? " (X error " + std::to_string(code) + ")" : " (connection error)"));
+                        (have ? " (X error " + std::to_string(code) + ")" : " (connection error)"));
+}
+
+const char *set_config_status_name(uint8_t st) {
+    switch (st) {
+    case XCB_RANDR_SET_CONFIG_SUCCESS:
+        return "SUCCESS";
+    case XCB_RANDR_SET_CONFIG_INVALID_CONFIG_TIME:
+        return "INVALID_CONFIG_TIME";
+    case XCB_RANDR_SET_CONFIG_INVALID_TIME:
+        return "INVALID_TIME";
+    case XCB_RANDR_SET_CONFIG_FAILED:
+        return "FAILED";
+    default:
+        return "UNKNOWN";
+    }
+}
+
+// A query reply whose status is not SUCCESS carries zeroed fields (a stale
+// config timestamp makes the server answer INVALID_CONFIG_TIME); never use it.
+Error stale_status(const char *what, uint8_t st) {
+    return Err(EAGAIN, std::string("randr config changed during query: ") + what + " status " +
+                           set_config_status_name(st));
 }
 
 struct OutInfo {
@@ -53,6 +76,13 @@ class XcbRandr final : public IRandr {
     XcbRandr(xcb_connection_t *c, uint8_t first_event) : c_(c), first_event_(first_event) {}
 
     Result<std::vector<OutputInfo>> list_outputs() override {
+        auto r = list_outputs_once();
+        if (!r.ok() && r.error().code == EAGAIN)
+            r = list_outputs_once(); // config changed mid-query: re-probe once
+        return r;
+    }
+
+    Result<std::vector<OutputInfo>> list_outputs_once() {
         auto snap = probe(/*reprobe=*/true);
         if (!snap.ok())
             return snap.error();
@@ -80,6 +110,11 @@ class XcbRandr final : public IRandr {
                         first_err = x_error("RandR GetCrtcInfo", e);
                     else
                         std::free(e);
+                    continue;
+                }
+                if (ci->status != XCB_RANDR_SET_CONFIG_SUCCESS) {
+                    if (first_err.code == 0)
+                        first_err = stale_status("GetCrtcInfo", ci->status);
                     continue;
                 }
                 oi.x = ci->x;
@@ -132,6 +167,8 @@ class XcbRandr final : public IRandr {
                 if (!ci) {
                     return x_error("RandR GetCrtcInfo", e);
                 }
+                if (ci->status != XCB_RANDR_SET_CONFIG_SUCCESS)
+                    return stale_status("GetCrtcInfo", ci->status);
                 if (ci->num_outputs == 0) {
                     crtc = cand;
                     break;
@@ -157,7 +194,8 @@ class XcbRandr final : public IRandr {
         if (!r)
             return x_error("RandR SetCrtcConfig", e);
         if (r->status != XCB_RANDR_SET_CONFIG_SUCCESS)
-            return Err(EIO, "RandR SetCrtcConfig status " + std::to_string(r->status));
+            return Err(EIO, std::string("RandR SetCrtcConfig status ") +
+                                set_config_status_name(r->status));
         return Ok();
     }
 
@@ -180,7 +218,8 @@ class XcbRandr final : public IRandr {
         if (!r)
             return x_error("RandR SetCrtcConfig(off)", e);
         if (r->status != XCB_RANDR_SET_CONFIG_SUCCESS)
-            return Err(EIO, "RandR SetCrtcConfig(off) status " + std::to_string(r->status));
+            return Err(EIO, std::string("RandR SetCrtcConfig(off) status ") +
+                                set_config_status_name(r->status));
         return Ok();
     }
 
@@ -206,8 +245,13 @@ class XcbRandr final : public IRandr {
             xcb_generic_error_t *e = nullptr;
             Reply<xcb_randr_query_output_property_reply_t> q(xcb_randr_query_output_property_reply(
                 c_, xcb_randr_query_output_property(c_, o->id, patom), &e));
-            if (!q)
+            if (!q) {
+                if (e && e->error_code == 15 /* BadName: property does not exist */) {
+                    std::free(e);
+                    return Err(ENOTSUP, "output has no " + std::string(prop) + " property");
+                }
                 return x_error("RandR QueryOutputProperty", e);
+            }
             if (q->range)
                 return Err(ENOTSUP, std::string(prop) + " is a range property, not an enum");
             const int32_t *vals = xcb_randr_query_output_property_valid_values(q.get());
@@ -357,6 +401,11 @@ class XcbRandr final : public IRandr {
                     first_err = x_error("RandR GetOutputInfo", oe);
                 else
                     std::free(oe);
+                continue;
+            }
+            if (r->status != XCB_RANDR_SET_CONFIG_SUCCESS) {
+                if (first_err.code == 0)
+                    first_err = stale_status("GetOutputInfo", r->status);
                 continue;
             }
             OutInfo o;

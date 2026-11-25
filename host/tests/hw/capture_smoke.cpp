@@ -77,7 +77,7 @@ LoopStats delta(const LoopStats &a, const LoopStats &b) {
                      b.wakeups_idle - a.wakeups_idle,
                      b.vblanks - a.vblanks,
                      b.fb_changes - a.fb_changes,
-                     b.fb_unique - a.fb_unique,
+                     b.fb_unique, // cumulative since loop start: absolute, not a delta
                      b.frames_captured - a.frames_captured,
                      b.damage_events - a.damage_events,
                      b.capture_errors - a.capture_errors};
@@ -217,6 +217,8 @@ int run(int idle_s, int scroll_s) {
                 v.fail("fb_changes/s outside 58.0-60.5");
             if (d.capture_errors != 0)
                 v.fail("capture_errors != 0");
+            if (d.fb_unique < 2 || d.fb_unique > 4)
+                v.fail("fb_unique outside 2-4 after the scroll window");
             if (d.frames_captured == 0)
                 v.fail("no frames captured during the scroll window");
             if (g_stop)

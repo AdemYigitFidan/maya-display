@@ -153,7 +153,30 @@ Result<void> FrameLoop::stop() {
     return exit_status_;
 }
 
+void FrameLoop::apply_sync(const PacerAction &a) {
+    // Loop thread only (called from a callback). Nested on_frame is not allowed,
+    // so a capture produced here is deferred until the running callback returns.
+    if (a.disarm_vblank)
+        disarm_vblank();
+    else if (a.arm_vblank)
+        want_vblank_ = true;
+    if (a.capture) {
+        if (in_callback_) {
+            deferred_ = a;
+        } else {
+            (void)apply(a, now_us());
+        }
+    }
+    if (want_vblank_ && !in_callback_)
+        (void)arm_vblank();
+    note_state();
+}
+
 void FrameLoop::set_sender_busy(bool busy) {
+    if (started_ && std::this_thread::get_id() == thread_.get_id()) {
+        apply_sync(pacer_.on_sender_busy(busy));
+        return;
+    }
     busy_.store(busy);
     busy_dirty_.store(true);
     uint64_t one = 1;
@@ -161,6 +184,10 @@ void FrameLoop::set_sender_busy(bool busy) {
 }
 
 void FrameLoop::request_idr() {
+    if (started_ && std::this_thread::get_id() == thread_.get_id()) {
+        apply_sync(pacer_.on_idr_requested());
+        return;
+    }
     idr_.store(true);
     uint64_t one = 1;
     (void)!::write(wake_fd_.get(), &one, sizeof one);
@@ -284,7 +311,9 @@ Result<void> FrameLoop::apply(const PacerAction &a, uint64_t t_us) {
             note_success(capture_throttle_, "capture");
             frame_this_wake_ = true;
             last_captured_fb_ = f.value().fb_id;
+            in_callback_ = true;
             cbs_.on_frame(f.value(), *a.capture, a.force_idr);
+            in_callback_ = false;
         } else {
             c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
             log_failure(capture_throttle_, "capture failed", f.error());
@@ -304,6 +333,13 @@ Result<void> FrameLoop::apply(const PacerAction &a, uint64_t t_us) {
             want_vblank_ = true;
     }
     note_state();
+    // A set_sender_busy()/request_idr() made from inside on_frame may have
+    // produced a capture; run it now that the callback has returned.
+    if (deferred_ && !in_callback_) {
+        PacerAction d = *deferred_;
+        deferred_.reset();
+        return apply(d, t_us);
+    }
     return Ok();
 }
 
@@ -456,6 +492,10 @@ Result<void> FrameLoop::handle_retry_timer() {
 
 Result<void> FrameLoop::run() {
     epoll_event evs[8];
+    // DamageNotify events may already sit in xcb's internal queue (read while
+    // init() waited for replies); epoll on the socket would never fire for them.
+    if (auto r = handle_xcb(); !r)
+        return r;
     while (!stop_.load()) {
         int n = ::epoll_wait(epoll_.get(), evs, 8, -1);
         if (n < 0) {
@@ -467,32 +507,37 @@ Result<void> FrameLoop::run() {
         c_.wakeups_total.fetch_add(1, std::memory_order_relaxed);
         PacerState before = pacer_.state();
         frame_this_wake_ = false;
-        for (int i = 0; i < n; ++i) {
-            uint64_t tag = evs[i].data.u64;
-            if (tag == kTagXcb && (evs[i].events & (EPOLLHUP | EPOLLERR)))
-                return Err(EPIPE, "xcb connection hung up");
-            if (tag == kTagDrm && (evs[i].events & (EPOLLHUP | EPOLLERR)))
-                return Err(ENODEV, "DRM fd hung up");
-            Result<void> r = Ok();
-            switch (tag) {
-            case kTagXcb:
-                r = handle_xcb();
-                break;
-            case kTagDrm:
-                r = handle_drm();
-                break;
-            case kTagWake:
-                r = handle_wakeup_fd();
-                break;
-            case kTagTimer:
-                r = handle_retry_timer();
-                break;
-            default:
-                break;
+        // Two passes: wake (busy/IDR requests) first so a DRM event in the same
+        // batch already sees the new sender state.
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < n; ++i) {
+                uint64_t tag = evs[i].data.u64;
+                if ((tag == kTagWake) != (pass == 0))
+                    continue;
+                if (tag == kTagXcb && (evs[i].events & (EPOLLHUP | EPOLLERR)))
+                    return Err(EPIPE, "xcb connection hung up");
+                if (tag == kTagDrm && (evs[i].events & (EPOLLHUP | EPOLLERR)))
+                    return Err(ENODEV, "DRM fd hung up");
+                Result<void> r = Ok();
+                switch (tag) {
+                case kTagXcb:
+                    r = handle_xcb();
+                    break;
+                case kTagDrm:
+                    r = handle_drm();
+                    break;
+                case kTagWake:
+                    r = handle_wakeup_fd();
+                    break;
+                case kTagTimer:
+                    r = handle_retry_timer();
+                    break;
+                default:
+                    break;
+                }
+                if (!r)
+                    return r;
             }
-            if (!r)
-                return r;
-        }
         if (stop_.load())
             break;
         if (before == PacerState::Idle && pacer_.state() == PacerState::Idle && !frame_this_wake_)
