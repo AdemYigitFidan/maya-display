@@ -25,6 +25,7 @@ constexpr size_t kCacheSize = 16;
 // Shared vertex shader. Four corners (0,0) (1,0) (0,1) (1,1), y = 0 is the top row.
 // u_rect = NDC (x0, y0, x1, y1); u_uv = (u0, v0, u1, v1).
 const char *const kVertexBody = R"(
+precision highp float;
 IN vec2 a_corner;
 uniform vec4 u_rect;
 uniform vec4 u_uv;
@@ -41,7 +42,7 @@ const char *const kVs2Head = "#define IN attribute\n#define OUT varying\n";
 
 const char *const kFsOes3 = R"(#version 300 es
 #extension GL_OES_EGL_image_external_essl3 : require
-precision mediump float;
+precision highp float; // mediump is fp16 on Mali: ~1 texel error across 2944 px
 uniform samplerExternalOES u_tex;
 in vec2 v_uv;
 out vec4 o_color;
@@ -49,7 +50,11 @@ void main() { o_color = texture(u_tex, v_uv); }
 )";
 
 const char *const kFsOes2 = R"(#extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform samplerExternalOES u_tex;
 varying vec2 v_uv;
 void main() { gl_FragColor = texture2D(u_tex, v_uv); }
@@ -170,7 +175,8 @@ struct Renderer::Impl {
     AImage *held = nullptr;
     CacheEntry *held_entry = nullptr;
     uint64_t held_id = 0;
-    Uv held_uv{};
+    AImageCropRect held_crop{};
+    int held_buf_w = 0, held_buf_h = 0;
     int held_crop_w = 0, held_crop_h = 0;
 
     bool ts_warned = false;
@@ -546,6 +552,8 @@ struct Renderer::Impl {
             }
             glUniform1i(video_u_tex, 0);
             glUniform4f(video_u_rect, -1.0f, 1.0f, 1.0f, -1.0f);
+            const Uv held_uv = crop_to_uv(held_crop.left, held_crop.top, held_crop.right, held_crop.bottom,
+                                          held_buf_w, held_buf_h, !want_nearest);
             glUniform4f(video_u_uv, held_uv.u0, held_uv.v0, held_uv.u1, held_uv.v1);
             glDisable(GL_BLEND);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -603,8 +611,9 @@ struct Renderer::Impl {
         AHardwareBuffer_getId(hb, &held_id);
         held_crop_w = crop.right - crop.left;
         held_crop_h = crop.bottom - crop.top;
-        held_uv = crop_to_uv(crop.left, crop.top, crop.right, crop.bottom, static_cast<int>(desc.width),
-                             static_cast<int>(desc.height));
+        held_crop = crop;
+        held_buf_w = static_cast<int>(desc.width);
+        held_buf_h = static_cast<int>(desc.height);
         draw();
         const uint64_t t_swap = now_us();
         record_stats(static_cast<uint32_t>(static_cast<uint64_t>(ts_ns) / 1000ull), t_swap);
@@ -613,18 +622,20 @@ struct Renderer::Impl {
 
     void record_stats(uint32_t seq, uint64_t t_swap) {
         const FrameTrace &tr = r.stats_.trace[seq & 63];
+        r.stats_.rendered.fetch_add(1, std::memory_order_relaxed);
+        // The slot must belong to this sequence (it is reused every 64 frames); also validates the
+        // timestamp -> seq mapping on device (task 11).
+        const bool match = trace_matches(tr, seq);
         const uint64_t t_recv = tr.t_recv.load(std::memory_order_relaxed);
         const uint64_t t_dec = tr.t_decoded.load(std::memory_order_relaxed);
-        r.stats_.rendered.fetch_add(1, std::memory_order_relaxed);
-        // Plausibility check for the timestamp -> seq mapping (verified on device in task 11).
-        if (t_recv == 0 || t_dec < t_recv || t_swap < t_dec || t_swap - t_dec > 1000000ull) {
+        if (!match || t_recv == 0 || t_dec < t_recv || t_swap < t_dec || t_swap - t_dec > 1000000ull) {
             if (!ts_warned) {
                 ts_warned = true;
                 MAYA_LOGW("frame timestamp/trace mismatch (seq=%u); latency sample skipped", seq);
             }
             return;
         }
-        r.stats_.decode_us.add(static_cast<uint32_t>(t_dec - t_recv));
+        // decode_us is recorded by the decoder thread (single writer), not here.
         r.stats_.render_us.add(static_cast<uint32_t>(t_swap - t_dec));
         r.stats_.recv_swap_us.add(static_cast<uint32_t>(t_swap - t_recv));
         MayaFrameSample s{};

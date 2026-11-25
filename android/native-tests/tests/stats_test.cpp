@@ -83,3 +83,12 @@ TEST(Stats, SnapshotFillsMayaStats) {
     EXPECT_EQ(m.n_samples, 32u);
     EXPECT_EQ(m.samples[31].seq, 49u);
 }
+
+TEST(Stats, TraceSlotSeqMismatchRejected) {
+    Stats s;
+    s.trace[5].seq.store(5, std::memory_order_relaxed);
+    s.trace[5].t_recv.store(100, std::memory_order_release);
+    EXPECT_TRUE(trace_matches(s.trace[5], 5));
+    EXPECT_FALSE(trace_matches(s.trace[5], 5 + 64)); // same slot, newer sequence
+    EXPECT_FALSE(trace_matches(s.trace[6], 6));      // never written (t_recv == 0)
+}

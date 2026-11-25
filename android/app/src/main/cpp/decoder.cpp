@@ -297,6 +297,7 @@ void Decoder::pump_input() {
         }
         std::memcpy(buf, s->data, s->size);
         auto &tr = stats_.trace[s->seq & 63];
+        tr.seq.store(s->seq, std::memory_order_relaxed);
         tr.t_recv.store(s->t_recv_us, std::memory_order_release);
         tr.t_decoded.store(0, std::memory_order_relaxed);
         const media_status_t st = AMediaCodec_queueInputBuffer(

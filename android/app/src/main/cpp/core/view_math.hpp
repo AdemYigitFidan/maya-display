@@ -42,16 +42,19 @@ inline bool is_one_to_one(int src_w, int src_h, Rect r) noexcept {
 }
 
 // Crop rectangle (right/bottom exclusive) to texture coordinates. Edges that lie strictly inside
-// the buffer are pulled in by half a texel so bilinear filtering cannot read the padding.
-inline Uv crop_to_uv(int cl, int ct, int cr, int cb, int buf_w, int buf_h) noexcept {
+// the buffer are pulled in by half a texel (when `inset`) so bilinear filtering cannot read the
+// padding.
+inline Uv crop_to_uv(int cl, int ct, int cr, int cb, int buf_w, int buf_h,
+                       bool inset = true) noexcept {
     if (buf_w <= 0 || buf_h <= 0)
         return Uv{};
     const float bw = static_cast<float>(buf_w), bh = static_cast<float>(buf_h);
+    const float h = inset ? 0.5f : 0.0f; // NEAREST 1:1 needs exact texel edges
     Uv uv;
-    uv.u0 = cl > 0 ? (static_cast<float>(cl) + 0.5f) / bw : 0.0f;
-    uv.v0 = ct > 0 ? (static_cast<float>(ct) + 0.5f) / bh : 0.0f;
-    uv.u1 = cr < buf_w ? (static_cast<float>(cr) - 0.5f) / bw : 1.0f;
-    uv.v1 = cb < buf_h ? (static_cast<float>(cb) - 0.5f) / bh : 1.0f;
+    uv.u0 = cl > 0 ? (static_cast<float>(cl) + h) / bw : 0.0f;
+    uv.v0 = ct > 0 ? (static_cast<float>(ct) + h) / bh : 0.0f;
+    uv.u1 = cr < buf_w ? (static_cast<float>(cr) - h) / bw : 1.0f;
+    uv.v1 = cb < buf_h ? (static_cast<float>(cb) - h) / bh : 1.0f;
     return uv;
 }
 

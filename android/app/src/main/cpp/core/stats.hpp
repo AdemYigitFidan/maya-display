@@ -50,10 +50,18 @@ class FrameSampleRing {
 };
 
 // Per-sequence timestamps handed from the decoder thread to the render thread (seq & 63).
+// `seq` is written before `t_recv` (release) by the decoder input path, so a reader that acquires
+// t_recv sees the matching seq.
 struct FrameTrace {
+    std::atomic<uint32_t> seq{0};
     std::atomic<uint64_t> t_recv{0};
     std::atomic<uint64_t> t_decoded{0};
 };
+
+// True if the slot currently describes `seq` (it may have been reused by seq + 64).
+inline bool trace_matches(const FrameTrace &t, uint32_t seq) noexcept {
+    return t.t_recv.load(std::memory_order_acquire) != 0 && t.seq.load(std::memory_order_relaxed) == seq;
+}
 
 struct Stats {
     std::atomic<uint32_t> recv{0}, decoded{0}, rendered{0}, dropped{0};

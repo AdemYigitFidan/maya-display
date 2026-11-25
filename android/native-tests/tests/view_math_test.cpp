@@ -96,3 +96,14 @@ TEST(CursorSprite, ArgbToRgba) {
     EXPECT_EQ(rgba[2], 0x10);
     EXPECT_EQ(rgba[3], 0x40);
 }
+
+TEST(CropToUv, NoInsetWhenNearest) {
+    Uv uv = crop_to_uv(0, 0, 2208, 1380, 2240, 1392, false);
+    EXPECT_FLOAT_EQ(uv.u0, 0.0f);
+    EXPECT_FLOAT_EQ(uv.v0, 0.0f);
+    EXPECT_FLOAT_EQ(uv.u1, 2208.0f / 2240.0f);
+    EXPECT_FLOAT_EQ(uv.v1, 1380.0f / 1392.0f);
+    Uv in = crop_to_uv(8, 4, 2208, 1380, 2240, 1392, false);
+    EXPECT_FLOAT_EQ(in.u0, 8.0f / 2240.0f);
+    EXPECT_FLOAT_EQ(in.v0, 4.0f / 1392.0f);
+}
