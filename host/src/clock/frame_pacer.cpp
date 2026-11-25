@@ -39,7 +39,8 @@ PacerAction FramePacer::on_vblank(uint64_t t_us, bool fb_changed) {
     dirty_ = false;
     return make_capture(FrameKind::Normal);
   }
-  if (!busy_ && !dirty_ && t_us - last_change_us_ >= refine_after_us_) {
+  if (!busy_ && !dirty_ && t_us >= last_change_us_ &&
+      t_us - last_change_us_ >= refine_after_us_) {
     PacerAction a = make_capture(FrameKind::Refinement);
     a.disarm_vblank = true;
     state_ = PacerState::Idle;

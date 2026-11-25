@@ -215,3 +215,42 @@ TEST(FramePacer, ForceIdrOnChangedFrame) {
   EXPECT_EQ(*a.capture, FrameKind::Normal);
   EXPECT_TRUE(a.force_idr);
 }
+
+TEST(FramePacer, OlderVblankThanDamageIsNotRefinement) {
+  FramePacer p;
+  p.on_damage(1'000'000);
+  EXPECT_TRUE(empty(p.on_vblank(999'000, false)));
+  EXPECT_EQ(p.state(), PacerState::Active);
+  auto a = p.on_vblank(1'000'000 + 150'000, false);
+  ASSERT_TRUE(a.capture);
+  EXPECT_EQ(*a.capture, FrameKind::Refinement);
+}
+
+TEST(FramePacer, IdrOnStaticActiveThenSingleRefinement) {
+  FramePacer p;
+  p.on_damage(0);
+  p.on_vblank(1000, true);
+  p.on_idr_requested();
+  auto a = p.on_vblank(1000 + kVb, false);
+  ASSERT_TRUE(a.capture);
+  EXPECT_EQ(*a.capture, FrameKind::Normal);
+  EXPECT_TRUE(a.force_idr);
+  auto r = p.on_vblank(1000 + kRefine, false);
+  ASSERT_TRUE(r.capture);
+  EXPECT_EQ(*r.capture, FrameKind::Refinement);
+  EXPECT_FALSE(r.force_idr);
+  EXPECT_EQ(p.state(), PacerState::Idle);
+  EXPECT_TRUE(empty(p.on_vblank(1000 + kRefine + kVb, false)));
+}
+
+TEST(FramePacer, IdleBusyIdrThenDamageThenUnbusy) {
+  FramePacer p;
+  p.on_sender_busy(true);
+  EXPECT_TRUE(empty(p.on_idr_requested()));
+  EXPECT_TRUE(p.on_damage(1000).arm_vblank);
+  EXPECT_TRUE(empty(p.on_sender_busy(false)));
+  auto a = p.on_vblank(1000 + kVb, false);
+  ASSERT_TRUE(a.capture);
+  EXPECT_EQ(*a.capture, FrameKind::Normal);
+  EXPECT_TRUE(a.force_idr);
+}
