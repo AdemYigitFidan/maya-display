@@ -6,6 +6,7 @@
 #include <pthread.h>
 
 #include "log.hpp"
+#include "perf_hint.hpp"
 
 namespace maya::client {
 
@@ -190,11 +191,13 @@ void Decoder::drop_slot(AuSlot *s) {
 void Decoder::worker_main() {
     pthread_setname_np(pthread_self(), "decoder-worker");
     uint64_t last_rebuild_try = 0;
+    const auto hint = PerfHint::create_for_current_thread();
     while (running_.load(std::memory_order_acquire)) {
-        au_ready_.wait_for_ms(kWorkerWaitMs);
+        const bool woke = au_ready_.wait_for_ms(kWorkerWaitMs);
         if (!running_.load(std::memory_order_acquire))
             break;
         const uint64_t now = now_us();
+        const uint64_t round_start = now;
 
         if (!codec_) { // earlier recreate failed: retry periodically, discard AUs meanwhile
             AuSlot *s = nullptr;
@@ -223,6 +226,8 @@ void Decoder::worker_main() {
 
         if (codec_)
             pump_input();
+        if (woke) // idle timeouts say nothing about the work duration
+            perf_report(hint, static_cast<int64_t>(now_us() - round_start) * 1000);
     }
 }
 

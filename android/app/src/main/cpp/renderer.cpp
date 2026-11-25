@@ -15,6 +15,7 @@
 
 #include "core/clock.hpp"
 #include "log.hpp"
+#include "perf_hint.hpp"
 
 namespace maya::client {
 
@@ -688,6 +689,7 @@ void Renderer::thread_main() {
     cv_.notify_all();
 
     bool surface_dirty = false;
+    const auto hint = ok ? PerfHint::create_for_current_thread() : nullptr;
     while (ok && !stop_.load(std::memory_order_acquire)) {
         event_.wait_for_ms(250);
         if (stop_.load(std::memory_order_acquire))
@@ -731,7 +733,9 @@ void Renderer::thread_main() {
         bool drew = false;
         if (img != nullptr) {
             if (impl.win_surface != EGL_NO_SURFACE) {
+                const uint64_t t0 = now_us();
                 impl.present_new(img);
+                perf_report(hint, static_cast<int64_t>(now_us() - t0) * 1000);
                 drew = true;
             } else {
                 AImage_deleteAsync(img, -1);
