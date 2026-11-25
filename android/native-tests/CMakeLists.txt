@@ -22,7 +22,7 @@ file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_te
 
 # Android-independent sources that are linked in once they exist (tasks 4 and 5).
 set(OPTIONAL_SOURCES "")
-foreach(f net_reader.cpp control_client.cpp)
+foreach(f net_reader.cpp control_client.cpp hello_caps.cpp)
   if(EXISTS "${APP_CPP_DIR}/${f}")
     list(APPEND OPTIONAL_SOURCES "${APP_CPP_DIR}/${f}")
   endif()
