@@ -12,4 +12,4 @@ unsigned vblank_type_flags(uint32_t crtc_index);
 // error (or a timeout) is fatal (nullopt).
 std::optional<uint64_t> vblank_retry_delay_us(int err, uint64_t elapsed_us);
 
-}  // namespace maya
+} // namespace maya

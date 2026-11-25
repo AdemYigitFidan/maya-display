@@ -223,8 +223,8 @@ class XcbRandr final : public IRandr {
         {
             xcb_generic_error_t *e = nullptr;
             Reply<xcb_randr_get_output_property_reply_t> g(xcb_randr_get_output_property_reply(
-                c_,
-                xcb_randr_get_output_property(c_, o->id, patom, XCB_ATOM_NONE, 0, 1, 0, 0), &e));
+                c_, xcb_randr_get_output_property(c_, o->id, patom, XCB_ATOM_NONE, 0, 1, 0, 0),
+                &e));
             if (!g)
                 return x_error("RandR GetOutputProperty", e);
             if (g->type != XCB_ATOM_ATOM || g->format != 32)

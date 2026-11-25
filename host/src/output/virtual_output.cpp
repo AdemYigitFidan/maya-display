@@ -43,8 +43,8 @@ Result<void> write_sysfs(const std::string &path, std::string_view text) {
     int e = errno;
     ::close(fd);
     if (n != static_cast<ssize_t>(text.size()))
-        return Err(n < 0 ? e : EIO, "write '" + std::string(text) + "' to " + path + " failed: " +
-                                        (n < 0 ? std::strerror(e) : "short write"));
+        return Err(n < 0 ? e : EIO, "write '" + std::string(text) + "' to " + path +
+                                        " failed: " + (n < 0 ? std::strerror(e) : "short write"));
     return Ok();
 }
 
@@ -156,19 +156,24 @@ Result<void> VirtualOutput::enable() {
     auto first = d.randr->list_outputs();
     if (!first.ok())
         return first.error();
-    if (const OutputInfo *o = find_output(first.value(), d.name); o && o->connected && o->crtc_active)
+    if (const OutputInfo *o = find_output(first.value(), d.name);
+        o && o->connected && o->crtc_active)
         return Ok();
 
     if (auto w = write_sysfs(d.status_path, "on"); !w.ok())
         return w;
 
-    if (auto w = d.wait_for(d.connect_timeout, [](const OutputInfo *o) { return o && o->connected; });
+    if (auto w =
+            d.wait_for(d.connect_timeout, [](const OutputInfo *o) { return o && o->connected; });
         !w.ok())
-        return Err(w.error().code, "output " + d.name + " did not become connected after writing "
-                                       "'on' to " + d.status_path + ": " + w.error().message);
+        return Err(w.error().code, "output " + d.name +
+                                       " did not become connected after writing "
+                                       "'on' to " +
+                                       d.status_path + ": " + w.error().message);
 
     // Give Mutter a chance to configure the output itself.
-    auto grace = d.wait_for(d.mutter_grace, [](const OutputInfo *o) { return o && o->crtc_active; });
+    auto grace =
+        d.wait_for(d.mutter_grace, [](const OutputInfo *o) { return o && o->crtc_active; });
     if (!grace.ok() && grace.error().code != ETIMEDOUT)
         return grace;
     std::optional<Mode> active;

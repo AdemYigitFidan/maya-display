@@ -12,8 +12,13 @@
 
 #include "virtual_output.hpp"
 
-using maya::IRandr; using maya::Mode; using maya::OutputInfo; using maya::Result; using maya::Ok;
-using maya::VirtualOutputDeps; using maya::randr_name_for;
+using maya::IRandr;
+using maya::Mode;
+using maya::Ok;
+using maya::OutputInfo;
+using maya::randr_name_for;
+using maya::Result;
+using maya::VirtualOutputDeps;
 using Vo = maya::VirtualOutput;
 using namespace std::chrono_literals;
 
@@ -35,15 +40,17 @@ std::string trim(std::string s) {
     return s;
 }
 
-Mode m(uint32_t id, uint16_t w, uint16_t h, bool pref = false) { return Mode{id, w, h, 60.0, pref}; }
+Mode m(uint32_t id, uint16_t w, uint16_t h, bool pref = false) {
+    return Mode{id, w, h, 60.0, pref};
+}
 
 // Shared, test-visible state of the fake (the fake itself is owned by VirtualOutput).
 struct FakeState {
     std::string status_path;
     std::string dp_name = "DisplayPort-4";
     bool connected = false, active = false;
-    bool mutter_configures = false; // becomes active once connected
-    int queries_until_connected = 0;  // queries after status==on before connected
+    bool mutter_configures = false;  // becomes active once connected
+    int queries_until_connected = 0; // queries after status==on before connected
     std::vector<Mode> dp_modes{m(10, 640, 480), m(11, 2944, 1840, true)};
     std::optional<Mode> current = m(11, 2944, 1840, true);
     int edp_x = 0, edp_w = 1920;
@@ -70,13 +77,16 @@ struct FakeRandr : IRandr {
             }
         }
         std::vector<OutputInfo> v;
-        v.push_back(OutputInfo{"eDP-1", true, true, s_.edp_x, 0, m(1, static_cast<uint16_t>(s_.edp_w), 1080), {}});
-        v.push_back(OutputInfo{s_.dp_name, s_.connected, s_.active, s_.active ? s_.edp_x + s_.edp_w : 0, 0,
+        v.push_back(OutputInfo{
+            "eDP-1", true, true, s_.edp_x, 0, m(1, static_cast<uint16_t>(s_.edp_w), 1080), {}});
+        v.push_back(OutputInfo{s_.dp_name, s_.connected, s_.active,
+                               s_.active ? s_.edp_x + s_.edp_w : 0, 0,
                                s_.active ? s_.current : std::nullopt,
                                s_.connected ? s_.dp_modes : std::vector<Mode>{}});
         return Ok(std::move(v));
     }
-    Result<void> enable_output(std::string_view name, uint32_t mode_id, int32_t x, int32_t y) override {
+    Result<void> enable_output(std::string_view name, uint32_t mode_id, int32_t x,
+                               int32_t y) override {
         s_.log.push_back("enable:" + std::string(name) + ":" + std::to_string(mode_id) + ":" +
                          std::to_string(x) + ":" + std::to_string(y));
         s_.active = true;
@@ -109,7 +119,7 @@ struct VirtualOutput : ::testing::Test {
         ASSERT_NE(mkdtemp(tmpl), nullptr);
         dir = tmpl;
         status = dir + "/status";
-        write_file(status, "");  // sysfs-like: writes overwrite from offset 0 (no O_TRUNC)
+        write_file(status, ""); // sysfs-like: writes overwrite from offset 0 (no O_TRUNC)
         st.status_path = status;
     }
     void TearDown() override {
@@ -228,7 +238,7 @@ TEST_F(VirtualOutput, ConnectedReadsSysfs) {
     EXPECT_FALSE(vo.value().connected());
     ::unlink(status.c_str());
     EXPECT_FALSE(vo.value().connected());
-    write_file(status, "x");  // so TearDown cleanup is uniform
+    write_file(status, "x"); // so TearDown cleanup is uniform
 }
 
 TEST_F(VirtualOutput, ModesAndCurrentMode) {
