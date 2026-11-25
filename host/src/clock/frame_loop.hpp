@@ -10,6 +10,7 @@
 #include "drm_device.hpp"
 #include "frame_pacer.hpp"
 #include "kms_plane_capture.hpp"
+#include "log_throttle.hpp"
 #include "result.hpp"
 #include "unique_fd.hpp"
 
@@ -87,8 +88,9 @@ class FrameLoop {
   Result<void> handle_retry_timer();
   Result<void> apply(const PacerAction& a, uint64_t t_us);
   void note_state();
-  void log_failure(const char* what, const Error& e);
-  void note_success();
+  void log_failure(LogThrottle& th, const char* what, const Error& e);
+  void note_success(LogThrottle& th, const char* what);
+  static void page_flip_cb(int fd, unsigned seq, unsigned sec, unsigned usec, void* user);
   void track_fb(uint32_t fb);
   bool intersects_output(int x, int y, unsigned w, unsigned h) const;
   static void vblank_cb(int fd, unsigned seq, unsigned sec, unsigned usec, void* user);
@@ -119,8 +121,8 @@ class FrameLoop {
   PacerState last_state_ = PacerState::Idle;
   bool frame_this_wake_ = false;
   unsigned empty_drm_wakes_ = 0;
-  bool in_failure_ = false;
-  uint64_t last_fail_log_us_ = 0, suppressed_ = 0;
+  bool drm_event_seen_ = false;
+  LogThrottle capture_throttle_, peek_throttle_;
 
   // Cross-thread.
   std::atomic<bool> stop_{false}, busy_{false}, busy_dirty_{false}, idr_{false};

@@ -239,29 +239,17 @@ void FrameLoop::disarm_vblank() {
   (void)::timerfd_settime(timer_fd_.get(), 0, &off, nullptr);
 }
 
-void FrameLoop::log_failure(const char* what, const Error& e) {
-  uint64_t now = now_us();
-  if (!in_failure_ || now - last_fail_log_us_ >= 1'000'000) {
-    if (suppressed_ > 0) {
-      MAYA_LOG(LogLevel::Warn, "frame_loop", "%s: %s (%d) (%llu more suppressed)", what,
-               e.message.c_str(), e.code, static_cast<unsigned long long>(suppressed_));
-    } else {
-      MAYA_LOG(LogLevel::Warn, "frame_loop", "%s: %s (%d)", what, e.message.c_str(), e.code);
-    }
-    last_fail_log_us_ = now;
-    suppressed_ = 0;
-  } else {
-    ++suppressed_;
+void FrameLoop::log_failure(LogThrottle& th, const char* what, const Error& e) {
+  if (th.on_failure(now_us()) == LogThrottle::Verdict::Log) {
+    MAYA_LOG(LogLevel::Warn, "frame_loop", "%s: %s (%d) (%llu more suppressed)", what,
+             e.message.c_str(), e.code, static_cast<unsigned long long>(th.suppressed()));
   }
-  in_failure_ = true;
 }
 
-void FrameLoop::note_success() {
-  if (!in_failure_) return;
-  in_failure_ = false;
-  MAYA_LOG(LogLevel::Info, "frame_loop", "capture recovered (%llu failures suppressed)",
-           static_cast<unsigned long long>(suppressed_));
-  suppressed_ = 0;
+void FrameLoop::note_success(LogThrottle& th, const char* what) {
+  if (th.on_success())
+    MAYA_LOG(LogLevel::Info, "frame_loop", "%s recovered (%llu failures suppressed)", what,
+             static_cast<unsigned long long>(th.suppressed()));
 }
 
 void FrameLoop::note_state() {
@@ -279,13 +267,13 @@ Result<void> FrameLoop::apply(const PacerAction& a, uint64_t t_us) {
     auto f = capture_.capture_current(t_us);
     if (f) {
       c_.frames_captured.fetch_add(1, std::memory_order_relaxed);
-      note_success();
+      note_success(capture_throttle_, "capture");
       frame_this_wake_ = true;
       last_captured_fb_ = f.value().fb_id;
       cbs_.on_frame(f.value(), *a.capture, a.force_idr);
     } else {
       c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
-      log_failure("capture failed", f.error());
+      log_failure(capture_throttle_, "capture failed", f.error());
       failed = true;
     }
   }
@@ -313,8 +301,13 @@ void FrameLoop::track_fb(uint32_t fb) {
   }
 }
 
+void FrameLoop::page_flip_cb(int, unsigned, unsigned, unsigned, void* user) {
+  static_cast<FrameLoop*>(user)->drm_event_seen_ = true;
+}
+
 void FrameLoop::vblank_cb(int, unsigned, unsigned sec, unsigned usec, void* user) {
   auto* self = static_cast<FrameLoop*>(user);
+  self->drm_event_seen_ = true;
   self->got_vblank_ = true;
   self->got_vblank_t_ =
       self->drm_monotonic_ ? static_cast<uint64_t>(sec) * 1'000'000u + usec : now_us();
@@ -324,18 +317,22 @@ Result<void> FrameLoop::handle_drm() {
   drmEventContext ctx{};
   ctx.version = 2;
   ctx.vblank_handler = &FrameLoop::vblank_cb;
+  // Only vblank events are requested today; the page-flip handler just makes
+  // any other event count as progress for the empty-wake guard.
+  ctx.page_flip_handler = &FrameLoop::page_flip_cb;
   got_vblank_ = false;
+  drm_event_seen_ = false;
   if (drmHandleEvent(dev_.fd(), &ctx) < 0) {
     int e = errno;
     if (e != EAGAIN && e != EINTR)
       return Err(e, std::string("drmHandleEvent failed: ") + std::strerror(e));
   }
+  if (drm_event_seen_) empty_drm_wakes_ = 0;
   if (!got_vblank_) {
-    if (++empty_drm_wakes_ >= 8)
+    if (!drm_event_seen_ && ++empty_drm_wakes_ >= 8)
       return Err(ENODEV, "DRM fd readable but no events");
     return Ok();
   }
-  empty_drm_wakes_ = 0;
   vblank_pending_ = false;
   if (!want_vblank_) return Ok();  // stale event after disarm
   return handle_vblank(got_vblank_t_);
@@ -352,11 +349,11 @@ Result<void> FrameLoop::handle_vblank(uint64_t t_us) {
       c_.fb_changes.fetch_add(1, std::memory_order_relaxed);
     }
     track_fb(id);
-    note_success();
+    note_success(peek_throttle_, "peek_fb_id");
     fb_changed = id != last_captured_fb_;
   } else {
     c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
-    log_failure("peek_fb_id failed", fb.error());
+    log_failure(peek_throttle_, "peek_fb_id failed", fb.error());
   }
   PacerAction a = pacer_.on_vblank(t_us, fb_changed);
   if (auto r = apply(a, t_us); !r) return r;
