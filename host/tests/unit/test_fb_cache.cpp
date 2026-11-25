@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "fb_cache.hpp"
@@ -96,4 +99,32 @@ TEST(FbCache, CloseCountEqualsInsertsMinusLive) {
   for (uint32_t id = 1; id <= 100; ++id) c.insert(id, 1000 + static_cast<int>(id), FbMeta{});
   EXPECT_EQ(f.closed.size(), 96u);
   EXPECT_EQ(c.size(), 4u);
+}
+
+TEST(FbCache, MoveTransfersOwnershipClosesOnce) {
+  std::vector<int> closed;
+  {
+    std::optional<FbCache> src(std::in_place, 4, [&](int fd) { closed.push_back(fd); });
+    src->insert(1, 100);
+    src->insert(2, 101);
+    FbCache dst(std::move(*src));
+    EXPECT_EQ(src->size(), 0u);
+    src.reset();
+    EXPECT_TRUE(closed.empty());  // moved-from cache closes nothing
+    EXPECT_EQ(dst.size(), 2u);
+    EXPECT_EQ(dst.find(1)->fd, 100);
+  }
+  std::sort(closed.begin(), closed.end());
+  EXPECT_EQ(closed, (std::vector<int>{100, 101}));  // each fd exactly once
+}
+
+TEST(FbCache, ZeroCapacityClampsToOne) {
+  Fixture f;
+  FbCache c = f.make(0);
+  c.insert(1, 100);
+  c.insert(2, 101);
+  EXPECT_EQ(c.size(), 1u);
+  EXPECT_EQ(f.evicted, std::vector<uint32_t>{1});
+  EXPECT_EQ(f.closed, std::vector<int>{100});
+  EXPECT_NE(c.find(2), nullptr);
 }
