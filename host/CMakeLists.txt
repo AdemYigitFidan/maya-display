@@ -39,7 +39,7 @@ endif()
 file(GLOB MAYA_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/common/*.cpp)
 add_library(maya_core STATIC ${MAYA_CORE_SOURCES})
 target_include_directories(maya_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/common)
-target_link_libraries(maya_core PUBLIC maya_proto PRIVATE maya_warnings)
+target_link_libraries(maya_core PUBLIC maya_proto PkgConfig::MAYA_libdrm PRIVATE maya_warnings)
 
 # --- Daemon ---
 add_executable(maya-hostd src/daemon/main.cpp)
