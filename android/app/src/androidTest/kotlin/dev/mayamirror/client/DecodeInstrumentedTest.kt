@@ -1,0 +1,81 @@
+package dev.mayamirror.client
+
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DecodeInstrumentedTest {
+    private lateinit var data: ByteArray
+    private lateinit var aus: List<IntRange>
+
+    @Before
+    fun setUp() {
+        val ctx = InstrumentationRegistry.getInstrumentation().context
+        data = ctx.assets.open("test_1472x920.hevc").use { it.readBytes() }
+        aus = AnnexBSplitter.split(data)
+        assertEquals(180, aus.size)
+        assertTrue("first AU must be a keyframe", AnnexBSplitter.isKeyframe(data, aus[0]))
+        assertTrue(NativeBridge.selfTestBegin(1472, 920))
+    }
+
+    @After
+    fun tearDown() {
+        NativeBridge.selfTestEnd()
+    }
+
+    private fun push(range: IntRange, seq: Int, keyframe: Boolean, bytes: ByteArray = data, off: Int = range.first) {
+        assertTrue("push seq=$seq", NativeBridge.selfTestPush(bytes, off, range.last - range.first + 1, keyframe, seq))
+    }
+
+    private fun pushAll(firstSeq: Int) {
+        for ((i, au) in aus.withIndex()) push(au, firstSeq + i, AnnexBSplitter.isKeyframe(data, au))
+    }
+
+    private fun waitUntil(timeoutMs: Long, cond: (IntArray) -> Boolean): IntArray {
+        val end = System.nanoTime() + timeoutMs * 1_000_000
+        var r = NativeBridge.selfTestResult()
+        while (!cond(r) && System.nanoTime() < end) {
+            Thread.sleep(20)
+            r = NativeBridge.selfTestResult()
+        }
+        return r
+    }
+
+    @Test
+    fun decodesAllAusWithoutError() {
+        pushAll(0)
+        val r = waitUntil(10_000) { it[0] >= 180 }
+        assertEquals("decoded", 180, r[0])
+        assertEquals("errors", 0, r[1])
+        assertEquals("dropped", 0, r[3])
+    }
+
+    @Test
+    fun recoversAfterGarbageAu() {
+        for (i in 0 until 30) push(aus[i], i, AnnexBSplitter.isKeyframe(data, aus[i]))
+        val g = aus[30]
+        val garbage = ByteArray(g.last - g.first + 1) { 0xFF.toByte() }
+        push(0..garbage.size - 1, 30, false, garbage, 0)
+        for (i in 31 until aus.size) push(aus[i], i, AnnexBSplitter.isKeyframe(data, aus[i]))
+
+        val r = waitUntil(5_000) { it[2] >= 1 || (it[1] == 0 && it[0] >= 179) }
+        val recovered = r[2] >= 1
+        val concealed = r[1] == 0 && r[0] >= 179
+        Log.i("MAYACLIENT", "SELFTEST garbage branch=${if (recovered) "recovered" else "concealed"} " +
+            "decoded=${r[0]} errors=${r[1]} recoveries=${r[2]} dropped=${r[3]}")
+        assertTrue("neither recovery nor concealment: ${r.toList()}", recovered || concealed)
+
+        // Output continues after restarting from the IDR at the start of the clip.
+        val before = NativeBridge.selfTestResult()[0]
+        pushAll(1000)
+        val after = waitUntil(10_000) { it[0] >= before + 150 }
+        assertTrue("output stalled: before=$before after=${after[0]}", after[0] >= before + 150)
+    }
+}
