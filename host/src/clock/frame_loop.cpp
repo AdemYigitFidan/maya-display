@@ -3,7 +3,6 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/epoll.h>
-#include <sys/ioctl.h>
 #include <sys/eventfd.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -240,6 +239,31 @@ void FrameLoop::disarm_vblank() {
   (void)::timerfd_settime(timer_fd_.get(), 0, &off, nullptr);
 }
 
+void FrameLoop::log_failure(const char* what, const Error& e) {
+  uint64_t now = now_us();
+  if (!in_failure_ || now - last_fail_log_us_ >= 1'000'000) {
+    if (suppressed_ > 0) {
+      MAYA_LOG(LogLevel::Warn, "frame_loop", "%s: %s (%d) (%llu more suppressed)", what,
+               e.message.c_str(), e.code, static_cast<unsigned long long>(suppressed_));
+    } else {
+      MAYA_LOG(LogLevel::Warn, "frame_loop", "%s: %s (%d)", what, e.message.c_str(), e.code);
+    }
+    last_fail_log_us_ = now;
+    suppressed_ = 0;
+  } else {
+    ++suppressed_;
+  }
+  in_failure_ = true;
+}
+
+void FrameLoop::note_success() {
+  if (!in_failure_) return;
+  in_failure_ = false;
+  MAYA_LOG(LogLevel::Info, "frame_loop", "capture recovered (%llu failures suppressed)",
+           static_cast<unsigned long long>(suppressed_));
+  suppressed_ = 0;
+}
+
 void FrameLoop::note_state() {
   PacerState s = pacer_.state();
   state_.store(s, std::memory_order_relaxed);
@@ -255,13 +279,13 @@ Result<void> FrameLoop::apply(const PacerAction& a, uint64_t t_us) {
     auto f = capture_.capture_current(t_us);
     if (f) {
       c_.frames_captured.fetch_add(1, std::memory_order_relaxed);
+      note_success();
       frame_this_wake_ = true;
       last_captured_fb_ = f.value().fb_id;
       cbs_.on_frame(f.value(), *a.capture, a.force_idr);
     } else {
       c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
-      MAYA_LOG(LogLevel::Warn, "frame_loop", "capture failed: %s (%d)",
-               f.error().message.c_str(), f.error().code);
+      log_failure("capture failed", f.error());
       failed = true;
     }
   }
@@ -301,15 +325,17 @@ Result<void> FrameLoop::handle_drm() {
   ctx.version = 2;
   ctx.vblank_handler = &FrameLoop::vblank_cb;
   got_vblank_ = false;
-  int avail = 0;
-  if (::ioctl(dev_.fd(), FIONREAD, &avail) == 0 && avail == 0)
-    return Err(ENODEV, "DRM fd readable but empty (device gone)");
   if (drmHandleEvent(dev_.fd(), &ctx) < 0) {
     int e = errno;
     if (e != EAGAIN && e != EINTR)
       return Err(e, std::string("drmHandleEvent failed: ") + std::strerror(e));
   }
-  if (!got_vblank_) return Ok();
+  if (!got_vblank_) {
+    if (++empty_drm_wakes_ >= 8)
+      return Err(ENODEV, "DRM fd readable but no events");
+    return Ok();
+  }
+  empty_drm_wakes_ = 0;
   vblank_pending_ = false;
   if (!want_vblank_) return Ok();  // stale event after disarm
   return handle_vblank(got_vblank_t_);
@@ -326,10 +352,11 @@ Result<void> FrameLoop::handle_vblank(uint64_t t_us) {
       c_.fb_changes.fetch_add(1, std::memory_order_relaxed);
     }
     track_fb(id);
+    note_success();
     fb_changed = id != last_captured_fb_;
   } else {
     c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
-    MAYA_LOG(LogLevel::Warn, "frame_loop", "peek_fb_id failed: %s", fb.error().message.c_str());
+    log_failure("peek_fb_id failed", fb.error());
   }
   PacerAction a = pacer_.on_vblank(t_us, fb_changed);
   if (auto r = apply(a, t_us); !r) return r;

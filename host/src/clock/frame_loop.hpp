@@ -87,6 +87,8 @@ class FrameLoop {
   Result<void> handle_retry_timer();
   Result<void> apply(const PacerAction& a, uint64_t t_us);
   void note_state();
+  void log_failure(const char* what, const Error& e);
+  void note_success();
   void track_fb(uint32_t fb);
   bool intersects_output(int x, int y, unsigned w, unsigned h) const;
   static void vblank_cb(int fd, unsigned seq, unsigned sec, unsigned usec, void* user);
@@ -116,6 +118,9 @@ class FrameLoop {
   size_t fb_set_n_ = 0;
   PacerState last_state_ = PacerState::Idle;
   bool frame_this_wake_ = false;
+  unsigned empty_drm_wakes_ = 0;
+  bool in_failure_ = false;
+  uint64_t last_fail_log_us_ = 0, suppressed_ = 0;
 
   // Cross-thread.
   std::atomic<bool> stop_{false}, busy_{false}, busy_dirty_{false}, idr_{false};
