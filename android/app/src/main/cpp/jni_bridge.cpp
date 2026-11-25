@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include <media/NdkImageReader.h>
 
@@ -33,6 +34,15 @@ struct SelfTest final : DecoderEvents {
     Event au_ready;
     Decoder decoder{pool, queue, au_ready, stats, *this};
     AImageReader *reader = nullptr;
+    // Slots acquired by the pusher but never queued. Only the decoder worker may release into the
+    // pool while running, so they are parked here and released in end() after the worker is joined.
+    std::mutex held_mu;
+    std::vector<AuSlot *> held;
+
+    void park(AuSlot *s) {
+        std::lock_guard<std::mutex> lk(held_mu);
+        held.push_back(s);
+    }
 
     void on_decoder_idr_needed(uint32_t reason) override {
         MAYA_LOGW("selftest: decoder wants IDR (reason %u)", reason);
@@ -68,6 +78,12 @@ struct SelfTest final : DecoderEvents {
     // Idempotent: decoder first (joins the worker, releases queued slots), then the reader.
     void end() {
         decoder.stop();
+        {
+            std::lock_guard<std::mutex> lk(held_mu);
+            for (AuSlot *s : held)
+                pool.release(s);
+            held.clear();
+        }
         if (reader != nullptr) {
             AImageReader_setImageListener(reader, nullptr);
             AImageReader_delete(reader);
@@ -168,7 +184,7 @@ JNIEXPORT jboolean JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestPush(
     auto st = self_test();
     if (!st || buf == nullptr || off < 0 || len <= 0 ||
         static_cast<size_t>(len) > kSelfTestSlotBytes ||
-        off + len > env->GetArrayLength(buf))
+        static_cast<int64_t>(off) + len > env->GetArrayLength(buf))
         return JNI_FALSE;
     AuSlot *s = st->pool.acquire_wait(kSelfTestPushTimeoutMs);
     if (s == nullptr) {
@@ -178,7 +194,7 @@ JNIEXPORT jboolean JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestPush(
     env->GetByteArrayRegion(buf, off, len, reinterpret_cast<jbyte *>(s->data));
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
-        st->pool.release(s); // never queued: the pusher may return it itself
+        st->park(s);
         return JNI_FALSE;
     }
     s->size = static_cast<uint32_t>(len);
@@ -189,7 +205,7 @@ JNIEXPORT jboolean JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestPush(
     while (!st->queue.try_push(s)) {
         if (now_us() >= deadline) {
             MAYA_LOGE("selftest: push seq %d timed out waiting for queue space", seq);
-            st->pool.release(s);
+            st->park(s);
             return JNI_FALSE;
         }
         st->au_ready.signal();

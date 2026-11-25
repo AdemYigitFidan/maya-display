@@ -51,7 +51,9 @@ class DecodeInstrumentedTest {
     @Test
     fun decodesAllAusWithoutError() {
         pushAll(0)
-        val r = waitUntil(10_000) { it[0] >= 180 }
+        waitUntil(10_000) { it[0] >= 180 }
+        Thread.sleep(300) // settle: late errors/drops must still be counted
+        val r = NativeBridge.selfTestResult()
         assertEquals("decoded", 180, r[0])
         assertEquals("errors", 0, r[1])
         assertEquals("dropped", 0, r[3])
@@ -65,10 +67,13 @@ class DecodeInstrumentedTest {
         push(0..garbage.size - 1, 30, false, garbage, 0)
         for (i in 31 until aus.size) push(aus[i], i, AnnexBSplitter.isKeyframe(data, aus[i]))
 
-        val r = waitUntil(5_000) { it[2] >= 1 || (it[1] == 0 && it[0] >= 179) }
+        waitUntil(5_000) { it[2] >= 1 || (it[1] == 0 && it[0] >= 179) }
+        Thread.sleep(300) // settle before judging and before the next round
+        val r = NativeBridge.selfTestResult()
         val recovered = r[2] >= 1
         val concealed = r[1] == 0 && r[0] >= 179
-        Log.i("MAYACLIENT", "SELFTEST garbage branch=${if (recovered) "recovered" else "concealed"} " +
+        val branch = if (recovered) "recovered" else if (concealed) "concealed" else "neither"
+        Log.i("MAYACLIENT", "SELFTEST garbage branch=$branch " +
             "decoded=${r[0]} errors=${r[1]} recoveries=${r[2]} dropped=${r[3]}")
         assertTrue("neither recovery nor concealment: ${r.toList()}", recovered || concealed)
 
