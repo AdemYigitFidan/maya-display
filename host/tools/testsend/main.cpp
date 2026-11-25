@@ -25,6 +25,7 @@
 
 #include "annexb.hpp"
 #include "clock.hpp"
+#include "corrupt.hpp"
 #include "log.hpp"
 #include "maya_proto_codec.hpp"
 #include "sock.hpp"
@@ -55,13 +56,17 @@ struct Options {
     uint16_t control_port = MAYA_PORT_CONTROL;
     std::size_t chunk = 65536;
     int accept_timeout_ms = 10000;
+    uint64_t corrupt_every = 0; // 0: off
+    CorruptKind corrupt_kind = CorruptKind::Slice;
+    uint8_t color_range = 1; // CONFIG color_range: 0 limited, 1 full
 };
 
 void usage(FILE *f) {
     std::fprintf(f,
                  "usage: maya-testsend --file F [--size WxH] [--fps 60] [--frames N] [--loop]\n"
                  "                     [--video-port P] [--control-port P] [--chunk 65536]\n"
-                 "                     [--accept-timeout-ms 10000]\n"
+                 "                     [--accept-timeout-ms 10000] [--color-range 0|1]\n"
+                 "                     [--corrupt-every N] [--corrupt-kind slice|truncate]\n"
                  "Without --size the WxH is taken from the file name (e.g. clip_1472x920.hevc).\n"
                  "Exit: 0 success, 1 error, 2 usage.\n");
 }
@@ -91,7 +96,21 @@ bool parse_uint(const char *s, uint64_t max, uint64_t &out) {
 
 // 0 ok, 2 usage error (message already printed), 3 help requested.
 int parse_args(int argc, char **argv, Options &o) {
-    enum { kFile = 256, kSize, kFps, kFrames, kLoop, kVPort, kCPort, kChunk, kAccept, kHelp };
+    enum {
+        kFile = 256,
+        kSize,
+        kFps,
+        kFrames,
+        kLoop,
+        kVPort,
+        kCPort,
+        kChunk,
+        kAccept,
+        kCorruptEvery,
+        kCorruptKind,
+        kColorRange,
+        kHelp
+    };
     static const option longopts[] = {{"file", 1, nullptr, kFile},
                                       {"size", 1, nullptr, kSize},
                                       {"fps", 1, nullptr, kFps},
@@ -101,6 +120,9 @@ int parse_args(int argc, char **argv, Options &o) {
                                       {"control-port", 1, nullptr, kCPort},
                                       {"chunk", 1, nullptr, kChunk},
                                       {"accept-timeout-ms", 1, nullptr, kAccept},
+                                      {"corrupt-every", 1, nullptr, kCorruptEvery},
+                                      {"corrupt-kind", 1, nullptr, kCorruptKind},
+                                      {"color-range", 1, nullptr, kColorRange},
                                       {"help", 0, nullptr, kHelp},
                                       {nullptr, 0, nullptr, 0}};
     std::string size_arg;
@@ -154,6 +176,32 @@ int parse_args(int argc, char **argv, Options &o) {
                 return 2;
             }
             o.accept_timeout_ms = static_cast<int>(v);
+            break;
+        case kCorruptEvery:
+            if (!parse_uint(optarg, INT64_MAX, v) || v == 0) {
+                std::fprintf(stderr, "maya-testsend: bad --corrupt-every '%s' (want N >= 1)\n",
+                             optarg);
+                return 2;
+            }
+            o.corrupt_every = v;
+            break;
+        case kCorruptKind:
+            if (std::strcmp(optarg, "slice") == 0) {
+                o.corrupt_kind = CorruptKind::Slice;
+            } else if (std::strcmp(optarg, "truncate") == 0) {
+                o.corrupt_kind = CorruptKind::Truncate;
+            } else {
+                std::fprintf(stderr, "maya-testsend: bad --corrupt-kind '%s'\n", optarg);
+                return 2;
+            }
+            break;
+        case kColorRange:
+            if (!parse_uint(optarg, 1, v)) {
+                std::fprintf(stderr, "maya-testsend: bad --color-range '%s' (want 0 or 1)\n",
+                             optarg);
+                return 2;
+            }
+            o.color_range = static_cast<uint8_t>(v);
             break;
         case kHelp:
             usage(stdout);
@@ -448,7 +496,7 @@ int main(int argc, char **argv) {
     cfg.enc_w = cfg.logical_w = o.w;
     cfg.enc_h = cfg.logical_h = o.h;
     cfg.color_standard = 1;
-    cfg.color_range = 1;
+    cfg.color_range = o.color_range;
     cfg.scale_filter_hint = 0;
     cfg.link_class = 0;
     {
@@ -468,9 +516,10 @@ int main(int argc, char **argv) {
     // Video pacing loop.
     const uint64_t period_ns = static_cast<uint64_t>(1e9 / o.fps);
     const uint64_t t0_ns = now_ns();
-    uint64_t sent = 0, bytes = 0;
+    uint64_t sent = 0, bytes = 0, corrupted = 0;
     uint32_t seq = 0;
     std::size_t idx = 0;
+    std::vector<uint8_t> corrupt_tmp;
     bool video_ok = true;
     while (!g_stop.load() && !st.peer_gone.load() && !st.peer_bye.load()) {
         if (o.frames >= 0 && sent >= static_cast<uint64_t>(o.frames))
@@ -499,9 +548,20 @@ int main(int argc, char **argv) {
             flags |= MAYA_FLAG_KEYFRAME;
         if (au.has_param_sets)
             flags |= MAYA_FLAG_CODEC_CONFIG;
+        std::span<const uint8_t> payload =
+            std::span<const uint8_t>(data).subspan(au.offset, au.size);
+        // K-14 note: only non-IRAP AUs are damaged (IDR / parameter sets never); the source data
+        // stays untouched, a temporary copy is sent instead.
+        if (o.corrupt_every != 0 && !au.irap && !au.has_param_sets &&
+            sent % o.corrupt_every == o.corrupt_every - 1) {
+            corrupt_tmp.assign(payload.begin(), payload.end());
+            if (corrupt_au(corrupt_tmp, o.corrupt_kind)) {
+                payload = corrupt_tmp;
+                ++corrupted;
+            }
+        }
         auto r =
-            send_msg(vsock, MAYA_MSG_VIDEO_AU, seq, now_us(), flags,
-                     std::span<const uint8_t>(data).subspan(au.offset, au.size), o.chunk, &g_stop);
+            send_msg(vsock, MAYA_MSG_VIDEO_AU, seq, now_us(), flags, payload, o.chunk, &g_stop);
         if (!r.ok()) {
             MAYA_LOG(LogLevel::Error, kMod, "video send failed: %s", r.error().message.c_str());
             video_ok = false;
@@ -509,7 +569,7 @@ int main(int argc, char **argv) {
         }
         ++seq;
         ++sent;
-        bytes += au.size;
+        bytes += payload.size();
         ++idx;
     }
     const double elapsed = static_cast<double>(now_ns() - t0_ns) / 1e9;
@@ -526,9 +586,9 @@ int main(int argc, char **argv) {
     }
     std::printf("testsend: frames=%" PRIu64 " bytes=%" PRIu64 " elapsed_s=%.2f pongs=%" PRIu64
                 " rtt_us_p50=%" PRId64 " rtt_us_max=%" PRId64 " stats=%" PRIu64
-                " idr_requests=%" PRIu64 "\n",
+                " idr_requests=%" PRIu64 " corrupted=%" PRIu64 "\n",
                 sent, bytes, elapsed, st.pongs.load(), percentile(rtts, 0.5), percentile(rtts, 1.0),
-                st.stats.load(), st.idr_requests.load());
+                st.stats.load(), st.idr_requests.load(), corrupted);
     std::fflush(stdout);
     // A peer that went away without BYE while we still had frames to send is a failure.
     const bool finished = (o.frames >= 0 && sent >= static_cast<uint64_t>(o.frames)) ||
