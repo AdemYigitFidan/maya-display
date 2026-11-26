@@ -106,7 +106,7 @@
 - S13: DVFS/ısı (kısa koşu hızlı), APerformanceHint + `vendor.mtk.vdec.cpu.boost` değerlendirmesi, decoder yeniden kurma retry, ölü bağlantıda `acquire_wait`, kesilebilir connect, `record_stats` seqlock, `held_au_` boşaltma, testsend kesme uç durumu (kısa ilk VCL NAL), perf-hint render süresi swap içeriyor.
 - S14: `cppFlags` C++20/-O2 tekrarı, `cmake_minimum_required` 3.22.
 
-**Sistemde bırakılan değişiklikler + geri alma:** Tablette `dev.mayamirror` uygulaması (debug) kurulu: `adb uninstall <paket>`. Sistem ayarına dokunulmadı. Instrumented koşu debug APK'yi kaldırır, `./gradlew installDebug` ile yeniden kurulur.
+**Sistemde bırakılan değişiklikler + geri alma:** Tablette `dev.mayamirror.client` (debug) kurulu: `adb uninstall dev.mayamirror.client`. Sistem ayarına dokunulmadı. Instrumented koşu debug APK'yi kaldırır, `./gradlew installDebug` ile yeniden kurulur.
 
 **Bir sonraki oturuma notlar:**
 - Sıradaki: S07, sonra S08, sonra S10 (S10, S08'e bağlı).
