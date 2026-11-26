@@ -58,6 +58,17 @@ run_pair throttled --fps 240 --frames 60 -- --throttle-bps 2000000 --expect-fram
 cmp -n "$(stat -c %s "$TMP/throttled.hevc")" "$CLIP" "$TMP/throttled.hevc" ||
     fail "throttled: output is not a prefix of the input"
 
+# Round 2b: every 20th non-IRAP AU damaged; same size, content differs, sender reports corrupted=3.
+run_pair corrupt --fps 240 --frames 60 --corrupt-every 20 -- --expect-frames 60
+grep -q 'corrupted=3' "$TMP/corrupt.send.out" || fail "corrupt: expected corrupted=3"
+[ "$(stat -c %s "$TMP/corrupt.hevc")" -eq "$(stat -c %s "$TMP/throttled.hevc")" ] ||
+    fail "corrupt: output size changed (slice damage must keep size)"
+if cmp -s -n "$(stat -c %s "$TMP/corrupt.hevc")" "$CLIP" "$TMP/corrupt.hevc"; then
+    fail "corrupt: output identical to input"
+fi
+"$SEND" --file "$CLIP" --size 1472x920 --corrupt-every abc >/dev/null 2>&1
+[ "$?" -eq 2 ] || fail "corrupt-every abc: expected exit 2"
+
 # Round 3: sender killed mid-stream; receiver must end cleanly with exit 1 (no hang, no crash).
 "$SEND" --file "$CLIP" --size 1472x920 --video-port $VPORT --control-port $CPORT \
     --fps 30 --loop >/dev/null 2>&1 &

@@ -1,0 +1,6 @@
+{"proto":1,"android_api":36,"panel_w":2944,"panel_h":1840,"panel_ppi_x10":2730,
+ "refresh_x100":[14400,12000,6000,3000],
+ "codecs":[{"fourcc":"hvc1","max_w":4096,"max_h":2176,"flags":3},
+           {"fourcc":"av01","max_w":4096,"max_h":2176,"flags":3},
+           {"fourcc":"avc1","max_w":4096,"max_h":2176,"flags":3}],
+ "decoder":"c2.mtk.hevc.decoder.lowlatency","decoder_fallback":"c2.mtk.hevc.decoder"}
