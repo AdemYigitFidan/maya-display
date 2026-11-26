@@ -1,8 +1,11 @@
 # DRAFT (development only): completed in S11 (host/packaging).
 #
-# Lets members of the "video" group write the virtual output's sysfs
-# "status" file (on/off) without root. No card number is hardcoded; the
-# AMD GPU is matched by PCI vendor id and DP connectors by name pattern.
+# Lets members of the "video" group write, without root:
+#  - the virtual output's sysfs "status" file (on/off), and
+#  - the AMD GPU's DPM files power_dpm_force_performance_level and pp_dpm_vclk
+#    (ClockBoost sysfs fallback; the preferred stable_pstate path needs no sysfs access).
+# No card number is hardcoded; the AMD GPU is matched by PCI vendor id and DP
+# connectors by name pattern.
 #
 # Install:
 #   sudo install -m644 host/packaging/udev/70-maya-mirror.rules /etc/udev/rules.d/
@@ -11,7 +14,13 @@
 #     (substitute the AMD card: the cardN whose /sys/class/drm/cardN/device/vendor
 #      reads 0x1002. Only DP connectors get a "change" event; never trigger
 #      card-level "add" events, Xorg may treat them as GPU hotplug.)
+#   Immediate effect of the DPM rule on a running system (card-level udevadm trigger is NOT
+#   used, see the warning above): chgrp/chmod the two files by hand, see
+#   sessions/S07 task 7 "[KULLANICI]"; otherwise the rule applies from the next boot.
 # Undo:
+#   sudo chown root:root /sys/class/drm/cardN/device/{power_dpm_force_performance_level,pp_dpm_vclk}
+#   sudo chmod 644 /sys/class/drm/cardN/device/{power_dpm_force_performance_level,pp_dpm_vclk}
+#   echo auto | sudo tee /sys/class/drm/cardN/device/power_dpm_force_performance_level
 #   sudo rm /etc/udev/rules.d/70-maya-mirror.rules
 #   sudo udevadm control --reload
 #   sudo udevadm trigger --action=change /sys/class/drm/cardN-DP-*   (same cardN as above)
@@ -20,3 +29,9 @@
 
 SUBSYSTEM=="drm", KERNEL=="card[0-9]*-DP-[0-9]*", ATTRS{vendor}=="0x1002", \
   RUN+="/bin/chgrp video /sys%p/status", RUN+="/bin/chmod g+w /sys%p/status"
+
+# DPM files of the AMD card (card device only: not the card*-* connectors). Applied at the
+# next boot / device add; no card-level trigger.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card[0-9]*-*", ATTRS{vendor}=="0x1002", \
+  RUN+="/bin/chgrp video /sys%p/device/power_dpm_force_performance_level /sys%p/device/pp_dpm_vclk", \
+  RUN+="/bin/chmod g+w /sys%p/device/power_dpm_force_performance_level /sys%p/device/pp_dpm_vclk"

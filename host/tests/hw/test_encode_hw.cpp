@@ -9,8 +9,10 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <set>
 #include <span>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -18,6 +20,7 @@
 
 #include "clock.hpp"
 #include "drm_device.hpp"
+#include "gpu_clock_boost.hpp"
 #include "hevc_encoder.hpp"
 #include "hevc_headers.hpp"
 #include "hevc_sps_parse.hpp"
@@ -392,6 +395,63 @@ TEST(HwEncodeReconfigure, ReconfigureOtherMode) {
         EXPECT_FALSE(p.value().keyframe);
         vaDestroySurfaces(va.value().display(), &surf, 1);
     }
+}
+
+const char *kBoostHint =
+    "[KULLANICI] udev adimi: install host/packaging/udev/70-maya-mirror.rules and chgrp/chmod the "
+    "DPM files (see task 7 step 7), or give the test binary cap_sys_admin via "
+    "host/scripts/dev-setcap.sh (setcap) and re-run.";
+
+std::string slurp_trim(const std::string &path) {
+    std::ifstream f(path);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    std::string s = ss.str();
+    while (!s.empty() && (s.back() == '\n' || s.back() == ' '))
+        s.pop_back();
+    return s;
+}
+
+TEST(HwClockBoost, WhichPathWorks) {
+    auto dev = DrmDevice::open_amd_with_connector(hw::connector_name());
+    ASSERT_TRUE(dev.ok()) << dev.error().message;
+    int ok_count = 0;
+    {
+        auto r = ClockBoost::acquire_stable_pstate(dev.value().render_node_path());
+        if (r.ok()) {
+            ++ok_count;
+            std::printf("stable_pstate: Ok\n");
+        } else {
+            std::printf("stable_pstate: errno=%d %s\n", r.error().code, r.error().message.c_str());
+        }
+    } // released before the sysfs attempt (the two must not overlap)
+    {
+        auto r = ClockBoost::acquire_sysfs(dev.value().sysfs_card_path() + "/device");
+        if (r.ok()) {
+            ++ok_count;
+            std::printf("sysfs: Ok\n");
+        } else {
+            std::printf("sysfs: errno=%d %s\n", r.error().code, r.error().message.c_str());
+        }
+    }
+    EXPECT_GE(ok_count, 1) << kBoostHint;
+}
+
+TEST(HwClockBoost, SysfsReleaseRestoresAuto) {
+    auto dev = DrmDevice::open_amd_with_connector(hw::connector_name());
+    ASSERT_TRUE(dev.ok()) << dev.error().message;
+    const std::string dir = dev.value().sysfs_card_path() + "/device";
+    auto b = ClockBoost::acquire_sysfs(dir);
+    ASSERT_TRUE(b.ok()) << b.error().message << "\n" << kBoostHint;
+    EXPECT_EQ(slurp_trim(dir + "/power_dpm_force_performance_level"), "manual");
+    const std::string table = slurp_trim(dir + "/pp_dpm_vclk");
+    std::printf("pp_dpm_vclk while boosted:\n%s\n", table.c_str());
+    // The highest entry (last line in the G5 table) carries the '*' marker.
+    const size_t last_nl = table.rfind('\n');
+    const std::string last = last_nl == std::string::npos ? table : table.substr(last_nl + 1);
+    EXPECT_NE(last.find('*'), std::string::npos) << "top vclk not selected: " << last;
+    b.value().release();
+    EXPECT_EQ(slurp_trim(dir + "/power_dpm_force_performance_level"), "auto");
 }
 
 } // namespace
