@@ -36,8 +36,8 @@ Ayarlar ekranı. Dokunmalar PC'ye ASLA gönderilmez.
 - GNOME Ayarlar > Ekranlar'da 4 mod görünüyor ve seçilebiliyor (kullanıcı teyidi).
 - Her mod için CONFIG'deki enc_w/h ve logical doğru. 2208x1380'de coded 2240×1392 ve kırpma doğru (G10 kenar testi).
 
-[2b] Varsayılan mod kararı (kullanıcı geri bildirimi 2026-11-26: "native %100 yazı küçük, %200 büyük, ≈%150 isteniyor")
-- Adaylar: native 2944×1840 / 2208×1380 (≈1.33×) / 1960×1224 (≈1.5×). GNOME yazı ölçeği (global, eDP'yi de büyütür) yalnızca kullanıcı isterse.
+[2b] Varsayılan mod kararı (kullanıcı geri bildirimi 2026-11-26: "native %100 yazı küçük, %200 büyük"; güncelleme: "%150 de fazla, %125–130 istiyorum")
+- Adaylar: native 2944×1840 / 2208×1380 (≈1.33×, %133) / **yeni 2352×1472 (≈1.25×, %125)** — `gen_edid.py`'ye CVT-RB mod eklenir (`228.00 MHz, 2352 2400 2432 2512 / 1472 1475 1485 1514`), EDID testleri ve S01 G1 doğrulaması (edid-decode, xrandr modu) tekrarlanır. 1960×1224 aday değil (kullanıcı için fazla). GNOME yazı ölçeği (global, eDP'yi de büyütür) yalnızca kullanıcı isterse.
 - Kullanıcı ile gerçek masaüstü metninde A/B okunabilirlik testi + gecikme/bant ölçümü (K-22, USB 2.0 referans).
 - Sonuç karar.md K-02/K-03 + §13'e yazılır. Gerekirse EDID tercih edilen modu değişir (`gen_edid.py`).
 

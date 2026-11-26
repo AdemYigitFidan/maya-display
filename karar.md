@@ -195,13 +195,15 @@ Hedef KPI'lar Bölüm 5'te.
 - CTA-861 uyumluluğu için EDID'e zorunlu 640×480@60 (established timing) ve VCDB eklendi. Range Limits yatayı 30–120 kHz. Üretici kodu **`MMR`** (kayıtlı olmayan PNP ID; `MYA` "Monydata"ya kayıtlıydı). `edid-decode --check` PASS [DOĞRULANDI, G1].
 - Temel blokta: DTD#1 = tercih edilen native mod, DTD#2 = 2208×1380, Range Limits (56–61 Hz dikey, ≥360 MHz), Monitor Name. Kalan iki mod CTA uzantısındaki DTD'lerdedir. Dijital giriş biti ve 8 bpc ayarlanır.
 
-**Kullanıcı geri bildirimi (2026-11-26, S09):** Native 2944×1840 akışı 12.7" tablette ilk kez uçtan uca görüldü. Görüntü kalitesi ve akıcılık çok iyi. Ancak GNOME ölçeği %100'de yazı rahat okunamayacak kadar küçük, %200'de (efektif 1472×920) fazla büyük. Kullanıcı ≈%150 ara ölçek istiyor.
+**Kullanıcı geri bildirimi (2026-11-26, S09):** Native 2944×1840 akışı 12.7" tablette ilk kez uçtan uca görüldü. Görüntü kalitesi ve akıcılık çok iyi. Ancak GNOME ölçeği %100'de yazı rahat okunamayacak kadar küçük, %200'de (efektif 1472×920) fazla büyük. Kullanıcı önce ≈%150 dedi, aynı gün netleştirdi: **%150 de fazla, hedef ≈%125–133** (güncelleme 2026-11-26).
 
 **Açık konu, S12'de ölçümle karar:** Varsayılan mod seçimi (native mi, ölçekli mi) yeniden değerlendirilecek. Aşağıdaki karar şimdilik geçerli, değiştirilmedi. Adaylar:
-- (a) **1960×1224 (≈1.5×) varsayılan:** daha az piksel kodlanır (gecikme ve bant düşer), tablette Catmull-Rom ile büyütülür. Maliyet: native'e göre daha yumuşak yazı.
-- (b) **2208×1380 (≈1.33×).**
+- (a) **2208×1380 (≈1.33×, %133) varsayılan:** EDID'de zaten var. Native'e göre ≈%56 piksel kodlanır (gecikme ve bant düşer), tablette Catmull-Rom ile büyütülür. Maliyet: native'e göre biraz daha yumuşak yazı.
+- (b) **Yeni mod 2352×1472 (≈1.25×, %125):** EDID'e eklenir (`gen_edid.py`). CVT-RB `228.00 MHz, 2352 2400 2432 2512 / 1472 1475 1485 1514` (`cvt -r 2352 1472 60`). 2352 ve 1472 16'nın katı, kodlanan boyut 2368×1472. Native'e göre ≈%64 piksel.
+- 1960×1224 (≈1.5×) kullanıcı için fazla büyük; aday değil, mod listesinde kalır.
 - (c) **Native kalır, GNOME yazı ölçeği kullanılır:** global olduğu için laptop eDP'yi de büyütür. Yalnızca kullanıcının tercihi olursa.
 - (d) Elenen X11 kesirli ölçek yolu yalnızca (a)/(b) fazla yumuşak bulunursa yeniden bakılır.
+- S12 A/B testi en az native, 2208×1380 ve 2352×1472 ile yapılır.
 
 Seçim ölçütleri: okunabilirlik (gerçek masaüstü metninde kullanıcı yargısı), keskinlik, gecikme/bant (K-22 ölçümleri), USB 2.0 referans bağlantı. Sonuç K-02/K-03 ve §13'e yazılır.
 
@@ -814,6 +816,6 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | K-12, K-10, §3.2, §6, G7 | **S04 sonuçları (USB 2.0):** adb 24.7 MB/s, AOA 9.6 MB/s → **adb birincil**, AOA elendi (`f_accessory`: 16 KiB mesaj semantiği, `available()` EINVAL, reset gereksinimi). adb'de imleç video FIFO'sunda bekliyor → **bağlantı hızına duyarlı RC profili** (USB 2: P ≤ 96 KB×r, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20r) Mbps). USB 3 tekrarı S13'te | G7 ölçümleri | S07, S08, S11, S13, S15 |
 | 2026-11-19 | Tümü (§6, §3.2, lejant) | **FAZ 0 KAPANIŞI:** G1–G13 sonuçlandı (§6 Sonuç sütunu). Tüm Faz 0 etiketleri DOĞRULANDI veya YEDEK SEÇİLDİ oldu. Açık kalan 2 ölçüm [ÖLÇÜLECEK: S09] (GLES geçişi). Gecikme bütçesi ölçülen aşamalardan: native p50 ≈17/22 ms (VCN saati yüksek/varsayılan). S15 kapsamı: yalnızca SurfaceView geçiş modu (koşullu) | S01–S04 | S05–S15 |
 | 2026-11-20 | K-10, K-12, §0/§3 diyagram, §5, §8, §9 | **USB 2.0 referans bağlantı (kullanıcı kararı):** Ürün USB 3 olmadan, herhangi bir kabloyla final olacak. USB 2 RC profili varsayılan ve KPI'lar USB 2'de ölçülür. USB 3 profili otomatik ama doğrulanmamış bonus. USB 2'de uyarı yerine bilgi notu. S13'teki USB 3 tekrarı opsiyonel. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub topluluğunun çoğunda da yok; G7'ye göre USB 2 bant genişliği (24.7 MB/s) ve gecikme bütçesi yeterli | Kullanıcı + G7 | S10, S11, S13, S14 |
-| 2026-11-26 | K-02, K-03 | Kullanıcı geri bildirimi: native %100 okunması zor, %200 büyük → varsayılan mod S12'de ölçümle yeniden değerlendirilecek (aday 1960×1224). Karar henüz değişmedi | Tablette ilk uçtan uca izleme (S09): ≈%150 ara ölçek isteniyor | S11, S12, S13 |
+| 2026-11-26 | K-02, K-03 | Kullanıcı geri bildirimi: native %100 okunması zor, %200 büyük → varsayılan mod S12'de ölçümle yeniden değerlendirilecek. Aynı gün güncelleme: hedef %125–133 → adaylar 2208×1380 ve yeni 2352×1472 (EDID'e eklenecek); 1960×1224 aday değil. Karar henüz değişmedi | Tablette ilk uçtan uca izleme (S09): ≈%150 ara ölçek isteniyor | S11, S12, S13 |
 | 2026-11-26 | K-07, K-14, K-16 | S09 bulguları: c2.mtk `onOutput` içinde `releaseOutputBuffer` kilitleniyor → bırakma decoder iş parçacığında; c2.mtk bozulmayı gizliyor; K-07 GLES yolunda doğrulandı (karar değişmedi) | Cihaz ölçümü (`docs/olcumler/S09-android-istemci.md`) | S10, S13 |
 

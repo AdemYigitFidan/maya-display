@@ -132,7 +132,7 @@
 - S07: VPP, dmabuf'tan `on_frame` içinde gönderilmeli (veya fd `dup`). `apply_sync` hata dönüşleri yutuluyor (küçük).
 - S08: `on_randr_event` yakalama iş parçacığında bloklayan X sorgusu yapıyor → işçi iş parçacığına taşı (`GetScreenResourcesCurrent`). Her `enable()` sonrası KMS yolu yeniden çözülüp capture/loop yeniden kurulmalı; `disable()` öncesi döngü durdurulmalı. `enable()` TearFree açmıyor (S08 açmalı). K-14 yolu (busy, catch-up, IDR, Refinement) için hw testi eklenmeli. XFixes imleci premultiplied → protokol premultiplied değil, host dönüştürmeli.
 - S11: `edid_firmware` kalıcılığı (reboot'ta boş). udev kuralı kesinleşecek. Küçük temizlikler (çift GetResources, xcb hata olaylarının loglanması, smoke sinyal sonrası kaydırma bloğu).
-- S12 (kullanıcı geri bildirimi 2026-11-26): native %100'de yazı küçük, %200 büyük, ≈%150 isteniyor. Varsayılan mod (native / 2208×1380 / 1960×1224) S12'de A/B okunabilirlik + gecikme/bant ölçümüyle seçilecek. S11 EDID tercih edilen modu ve S13 KPI-r2 bunu izler. Bkz. karar.md K-02/K-03, §13.
+- S12 (kullanıcı geri bildirimi 2026-11-26): native %100'de yazı küçük, %200 büyük; kullanıcı hedefi **%125–133** (%150 fazla). Varsayılan mod (native / 2208×1380 / yeni 2352×1472) S12'de A/B okunabilirlik + gecikme/bant ölçümüyle seçilecek. S11 EDID tercih edilen modu ve S13 KPI-r2 bunu izler. Bkz. karar.md K-02/K-03, §13.
 - S05 `roundtrip` testi ağır paralel derleme altında iki kez zaman aşımına düştü; tek başına geçiyor. S06 ile ilgisiz.
 
 **Bir sonraki oturuma notlar:**

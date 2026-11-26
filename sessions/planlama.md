@@ -387,7 +387,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 ### S12 — Büyütme (M4: K-02, K-03, K-19)
 - **Yap:**
   - EDID'deki 4 modun GNOME'da görünmesi ve seçilmesi
-  - Varsayılan mod kararı (native vs 2208×1380 vs 1960×1224): kullanıcı ile gerçek masaüstü metninde A/B okunabilirlik testi + gecikme/bant ölçümü. Sonuç karar.md K-02/K-03 + §13'e yazılır. (Kullanıcı geri bildirimi 2026-11-26: native %100 küçük, %200 büyük, ≈%150 isteniyor.)
+  - Varsayılan mod kararı (native vs 2208×1380 %133 vs yeni 2352×1472 %125; EDID'e mod ekleme dahil): kullanıcı ile gerçek masaüstü metninde A/B okunabilirlik testi + gecikme/bant ölçümü. Sonuç karar.md K-02/K-03 + §13'e yazılır. (Kullanıcı geri bildirimi 2026-11-26: native %100 küçük, %200 büyük, hedef %125–133, %150 fazla.)
   - İstemci ölçekleyici: tam 2× → tamsayı nearest, kesirli → Catmull-Rom + hafif keskinleştirme, native → 1:1. Seçim CONFIG'deki kodlanan/panel oranına göre otomatik.
   - Pinch-zoom 1×–6×, iki parmak pan, çift dokunuş sıfırlama, "imleci takip et" (kenar bölgesi %15, yumuşak kaydırma)
   - Ayarlar ekranı: overlay, 60/120 Hz, imleci takip et, filtre ayarı
