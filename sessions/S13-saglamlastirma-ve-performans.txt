@@ -26,6 +26,7 @@ Kullanıcıya özet ver: açık sorunlar listesini göster ve önceliklendirmeyi
 Sistemin gerçek hayattaki her bozucu durumda kendiliğinden toparlandığını, 8 saat sızıntısız çalıştığını, gücü boşa harcamadığını ve metnin keskin olduğunu kanıtlamak. §5 KPI'larının hepsini KPI-r2 ile karşılamak.
 
 === YAPILACAKLAR ===
+Not: KPI'lar native ile birlikte S12'de seçilen varsayılan modda da ölçülür (karar.md K-02/K-03, geri bildirim 2026-11-26).
 
 [1] Oturum planı
 - superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s13-saglamlastirma.md`. Önce S10 aksiyon listesi. Kullanıcı onayı al.

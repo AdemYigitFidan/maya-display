@@ -375,6 +375,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
   - Ayrılınca / 5 sn yanıtsız: çıkışı kapat, reverse'ü temizle
   - Mod değişimi (RandR olayı) → encoder yeniden kur → CONFIG + IDR → istemcide codec yeniden yapılandırma
   - İlk bağlanışta konum: eDP'nin sağı
+  - İlk açılışta yazılan varsayılan mod (VirtualOutput / EDID tercih edilen) S12 varsayılan mod kararını izler (EDID tercih edilen mod değişebilir, `gen_edid.py`). Bkz. karar.md K-02/K-03, kullanıcı geri bildirimi 2026-11-26.
   - `maya-hostd.service` (systemd user, `Restart=on-failure`)
   - K-23 seçeneği (`hostd.conf: lock_edp_60hz=false`)
 - **Yapma:** paketleme (S14), zoom.
@@ -386,6 +387,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
 ### S12 — Büyütme (M4: K-02, K-03, K-19)
 - **Yap:**
   - EDID'deki 4 modun GNOME'da görünmesi ve seçilmesi
+  - Varsayılan mod kararı (native vs 2208×1380 vs 1960×1224): kullanıcı ile gerçek masaüstü metninde A/B okunabilirlik testi + gecikme/bant ölçümü. Sonuç karar.md K-02/K-03 + §13'e yazılır. (Kullanıcı geri bildirimi 2026-11-26: native %100 küçük, %200 büyük, ≈%150 isteniyor.)
   - İstemci ölçekleyici: tam 2× → tamsayı nearest, kesirli → Catmull-Rom + hafif keskinleştirme, native → 1:1. Seçim CONFIG'deki kodlanan/panel oranına göre otomatik.
   - Pinch-zoom 1×–6×, iki parmak pan, çift dokunuş sıfırlama, "imleci takip et" (kenar bölgesi %15, yumuşak kaydırma)
   - Ayarlar ekranı: overlay, 60/120 Hz, imleci takip et, filtre ayarı
@@ -411,7 +413,7 @@ Her oturumun `.txt` dosyası bu bölümün genişletilmiş, kopyala-yapıştır 
   - 8 saat dayanıklılık testi (`SOAK-8h.md`): bellek, fd, GEM, sıcaklık, kare kaybı
   - Güç: dGPU D3cold, host CPU, laptop pil tüketim farkı
   - Metin kalitesi ayarı: RC parametreleri, iyileştirme karesi QP'si, test deseni (ince yazı, renkli metin)
-  - KPI-r2
+  - KPI-r2 (S12'de seçilen varsayılan mod dahil; native ile birlikte ölçülür)
 - **Yapma:** yeni özellik.
 - **Çıkış ölçütü:**
   - Tüm senaryolar ≤ 3 s içinde kendiliğinden toparlanıyor

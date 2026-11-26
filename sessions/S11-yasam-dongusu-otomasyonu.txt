@@ -25,6 +25,7 @@ Kullanıcıya özet ver.
 "Kabloyu tak → monitör gelsin, akış başlasın. Çek → monitör gitsin, pencereler laptopa dönsün." Ek olarak: mod değişikliğinde kesintisiz yeniden yapılandırma, oturumla başlayan servis, net hata mesajları, K-23 eDP 60 Hz kilidi seçeneği.
 
 === YAPILACAKLAR ===
+Not: İlk açılışta yazılan mod / EDID tercih edilen mod S12 varsayılan mod kararını izler (karar.md K-02/K-03, geri bildirim 2026-11-26).
 
 [1] Oturum planı
 - superpowers:writing-plans → `docs/superpowers/plans/<bugün>-s11-otomasyon.md` (TDD). Kullanıcı onayı al.
