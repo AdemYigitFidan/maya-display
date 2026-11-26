@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -416,11 +417,15 @@ TEST(HwClockBoost, WhichPathWorks) {
     auto dev = DrmDevice::open_amd_with_connector(hw::connector_name());
     ASSERT_TRUE(dev.ok()) << dev.error().message;
     int ok_count = 0;
+    const std::string vclk_path = dev.value().sysfs_card_path() + "/device/pp_dpm_vclk";
     {
         auto r = ClockBoost::acquire_stable_pstate(dev.value().render_node_path());
         if (r.ok()) {
             ++ok_count;
             std::printf("stable_pstate: Ok\n");
+            std::printf("pp_dpm_vclk with PEAK held:\n%s\n", slurp_trim(vclk_path).c_str());
+            r.value().release();
+            std::printf("pp_dpm_vclk after release:\n%s\n", slurp_trim(vclk_path).c_str());
         } else {
             std::printf("stable_pstate: errno=%d %s\n", r.error().code, r.error().message.c_str());
         }

@@ -30,13 +30,16 @@ const char *to_string(BoostPath p) {
 }
 
 ClockBoost::ClockBoost(ClockBoost &&o) noexcept
-    : path_(std::exchange(o.path_, BoostPath::None)), undo_(std::exchange(o.undo_, nullptr)) {}
+    : path_(std::exchange(o.path_, BoostPath::None)), undo_(std::exchange(o.undo_, nullptr)),
+      toggle_(std::exchange(o.toggle_, nullptr)), boosted_(std::exchange(o.boosted_, false)) {}
 
 ClockBoost &ClockBoost::operator=(ClockBoost &&o) noexcept {
     if (this != &o) {
         release();
         path_ = std::exchange(o.path_, BoostPath::None);
         undo_ = std::exchange(o.undo_, nullptr);
+        toggle_ = std::exchange(o.toggle_, nullptr);
+        boosted_ = std::exchange(o.boosted_, false);
     }
     return *this;
 }
@@ -44,14 +47,30 @@ ClockBoost &ClockBoost::operator=(ClockBoost &&o) noexcept {
 void ClockBoost::release() {
     std::function<void()> u = std::exchange(undo_, nullptr);
     path_ = BoostPath::None;
+    toggle_ = nullptr;
+    boosted_ = false;
     if (u)
         u();
 }
 
-ClockBoost ClockBoost::make_for_test(BoostPath path, std::function<void()> undo) {
+Result<void> ClockBoost::set_boost(bool on) {
+    if (!toggle_)
+        return Err(ENOTSUP, "boost is not toggleable");
+    if (boosted_ == on)
+        return Ok();
+    auto r = toggle_(on);
+    if (r.ok())
+        boosted_ = on;
+    return r;
+}
+
+ClockBoost ClockBoost::make_for_test(BoostPath path, std::function<void()> undo,
+                                     std::function<Result<void>(bool)> toggle) {
     ClockBoost b;
     b.path_ = path;
     b.undo_ = std::move(undo);
+    b.toggle_ = std::move(toggle);
+    b.boosted_ = path != BoostPath::None;
     return b;
 }
 
@@ -159,8 +178,19 @@ Result<ClockBoost> ClockBoost::acquire_stable_pstate(const std::string &render_n
                                     AMDGPU_CTX_STABLE_PSTATE_PEAK, &out);
     if (r != 0)
         return Err(-r, std::string("amdgpu_cs_ctx_stable_pstate(PEAK): ") + std::strerror(-r));
-    // Dropping the last reference frees the context, then the device, then closes the fd.
-    return Ok(make_for_test(BoostPath::StablePstate, [hold]() mutable { hold.reset(); }));
+    // The context stays open until release(): dropping the last reference frees the context,
+    // then the device, then closes the fd (the kernel restores the pstate at that point).
+    auto toggle = [hold](bool on) -> Result<void> {
+        uint32_t o = 0;
+        const int rc = amdgpu_cs_ctx_stable_pstate(
+            hold->ctx, AMDGPU_CTX_OP_SET_STABLE_PSTATE,
+            on ? AMDGPU_CTX_STABLE_PSTATE_PEAK : AMDGPU_CTX_STABLE_PSTATE_NONE, &o);
+        if (rc != 0)
+            return Err(-rc, std::string("amdgpu_cs_ctx_stable_pstate: ") + std::strerror(-rc));
+        return Ok();
+    };
+    return Ok(make_for_test(
+        BoostPath::StablePstate, [hold]() mutable { hold.reset(); }, std::move(toggle)));
 }
 
 Result<ClockBoost> ClockBoost::acquire_sysfs(const std::string &device_dir) {
@@ -172,11 +202,18 @@ Result<ClockBoost> ClockBoost::acquire_sysfs(const std::string &device_dir) {
     auto top = parse_vclk_table(table.value());
     if (!top.ok())
         return top.error();
+    if (auto cur = read_file(level); cur.ok() && cur.value().rfind("manual", 0) == 0)
+        MAYA_LOG(LogLevel::Warn, "boost",
+                 "DPM level is already 'manual' (stale boost from a crashed process?)");
     if (auto w = write_file(level, "manual"); !w.ok())
         return w.error();
     if (auto w = write_file(vclk, std::to_string(top.value())); !w.ok()) {
         const Error e = w.error();
-        (void)write_file(level, "auto"); // never leave the GPU in manual on a partial failure
+        // Never leave the GPU in manual on a partial failure.
+        if (auto rb = write_file(level, "auto"); !rb.ok())
+            MAYA_LOG(LogLevel::Error, "boost",
+                     "rollback to 'auto' FAILED, GPU may stay in manual DPM: %s",
+                     rb.error().message.c_str());
         return e;
     }
     return Ok(make_for_test(BoostPath::Sysfs, [level]() {
@@ -238,12 +275,39 @@ ClockBoostGovernor::ClockBoostGovernor(const DrmDevice &dev, BoostPolicy policy)
       }) {}
 
 void ClockBoostGovernor::on_state_change(PacerState s) {
+    const uint64_t t0 = now_us();
     if (s == PacerState::Idle) {
-        boost_.release();
+        if (boost_.path() == BoostPath::None)
+            return;
+        if (boost_.toggleable()) {
+            if (auto r = boost_.set_boost(false); !r.ok())
+                MAYA_LOG(LogLevel::Warn, "boost", "clock boost toggle off failed: %s",
+                         r.error().message.c_str());
+        } else {
+            boost_.release();
+        }
+        last_toggle_us_ = now_us() - t0;
+        MAYA_LOG(LogLevel::Debug, "boost", "idle: boost dropped in %llu us",
+                 static_cast<unsigned long long>(last_toggle_us_));
         return;
     }
-    if (boost_.path() != BoostPath::None)
+    if (boost_.boosted())
         return;
+    if (boost_.path() != BoostPath::None) { // kept-open boost, currently off
+        if (auto r = boost_.set_boost(true); !r.ok()) {
+            if (throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log) {
+                ++logged_failures_;
+                MAYA_LOG(LogLevel::Warn, "boost", "clock boost toggle on failed: %s",
+                         r.error().message.c_str());
+            }
+            return;
+        }
+        (void)throttle_.on_success();
+        last_toggle_us_ = now_us() - t0;
+        MAYA_LOG(LogLevel::Debug, "boost", "active: boost toggled on in %llu us",
+                 static_cast<unsigned long long>(last_toggle_us_));
+        return;
+    }
     auto r = acquire_ ? acquire_() : Result<ClockBoost>(Err(EINVAL, "no acquire function"));
     if (!r.ok()) {
         if (throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log) {
@@ -255,6 +319,9 @@ void ClockBoostGovernor::on_state_change(PacerState s) {
     }
     (void)throttle_.on_success();
     boost_ = std::move(r).value();
+    last_toggle_us_ = now_us() - t0;
+    MAYA_LOG(LogLevel::Debug, "boost", "active: boost acquired (%s) in %llu us",
+             to_string(boost_.path()), static_cast<unsigned long long>(last_toggle_us_));
 }
 
 } // namespace maya

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "gpu_clock_boost.hpp"
 
@@ -138,6 +139,40 @@ TEST(ClockBoost, GovernorActiveAcquiresOnceIdleReleases) {
     EXPECT_EQ(undone, 1);
     g.on_state_change(PacerState::Active);
     EXPECT_EQ(acquired, 2);
+}
+
+TEST(ClockBoost, GovernorKeepsToggleableBoostOpen) {
+    int acquired = 0, undone = 0;
+    std::vector<bool> toggles;
+    {
+        ClockBoostGovernor g([&]() -> Result<ClockBoost> {
+            ++acquired;
+            return Ok(ClockBoost::make_for_test(
+                BoostPath::StablePstate, [&] { ++undone; },
+                [&](bool on) -> Result<void> {
+                    toggles.push_back(on);
+                    return Ok();
+                }));
+        });
+        g.on_state_change(PacerState::Active);
+        EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+        g.on_state_change(PacerState::Idle);
+        EXPECT_EQ(g.active_path(), BoostPath::None);
+        EXPECT_EQ(undone, 0); // context stays open
+        g.on_state_change(PacerState::Active);
+        g.on_state_change(PacerState::Active);
+        EXPECT_EQ(acquired, 1);
+        EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+        EXPECT_EQ(toggles, (std::vector<bool>{false, true}));
+    }
+    EXPECT_EQ(undone, 1); // destructor ends it
+}
+
+TEST(ClockBoost, SetBoostNotSupportedWithoutToggle) {
+    auto b = ClockBoost::make_for_test(BoostPath::Sysfs, [] {});
+    auto r = b.set_boost(false);
+    ASSERT_FALSE(r.ok());
+    EXPECT_EQ(r.error().code, ENOTSUP);
 }
 
 TEST(ClockBoost, GovernorAcquireFailureIsNonFatal) {
