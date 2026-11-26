@@ -31,19 +31,38 @@ void Decoder::on_input(AMediaCodec *, void *ud, int32_t index) {
     d->au_ready_.signal();
 }
 
-void Decoder::on_output(AMediaCodec *codec, void *ud, int32_t index, AMediaCodecBufferInfo *info) {
+void Decoder::on_output(AMediaCodec *, void *ud, int32_t index, AMediaCodecBufferInfo *info) {
     auto *d = static_cast<Decoder *>(ud);
-    const bool render = info->size > 0 && !(info->flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG);
-    AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(index), render);
-    if (!render)
-        return;
-    const uint64_t t_dec = now_us();
-    auto &tr = d->stats_.trace[static_cast<uint64_t>(info->presentationTimeUs) & 63];
-    tr.t_decoded.store(t_dec, std::memory_order_release);
-    const uint64_t t_recv = tr.t_recv.load(std::memory_order_acquire);
-    if (t_recv != 0 && t_dec >= t_recv)
-        d->stats_.decode_us.add(static_cast<uint32_t>(t_dec - t_recv));
-    d->stats_.decoded.fetch_add(1, std::memory_order_relaxed);
+    // Never call back into the codec from this thread (releaseOutputBuffer blocks forever here).
+    OutEntry e;
+    e.packed_index = pack_input_index(index, d->generation_.load(std::memory_order_acquire));
+    e.pts = info->presentationTimeUs;
+    e.t_cb_us = now_us();
+    e.size = info->size;
+    e.flags = info->flags;
+    if (!d->out_q_.try_push(e))
+        MAYA_LOGE("decoder: output queue full, losing output buffer %d (should not happen)", index);
+    d->au_ready_.signal();
+}
+
+void Decoder::drain_outputs() {
+    const uint32_t gen = generation_.load(std::memory_order_acquire);
+    OutEntry e;
+    while (out_q_.try_pop(e)) {
+        if (!input_index_current(e.packed_index, gen))
+            continue; // buffer of a flushed/destroyed codec state
+        const bool render = e.size > 0 && !(e.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG);
+        AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(unpack_input_index(e.packed_index)),
+                                        render);
+        if (!render)
+            continue;
+        auto &tr = stats_.trace[static_cast<uint64_t>(e.pts) & 63];
+        tr.t_decoded.store(e.t_cb_us, std::memory_order_release);
+        const uint64_t t_recv = tr.t_recv.load(std::memory_order_acquire);
+        if (t_recv != 0 && e.t_cb_us >= t_recv)
+            stats_.decode_us.add(static_cast<uint32_t>(e.t_cb_us - t_recv));
+        stats_.decoded.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void Decoder::on_format(AMediaCodec *, void *, AMediaFormat *) {}
@@ -164,6 +183,9 @@ void Decoder::stop() {
         held_au_ = nullptr;
     }
     held_ = kNoInputIndex;
+    OutEntry discard;
+    while (out_q_.try_pop(discard)) {
+    }
     drain_queue();
     started_ = false;
 }
@@ -224,8 +246,10 @@ void Decoder::worker_main() {
         if (policy_.need_key() && policy_.should_request_idr(now))
             events_.on_decoder_idr_needed(MAYA_IDR_REASON_DECODER_ERROR);
 
-        if (codec_)
+        if (codec_) {
+            drain_outputs();
             pump_input();
+        }
         if (woke) // idle timeouts say nothing about the work duration
             perf_report(hint, static_cast<int64_t>(now_us() - round_start) * 1000);
     }

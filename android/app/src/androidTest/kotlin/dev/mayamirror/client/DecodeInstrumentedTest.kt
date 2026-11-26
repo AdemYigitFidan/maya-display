@@ -7,11 +7,18 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import org.junit.runner.RunWith
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class DecodeInstrumentedTest {
+    // Hard bound for setUp + test + tearDown: a stalled codec must fail the test, never hang the run.
+    @get:Rule
+    val timeout: Timeout = Timeout(90, TimeUnit.SECONDS)
+
     private lateinit var data: ByteArray
     private lateinit var aus: List<IntRange>
 

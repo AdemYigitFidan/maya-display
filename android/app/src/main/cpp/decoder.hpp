@@ -30,7 +30,8 @@ struct DecoderEvents {
 };
 
 // Async HEVC decoder (AMediaCodec). NDK callbacks only record state and signal; all codec calls
-// and AuSlot releases happen on the "decoder-worker" thread.
+// (including releaseOutputBuffer: calling it from the callback thread deadlocks the codec on the
+// target device) and AuSlot releases happen on the "decoder-worker" thread.
 class Decoder {
   public:
     Decoder(AuPool &pool, AuQueue &queue, Event &au_ready, Stats &stats, DecoderEvents &events);
@@ -58,6 +59,7 @@ class Decoder {
     void worker_main();
     void handle_error();
     void pump_input();
+    void drain_outputs();
     void bump_generation();
     void drop_slot(AuSlot *s);
 
@@ -75,6 +77,15 @@ class Decoder {
     std::atomic<bool> running_{false};
     bool started_ = false;
 
+    // Decoded-output notification handed from the NDK thread to the worker, which releases it.
+    struct OutEntry {
+        uint64_t packed_index = kNoInputIndex; // {index, generation}
+        int64_t pts = 0;
+        uint64_t t_cb_us = 0;
+        int32_t size = 0;
+        uint32_t flags = 0;
+    };
+    SpscQueue<OutEntry, 64> out_q_; // producer: NDK thread, consumer: worker
     SpscQueue<uint64_t, 32> free_in_; // packed {index,generation}; producer: NDK thread, consumer: worker
     uint64_t held_ = kNoInputIndex;    // worker-only: free input index waiting for an AU
     AuSlot *held_au_ = nullptr;        // worker-only: popped AU waiting for a usable index
