@@ -15,7 +15,7 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../protocol ${CMAKE_BINARY_DIR}/pro
 
 # --- System libraries: located only, not linked yet ---
 find_package(PkgConfig REQUIRED)
-foreach(mod libdrm libva libva-drm xcb xcb-randr xcb-xfixes xcb-damage xcb-xinput libudev)
+foreach(mod libdrm libva libva-drm libdrm_amdgpu xcb xcb-randr xcb-xfixes xcb-damage xcb-xinput libudev)
     string(MAKE_C_IDENTIFIER "${mod}" _id)
     pkg_check_modules(MAYA_${_id} REQUIRED IMPORTED_TARGET ${mod})
     message(STATUS "Found ${mod} ${MAYA_${_id}_VERSION}")
@@ -55,6 +55,14 @@ target_link_libraries(maya_hw
     PUBLIC maya_core PkgConfig::MAYA_xcb PkgConfig::MAYA_xcb_randr PkgConfig::MAYA_xcb_damage
     PRIVATE maya_warnings)
 
+# --- Encode library (VA-API context, caps, encoder) ---
+file(GLOB MAYA_ENCODE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/encode/*.cpp)
+add_library(maya_encode STATIC ${MAYA_ENCODE_SOURCES})
+target_include_directories(maya_encode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/encode)
+target_link_libraries(maya_encode
+    PUBLIC maya_hw PkgConfig::MAYA_libva PkgConfig::MAYA_libva_drm PkgConfig::MAYA_libdrm_amdgpu
+    PRIVATE maya_warnings)
+
 # --- Daemon ---
 add_executable(maya-hostd src/daemon/main.cpp)
 target_compile_definitions(maya-hostd PRIVATE MAYA_VERSION="${PROJECT_VERSION}")
@@ -63,7 +71,7 @@ target_link_libraries(maya-hostd PRIVATE maya_core maya_proto maya_warnings)
 # --- Tests ---
 file(GLOB MAYA_UNIT_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_*.cpp)
 add_executable(maya_tests ${MAYA_PROTO_TEST_SOURCES} ${MAYA_UNIT_TESTS})
-target_link_libraries(maya_tests PRIVATE maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
+target_link_libraries(maya_tests PRIVATE maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_tests PROPERTIES LABELS unit)
 
 # --- Tools (testsend/testrecv, added in a later task) ---
