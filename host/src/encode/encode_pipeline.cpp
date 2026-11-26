@@ -16,6 +16,7 @@ EncodePipeline::EncodePipeline(IFrameConverter &conv, IEncoder &enc, const RcCon
 Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind, bool force_idr) {
     if (frame.src.w != width_ || frame.src.h != height_) {
         ++stats_.errors;
+        pending_idr_ |= force_idr; // FrameLoop ignores our result: remember the request
         return Err(EINVAL, "captured frame size does not match the encoder size");
     }
     const uint64_t t0 = now_us();
@@ -23,6 +24,7 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     auto surf = conv_.to_nv12(frame);
     if (!surf.ok()) {
         ++stats_.errors;
+        pending_idr_ |= force_idr;
         return surf.error();
     }
     const ConvertTiming ct = conv_.last_timing();

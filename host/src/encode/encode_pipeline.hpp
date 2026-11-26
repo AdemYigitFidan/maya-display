@@ -47,6 +47,7 @@ class EncodePipeline {
     Result<void> on_frame(const CapturedFrame &frame, FrameKind kind, bool force_idr);
     // Wire to FbCache::set_on_evict; must run on the capture thread.
     void on_evict(uint32_t fb_id) { conv_.on_evict(fb_id); }
+    // Capture thread only (same thread as on_frame).
     void request_idr() { pending_idr_ = true; }
     const FrameRecord &last_record() const { return last_; }
     PipelineStats stats() const { return stats_; }
