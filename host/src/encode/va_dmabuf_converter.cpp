@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -19,9 +20,20 @@ Error va_err(const char *what, VAStatus st) {
     return Err(EIO, std::string(what) + " failed: " + vaErrorStr(st));
 }
 
+std::string hex32(uint32_t v) {
+    char b[11];
+    std::snprintf(b, sizeof b, "0x%08x", v);
+    return b;
+}
+
 uint32_t elapsed_us(uint64_t t0) { return static_cast<uint32_t>(now_us() - t0); }
 
 } // namespace
+
+VppRanges vpp_color_ranges(bool full_range_out) {
+    return {VA_SOURCE_RANGE_FULL,
+            static_cast<uint8_t>(full_range_out ? VA_SOURCE_RANGE_FULL : VA_SOURCE_RANGE_REDUCED)};
+}
 
 std::optional<uint32_t> va_fourcc_for_drm(uint32_t drm_fourcc) {
     switch (drm_fourcc) {
@@ -42,7 +54,7 @@ Result<void> fill_prime2_descriptor(const CapturedFrame &f, uint32_t object_size
                                     VADRMPRIMESurfaceDescriptor &out) {
     const auto va_fcc = va_fourcc_for_drm(f.fourcc);
     if (!va_fcc)
-        return Err(ENOTSUP, "unsupported DRM fourcc 0x" + std::to_string(f.fourcc));
+        return Err(ENOTSUP, "unsupported DRM fourcc 0x" + hex32(f.fourcc));
     if (f.num_planes != 1)
         return Err(ENOTSUP, "only single-plane scanout buffers are supported (num_planes=" +
                                 std::to_string(f.num_planes) + ")");
@@ -196,9 +208,9 @@ Result<VASurfaceID> VaDmabufConverter::to_nv12(const CapturedFrame &f) {
     pp.output_region = &dst;
     pp.output_background_color = 0xff000000;
     pp.output_color_standard = VAProcColorStandardBT709;
-    const uint8_t range = cfg_.full_range ? VA_SOURCE_RANGE_FULL : VA_SOURCE_RANGE_REDUCED;
-    pp.input_color_properties.color_range = range;
-    pp.output_color_properties.color_range = range;
+    const VppRanges ranges = vpp_color_ranges(cfg_.full_range);
+    pp.input_color_properties.color_range = ranges.input;
+    pp.output_color_properties.color_range = ranges.output;
 
     VABufferID buf = VA_INVALID_ID;
     VAStatus st =

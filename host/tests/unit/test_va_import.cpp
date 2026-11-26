@@ -32,6 +32,13 @@ TEST(VaImport, FourccMapping) {
     EXPECT_EQ(va_fourcc_for_drm(0x3231564e), std::nullopt);   // NV12
 }
 
+TEST(VaImport, VppInputRangeIsAlwaysFull) {
+    EXPECT_EQ(vpp_color_ranges(true).input, VA_SOURCE_RANGE_FULL);
+    EXPECT_EQ(vpp_color_ranges(false).input, VA_SOURCE_RANGE_FULL);
+    EXPECT_EQ(vpp_color_ranges(true).output, VA_SOURCE_RANGE_FULL);
+    EXPECT_EQ(vpp_color_ranges(false).output, VA_SOURCE_RANGE_REDUCED);
+}
+
 TEST(VaImport, DescriptorFromNativeFrame) {
     VADRMPRIMESurfaceDescriptor d{};
     auto r = fill_prime2_descriptor(native_frame(), 21667840, d);

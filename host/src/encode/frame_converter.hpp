@@ -17,7 +17,9 @@ struct ConvertTiming {
 class IFrameConverter {
   public:
     virtual ~IFrameConverter() = default;
-    // The returned surface stays valid until the next to_nv12 call.
+    // Ownership: the NV12 surfaces come from a pool of 3 used round-robin. The returned surface
+    // stays valid for the next 2 to_nv12 calls; the caller must finish encoding it before the
+    // 3rd subsequent call (matches async_depth 1).
     virtual Result<VASurfaceID> to_nv12(const CapturedFrame &) = 0;
     virtual void on_evict(uint32_t fb_id) = 0;
     virtual ConvertTiming last_timing() const = 0;

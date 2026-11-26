@@ -3,8 +3,13 @@
 // the edid_firmware parameter and CAP_SYS_ADMIN, like the S06 HwCapture tests.
 #include <gtest/gtest.h>
 
+#include <xf86drm.h>
+
+#include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <set>
+#include <string>
 #include <thread>
 
 #include "clock.hpp"
@@ -14,6 +19,7 @@
 #include "kms_plane_capture.hpp"
 #include "va_context.hpp"
 #include "va_dmabuf_converter.hpp"
+#include "vblank_util.hpp"
 
 namespace maya {
 namespace {
@@ -36,6 +42,49 @@ TEST(HwVa, OpenAndCaps) {
     EXPECT_TRUE(c.packed_headers_slice);
     EXPECT_EQ(c.quality_range, 32u);
     EXPECT_TRUE(check_encode_requirements(c).ok());
+}
+
+// Starts gen_activity.sh scroll so TearFree flips between its buffers; always stops it.
+class Activity {
+  public:
+    static void run(const char *verb) {
+        const std::string cmd =
+            std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' " + verb + " >/dev/null 2>&1";
+        (void)!std::system(cmd.c_str());
+    }
+    Activity() {
+        run("stop"); // stale xterm from a killed run
+        started_ = true;
+        run("scroll");
+    }
+    Activity(const Activity &) = delete;
+    Activity &operator=(const Activity &) = delete;
+    ~Activity() {
+        if (started_)
+            run("stop");
+    }
+
+  private:
+    bool started_ = false;
+};
+
+// Blocks for one vblank (relative 1) on the given CRTC; EBUSY is retried per vblank_util.
+bool wait_one_vblank(int fd, uint32_t crtc_index) {
+    const uint64_t t0 = now_us();
+    for (;;) {
+        drmVBlank vbl{};
+        vbl.request.type =
+            static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE | vblank_type_flags(crtc_index));
+        vbl.request.sequence = 1;
+        const int rc = drmWaitVBlank(fd, &vbl);
+        if (rc == 0)
+            return true;
+        const int e = (rc == -1) ? errno : -rc;
+        auto delay = vblank_retry_delay_us(e, now_us() - t0);
+        if (!delay)
+            return false;
+        std::this_thread::sleep_for(std::chrono::microseconds(*delay));
+    }
 }
 
 class HwConvert : public ::testing::Test {
@@ -82,24 +131,30 @@ class HwConvert : public ::testing::Test {
 
 TEST_F(HwConvert, ImportOnceThenCacheHit) {
     ASSERT_NO_FATAL_FAILURE(bring_up());
+    Activity activity; // damage first, so TearFree flips between its buffers
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     std::set<uint32_t> fbs;
-    uint32_t hits_with_import = 0;
+    uint32_t hits = 0;
     for (int i = 0; i < 120; ++i) {
+        ASSERT_TRUE(wait_one_vblank(env->drm->fd(), env->path.crtc_index)) << "vblank wait failed";
         auto f = capture->capture_current(now_us());
         ASSERT_TRUE(f.ok()) << "frame " << i << ": " << f.error().message;
         const bool is_new = fbs.insert(f.value().fb_id).second;
         auto s = conv->to_nv12(f.value());
         ASSERT_TRUE(s.ok()) << "frame " << i << ": " << s.error().message;
-        if (!is_new && conv->last_timing().import_us != 0)
-            ++hits_with_import;
-        std::this_thread::sleep_for(std::chrono::milliseconds(7)); // ~1 vblank at 144 Hz
+        if (is_new) {
+            EXPECT_GT(conv->last_timing().import_us, 0u) << "new fb_id " << f.value().fb_id;
+        } else {
+            ++hits;
+            EXPECT_EQ(conv->last_timing().import_us, 0u) << "cache hit imported again";
+        }
     }
-    std::printf("fb_unique=%zu imports=%llu cached=%zu\n", fbs.size(),
-                static_cast<unsigned long long>(conv->imports()), conv->cached());
-    EXPECT_GE(fbs.size(), 1u);
+    std::printf("fb_unique=%zu imports=%llu hits=%u cached=%zu\n", fbs.size(),
+                static_cast<unsigned long long>(conv->imports()), hits, conv->cached());
+    EXPECT_GE(fbs.size(), 2u) << "no flips observed: the cache was not exercised";
     EXPECT_LE(fbs.size(), 4u);
     EXPECT_EQ(conv->imports(), fbs.size());
-    EXPECT_EQ(hits_with_import, 0u) << "cache hit reported a non-zero import time";
+    EXPECT_GE(hits, 100u);
 }
 
 TEST_F(HwConvert, EvictThenReimportSameFbId) {

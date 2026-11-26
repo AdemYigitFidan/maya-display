@@ -17,6 +17,13 @@ struct ConverterConfig {
     bool full_range = true;
 };
 
+// Colour ranges used by the VPP pass. The input is always a desktop RGB scanout (full range);
+// only the NV12 output range follows the stream's full_range flag.
+struct VppRanges {
+    uint8_t input, output;
+};
+VppRanges vpp_color_ranges(bool full_range_out);
+
 // DRM fourcc -> VA fourcc (XR24->BGRX, AR24->BGRA, XB24->RGBX, AB24->RGBA).
 std::optional<uint32_t> va_fourcc_for_drm(uint32_t drm_fourcc);
 
