@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "rate_controller.hpp"
@@ -209,19 +211,86 @@ TEST(RateController, RateOverBudgetRaisesQp) {
     const uint8_t start = f.rc.next_qp(FrameKind::Normal, false, 1.0);
     const uint32_t over = static_cast<uint32_t>(2.0 * cfg.target_bps / 8.0 / 60.0);
     ASSERT_LT(over, cfg.p_cap_bytes);
-    uint8_t last = start;
     for (int i = 0; i < 60; ++i)
-        last = f.normal(over);
+        f.normal(over);
     EXPECT_GT(f.rc.window_bps(), cfg.target_bps);
     const uint8_t after = f.rc.next_qp(FrameKind::Normal, false, 1.0);
     EXPECT_GE(after, start + 1);
-    (void)last;
 
     const uint32_t half = static_cast<uint32_t>(0.5 * cfg.target_bps / 8.0 / 60.0);
     uint8_t q = after;
     for (int i = 0; i < 120; ++i)
         q = f.normal(half);
     EXPECT_LT(q, after);
+}
+
+TEST(RateController, ConstantDemandSettles) {
+    const RcConfig cfg = usb2_native();
+    RateController rc(cfg);
+    const double demand = 60000.0; // bytes per frame at QP 26 (28.8 Mbps at 60 fps)
+    std::vector<int> qps;
+    std::vector<double> bps;
+    uint64_t t = 0;
+    for (int i = 0; i < 600; ++i) {
+        const uint8_t qp = rc.next_qp(FrameKind::Normal, false, 1.0);
+        const double b = demand * std::exp2((26.0 - qp) / 6.0);
+        t += kStepUs;
+        rc.on_encoded(FrameKind::Normal, false, static_cast<uint32_t>(b), qp, t);
+        qps.push_back(qp);
+        bps.push_back(rc.window_bps());
+    }
+    int lo = 99, hi = 0;
+    std::string trace;
+    for (size_t i = 180; i < qps.size(); ++i) {
+        lo = std::min(lo, qps[i]);
+        hi = std::max(hi, qps[i]);
+        EXPECT_LE(bps[i], 1.1 * cfg.target_bps) << i;
+        if (i % 30 == 0)
+            trace += std::to_string(qps[i]) + " ";
+    }
+    RecordProperty("settled_qp_trace", trace);
+    EXPECT_LE(hi - lo, 4) << trace;
+}
+
+TEST(RateController, GapResetsRateAdjust) {
+    const RcConfig cfg = usb2_native();
+    Feeder f(cfg);
+    const uint32_t over = static_cast<uint32_t>(2.0 * cfg.target_bps / 8.0 / 60.0);
+    for (int i = 0; i < 120; ++i)
+        f.normal(over);
+    // Idle for 5 s, then one small frame: stale integrator must be gone.
+    f.t += 5000000;
+    f.rc.on_encoded(FrameKind::Normal, false, 1000, 26, f.t);
+    f.t += kStepUs;
+    f.rc.on_encoded(FrameKind::Normal, false, 1000, 26, f.t);
+    // Floor armed by the gap: first next_qp >= qp_init, then it descends 1 per frame.
+    int prev = f.normal(1000);
+    EXPECT_GE(prev, 26);
+    for (int i = 0; i < 12; ++i) {
+        const int qp = f.normal(1000);
+        EXPECT_EQ(qp, std::max(20, prev - 1));
+        prev = qp;
+    }
+    EXPECT_EQ(prev, 20);
+}
+
+TEST(RateController, CapRuleRaisesAtLeastTwo) {
+    const RcConfig cfg = usb2_native();
+    RateController rc(cfg);
+    // Just over the cap at QP 20: the model alone would give 21, the cap rule 22.
+    rc.on_encoded(FrameKind::Normal, false, cfg.p_cap_bytes + 1, 20, kStepUs);
+    EXPECT_EQ(rc.next_qp(FrameKind::Normal, false, 1.0), 22);
+}
+
+TEST(RateController, ZeroByteFramesSafe) {
+    Feeder f(usb2_native());
+    for (int i = 0; i < 100; ++i) {
+        const uint8_t qp = f.normal(0);
+        EXPECT_GE(qp, 20);
+        EXPECT_LE(qp, 42);
+    }
+    EXPECT_EQ(f.rc.window_bps(), 0.0);
+    EXPECT_EQ(f.rc.predicted_bytes(26), 0.0);
 }
 
 TEST(RateController, WindowIsTimeBased) {

@@ -9,6 +9,7 @@ namespace {
 constexpr uint32_t kNativePixels = 2944u * 1840u;
 constexpr double kIdrBytesPerPixelPrior = 0.05; // at QP 26 (measured 0.0325)
 constexpr uint64_t kWindowUs = 1000000;
+constexpr uint64_t kAdjustIntervalUs = 100000;
 
 double scale_to_qp26(double bytes, uint8_t qp) {
     return bytes * std::exp2((static_cast<double>(qp) - 26.0) / 6.0);
@@ -96,6 +97,12 @@ uint8_t RateController::next_qp(FrameKind kind, bool idr, double /*damage_fracti
 
 void RateController::on_encoded(FrameKind kind, bool idr, uint32_t bytes, uint8_t qp,
                                 uint64_t t_us) {
+    // Gap reset (controller ruling, fix round 1): after >1 s without frames the 1 s window and
+    // the integrator are stale; drop the bitrate term and re-arm the qp_init floor.
+    if (count_ > 0 && t_us - ring_[(head_ + kRing - 1) % kRing].t_us > kWindowUs) {
+        rate_adj_ = 0;
+        floor_pending_ = true;
+    }
     ring_[head_] = Sample{t_us, bytes};
     head_ = (head_ + 1) % kRing;
     count_ = std::min(count_ + 1, kRing);
@@ -114,12 +121,21 @@ void RateController::on_encoded(FrameKind kind, bool idr, uint32_t bytes, uint8_
         last_p_qp_ = qp;
     }
 
-    if (kind == FrameKind::Normal) {
+    // Bitrate term (controller ruling, fix round 1; replaces the plan's "+1 per Normal frame"):
+    // the 1 s window reacts ~1 s late, so a per-frame step winds the integrator up and causes a
+    // QP limit cycle. rate_adj_ therefore moves by at most +-1 per 100 ms of frame time; the
+    // per-frame fast path is the P-cap rule in next_qp().
+    if (kind == FrameKind::Normal && t_us - last_adj_t_us_ >= kAdjustIntervalUs) {
         const double bps = window_bps();
-        if (bps > cfg_.target_bps) {
+        // Anti-windup: do not tighten further while the window is falling and within 5% of target.
+        const bool falling = bps < prev_adjust_bps_ && bps < 1.05 * cfg_.target_bps;
+        prev_adjust_bps_ = bps;
+        if (bps > cfg_.target_bps && !falling) {
             rate_adj_ = std::min(rate_adj_ + 1, static_cast<int>(cfg_.qp_max - cfg_.qp_min));
+            last_adj_t_us_ = t_us;
         } else if (bps < 0.7 * cfg_.target_bps && rate_adj_ > 0) {
             --rate_adj_;
+            last_adj_t_us_ = t_us;
         }
     }
 }

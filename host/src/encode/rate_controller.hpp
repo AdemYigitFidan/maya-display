@@ -49,6 +49,8 @@ class RateController {
     double norm_ = 0;     // P-frame size normalised to QP 26
     double idr_norm_ = 0; // IDR size normalised to QP 26
     int rate_adj_ = 0;
+    uint64_t last_adj_t_us_ = 0;
+    double prev_adjust_bps_ = 0;
     bool floor_pending_ = false; // previous frame was Refinement/IDR
     bool have_normal_ = false;
     uint8_t last_normal_qp_ = 0;
