@@ -16,6 +16,11 @@ target_compile_definitions(maya_capture_smoke PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
 target_link_libraries(maya_capture_smoke PRIVATE maya_hw maya_core maya_proto maya_warnings)
 
+add_executable(maya_encode_smoke encode_smoke.cpp hw_sanitizer_options.cpp)
+target_compile_definitions(maya_encode_smoke PRIVATE
+    MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
+target_link_libraries(maya_encode_smoke PRIVATE maya_encode maya_hw maya_core maya_proto maya_warnings)
+
 add_executable(maya_hw_tests test_hw.cpp test_encode_hw.cpp hw_sanitizer_options.cpp)
 target_compile_definitions(maya_hw_tests PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
@@ -26,4 +31,8 @@ gtest_discover_tests(maya_hw_tests DISCOVERY_MODE PRE_TEST
 
 add_test(NAME capture_smoke COMMAND maya_capture_smoke --idle-seconds 10 --scroll-seconds 10)
 set_tests_properties(capture_smoke PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output
+                    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+
+add_test(NAME encode_smoke COMMAND maya_encode_smoke)
+set_tests_properties(encode_smoke PROPERTIES LABELS hw TIMEOUT 240 RESOURCE_LOCK virtual_output
                     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
