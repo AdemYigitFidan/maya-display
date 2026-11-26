@@ -124,9 +124,9 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 | VPP + HEVC encode (VCN4) — **ölçüldü (G5):** VCN saati yüksekken / varsayılan DPM'de | **3.8 / 9.1 ms** (p50) | **1.3 / 2.8 ms** |
 | USB transfer — **ölçüldü (G7), USB 2.0 adb, 24.7 MB/s:** tipik P-kare (≈12 KB) / USB2 P-kare tavanı (96 KB) | **≈1.3 / ≈4.9 ms** | **≈1 / ≈2.8 ms** |
 | HEVC decode (Dimensity 8300) — **ölçüldü (G6)**, cfg2, p50 / p95 | **≈10 / 13 ms** | **≈7 / 10 ms** |
-| GLES geçişi → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) [ÖLÇÜLECEK: S09] | 1–2 ms | 1–2 ms |
+| Çözülmüş kare → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) [DOĞRULANDI: S09, `render_us`; decoder→render iş parçacığı geçişi dahil] — p50 / p95, kısa koşu ↔ 60 s koşu | **1.2–3.5 / 2.4–6.3 ms** | (ölçülmedi, ≤ native) |
 | SurfaceFlinger + panel vblank (120 Hz) (**KPI dışı**, ekrana çıkış) | 1–8 ms | 1–8 ms |
-| **KPI kapsamı (DP-N vblank → swap), ölçülen aşamalardan, p50 (VCN saati yüksek / varsayılan)** | **≈17 / 22 ms** (p95 tahmini ≈25 / 30) | **≈11 / 13 ms** |
+| **KPI kapsamı (DP-N vblank → swap), ölçülen aşamalardan, p50 (VCN saati yüksek / varsayılan)** | **≈19 / 24 ms** (p95 tahmini ≈30 / 35; S09 60 s değerleriyle güncellendi, eski tahmin ≈17 / 22) | **≈11 / 13 ms** |
 | **Camdan cama tahmini (KPI + SF/panel, Mutter hariç)** | **≈19–30 ms** | **≈13–21 ms** |
 
 Hedef KPI'lar Bölüm 5'te.
@@ -546,7 +546,7 @@ Vendor parametreleri [DOĞRULANDI, G6]: 37 adet `vendor.mtk.vdec.*` / `vendor.mt
 - Yüzeye `setFrameRate(...)` uygulanır (K-18).
 - İmleç yalnızca hareket ettiyse, son video dokusu yeniden kullanılarak sadece imleç güncellenir. Yeni bir decode beklenmez.
 
-**Gerekçe:** Büyütme, imleç ve zoom zaten bir GPU geçişi gerektiriyor ve tek geçişte birleştirmek en ucuz yol. Dimensity 8300'ün Mali-G615 MC6 GPU'su için 2944×1840 tam ekran tek geçiş ~1 ms civarı [ÖLÇÜLECEK: S09]. "Hemen çiz" yaklaşımı en düşük gecikme modudur (Moonlight'ın varsayılanı).
+**Gerekçe:** Büyütme, imleç ve zoom zaten bir GPU geçişi gerektiriyor ve tek geçişte birleştirmek en ucuz yol. Dimensity 8300'ün Mali-G615 **MC5** GPU'su (cihazın `GL_RENDERER` değeri, S09) için 2944×1840 tam ekran tek geçiş + swap: p50 1.2–3.5 ms, p95 2.4–6.3 ms [DOĞRULANDI: S09, `render_us`; iş parçacığı geçişi dahil, uzun koşuda DVFS/ısı etkisi S13'te incelenecek]. "Hemen çiz" yaklaşımı en düşük gecikme modudur (Moonlight'ın varsayılanı).
 
 **İsteğe bağlı optimizasyon (Faz 0 ölçümüne bağlı):** Native mod + zoom kapalı + imleç ayrı overlay katmanı durumunda, çözücü doğrudan SurfaceView'a çıktı verebilir (HWC overlay, GPU geçişi yok). GLES yolu ölçümde ≥1 kare ek gecikme gösterirse bu "geçiş modu" eklenir.
 

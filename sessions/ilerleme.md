@@ -137,7 +137,7 @@
 
 **Bir sonraki oturuma notlar:**
 - Reboot sonrası hw testlerinden önce: `echo 'DP-5:edid/maya-ideatabpro.bin' | sudo tee /sys/module/drm/parameters/edid_firmware` (kullanıcı onayıyla).
-- Sıradaki: `sessions/S07-host-renk-kodlama-hiz-kontrolu.txt`. S09 cihaz adımları tablet bağlanınca tamamlanacak.
+- Sıradaki: `sessions/S07-host-renk-kodlama-hiz-kontrolu.txt`. (S09 cihaz adımları 2026-11-26'da tamamlandı, S09 kaydına bakın.)
 
 ### S05 — Protokol + host iskeleti + test araçları — 2026-11-20 — ✅
 **Yapılanlar:**
