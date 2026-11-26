@@ -8,13 +8,19 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <set>
+#include <span>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "clock.hpp"
 #include "drm_device.hpp"
+#include "hevc_encoder.hpp"
 #include "hevc_headers.hpp"
+#include "hevc_sps_parse.hpp"
 #include "hw_common.hpp"
 #include "kms_plane_capture.hpp"
 #include "va_context.hpp"
@@ -188,6 +194,204 @@ TEST_F(HwConvert, MismatchedSrcIsEinval) {
     ASSERT_FALSE(s.ok());
     EXPECT_EQ(s.error().code, EINVAL);
     EXPECT_EQ(conv->imports(), before) << "VA was touched for a mismatched source rect";
+}
+
+// ---------------------------------------------------------------------------------------------
+// HwEncode: HevcEncoder on the real VCN4 with frames from the converter (or synthetic surfaces).
+
+struct Nal {
+    uint8_t type;
+    size_t off, size; // off = first byte after the 00 00 00 01 start code
+};
+
+// Splits an Annex B access unit (4-byte start codes, as the packed writers and Mesa emit).
+std::vector<Nal> split_nals(std::span<const uint8_t> d) {
+    std::vector<Nal> v;
+    for (size_t i = 0; i + 4 < d.size(); ++i) {
+        if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 0 && d[i + 3] == 1) {
+            if (!v.empty())
+                v.back().size = i - v.back().off;
+            v.push_back({static_cast<uint8_t>((d[i + 4] >> 1) & 0x3f), i + 4, 0});
+            i += 3;
+        }
+    }
+    if (!v.empty())
+        v.back().size = d.size() - v.back().off;
+    return v;
+}
+
+class HwEncode : public HwConvert {
+  protected:
+    void make_encoder() {
+        auto m = env->out->current_mode();
+        ASSERT_TRUE(m.ok()) << m.error().message;
+        cfg = make_encoder_config(static_cast<uint32_t>(m.value().width),
+                                  static_cast<uint32_t>(m.value().height));
+        enc = make_hevc_encoder(*va);
+        auto r = enc->configure(cfg);
+        ASSERT_TRUE(r.ok()) << r.error().message;
+    }
+
+    // One real frame: vblank -> capture -> VPP -> encode. Fails the test on error.
+    bool encode_one(const FrameParams &fp, EncodedFrame &out) {
+        if (!wait_one_vblank(env->drm->fd(), env->path.crtc_index)) {
+            ADD_FAILURE() << "vblank wait failed";
+            return false;
+        }
+        auto f = capture->capture_current(now_us());
+        if (!f.ok()) {
+            ADD_FAILURE() << "capture: " << f.error().message;
+            return false;
+        }
+        auto s = conv->to_nv12(f.value());
+        if (!s.ok()) {
+            ADD_FAILURE() << "to_nv12: " << s.error().message;
+            return false;
+        }
+        auto e = enc->encode(s.value(), fp);
+        if (!e.ok()) {
+            ADD_FAILURE() << "encode: " << e.error().message;
+            return false;
+        }
+        out = e.value();
+        return true;
+    }
+
+    EncoderConfig cfg{};
+    std::unique_ptr<IEncoder> enc; // destroyed before conv/va (base members)
+};
+
+TEST_F(HwEncode, IdrThenPFramesNoB) {
+    ASSERT_NO_FATAL_FAILURE(bring_up());
+    ASSERT_NO_FATAL_FAILURE(make_encoder());
+    EXPECT_TRUE(enc->idr_pending());
+    for (int i = 0; i < 60; ++i) {
+        EncodedFrame f;
+        ASSERT_TRUE(encode_one({FrameKind::Normal, false, 26}, f)) << "frame " << i;
+        ASSERT_GT(f.data.size(), 6u) << "frame " << i;
+        const auto nals = split_nals(f.data);
+        ASSERT_FALSE(nals.empty());
+        if (i == 0) {
+            EXPECT_TRUE(f.keyframe);
+            const uint8_t head[] = {0, 0, 0, 1, 0x40, 0x01};
+            ASSERT_GE(f.data.size(), sizeof head);
+            EXPECT_EQ(std::memcmp(f.data.data(), head, sizeof head), 0)
+                << "AU does not start with VPS";
+            ASSERT_GE(nals.size(), 4u);
+            EXPECT_EQ(nals[0].type, 32); // VPS
+            EXPECT_EQ(nals[1].type, 33); // SPS
+            EXPECT_EQ(nals[2].type, 34); // PPS
+            EXPECT_EQ(nals[3].type, 19); // IDR_W_RADL
+            EXPECT_FALSE(enc->idr_pending());
+        } else {
+            EXPECT_FALSE(f.keyframe) << "frame " << i;
+            EXPECT_EQ(nals[0].type, 1) << "frame " << i << ": expected TRAIL_R first";
+            EXPECT_EQ(nals.size(), 1u) << "frame " << i << ": single slice, no parameter sets";
+        }
+    }
+}
+
+TEST_F(HwEncode, SpsFromMesaMatchesTarget) {
+    ASSERT_NO_FATAL_FAILURE(bring_up());
+    ASSERT_NO_FATAL_FAILURE(make_encoder());
+    EncodedFrame f;
+    ASSERT_TRUE(encode_one({FrameKind::Normal, false, 26}, f));
+    ASSERT_TRUE(f.keyframe);
+    const auto nals = split_nals(f.data);
+    const Nal *sps_nal = nullptr;
+    for (const Nal &n : nals)
+        if (n.type == 33)
+            sps_nal = &n;
+    ASSERT_NE(sps_nal, nullptr) << "no SPS in the IDR access unit";
+    auto sps = parse_hevc_sps(f.data.subspan(sps_nal->off, sps_nal->size));
+    ASSERT_TRUE(sps.ok()) << sps.error().message;
+    const HevcSps &s = sps.value();
+    const HevcSeq seq = make_hevc_seq(cfg, 0, 0); // only used for the conformance offsets
+    const CropOffsets crop = conformance_offsets(seq);
+    EXPECT_EQ(s.max_dec_pic_buffering_minus1, 1);
+    EXPECT_EQ(s.max_num_reorder_pics, 0);
+    EXPECT_EQ(s.max_latency_increase_plus1, 0);
+    EXPECT_TRUE(s.video_full_range_flag);
+    EXPECT_EQ(s.colour_primaries, 1);
+    EXPECT_EQ(s.transfer_characteristics, 1);
+    EXPECT_EQ(s.matrix_coefficients, 1);
+    EXPECT_EQ(s.pic_width, cfg.coded_width);
+    EXPECT_EQ(s.pic_height, cfg.coded_height);
+    EXPECT_EQ(s.conf_right, crop.right);
+    EXPECT_EQ(s.conf_bottom, crop.bottom);
+}
+
+TEST_F(HwEncode, QpControlsSize) {
+    ASSERT_NO_FATAL_FAILURE(bring_up());
+    ASSERT_NO_FATAL_FAILURE(make_encoder());
+    EncodedFrame f;
+    ASSERT_TRUE(encode_one({FrameKind::Normal, false, 26}, f)); // IDR to start the chain
+    size_t size[3] = {};
+    const uint8_t qps[3] = {22, 30, 40};
+    for (int k = 0; k < 3; ++k) {
+        // Force an IDR per QP so every size measures the same content (an I frame).
+        ASSERT_TRUE(encode_one({FrameKind::Normal, true, qps[k]}, f));
+        EXPECT_EQ(f.qp, qps[k]);
+        size[k] = f.data.size();
+    }
+    std::printf("IDR bytes qp22=%zu qp30=%zu qp40=%zu\n", size[0], size[1], size[2]);
+    EXPECT_GT(size[0], size[1]);
+    EXPECT_GT(size[1], size[2]);
+}
+
+TEST_F(HwEncode, ForceIdrMidStream) {
+    ASSERT_NO_FATAL_FAILURE(bring_up());
+    ASSERT_NO_FATAL_FAILURE(make_encoder());
+    for (int i = 0; i < 60; ++i) {
+        EncodedFrame f;
+        ASSERT_TRUE(encode_one({FrameKind::Normal, i == 30, 26}, f)) << "frame " << i;
+        EXPECT_EQ(f.keyframe, i == 0 || i == 30) << "frame " << i;
+        const auto nals = split_nals(f.data);
+        ASSERT_FALSE(nals.empty());
+        EXPECT_EQ(nals[0].type, f.keyframe ? 32 : 1) << "frame " << i;
+    }
+}
+
+// Encoder only: a synthetic NV12 surface of the new mode, no virtual output needed.
+TEST(HwEncodeReconfigure, ReconfigureOtherMode) {
+    auto dev = DrmDevice::open_amd_with_connector(hw::connector_name());
+    ASSERT_TRUE(dev.ok()) << dev.error().message;
+    auto va = VaContext::open(dev.value().render_node_path());
+    ASSERT_TRUE(va.ok()) << va.error().message;
+    auto enc = make_hevc_encoder(va.value());
+
+    for (const auto &[w, h] : {std::pair<uint32_t, uint32_t>{2944, 1840}, {1472, 920}}) {
+        const EncoderConfig cfg = make_encoder_config(w, h);
+        ASSERT_TRUE(enc->configure(cfg).ok());
+        EXPECT_TRUE(enc->idr_pending());
+        VASurfaceID surf = VA_INVALID_SURFACE;
+        ASSERT_EQ(vaCreateSurfaces(va.value().display(), VA_RT_FORMAT_YUV420, cfg.coded_width,
+                                   cfg.coded_height, &surf, 1, nullptr, 0),
+                  VA_STATUS_SUCCESS);
+        auto e = enc->encode(surf, {FrameKind::Normal, false, 30});
+        ASSERT_TRUE(e.ok()) << e.error().message;
+        EXPECT_TRUE(e.value().keyframe);
+        const auto nals = split_nals(e.value().data);
+        const Nal *sn = nullptr;
+        for (const Nal &n : nals)
+            if (n.type == 33)
+                sn = &n;
+        ASSERT_NE(sn, nullptr);
+        auto sps = parse_hevc_sps(e.value().data.subspan(sn->off, sn->size));
+        ASSERT_TRUE(sps.ok()) << sps.error().message;
+        EXPECT_EQ(sps.value().pic_width, cfg.coded_width);
+        EXPECT_EQ(sps.value().pic_height, cfg.coded_height);
+        EXPECT_EQ(sps.value().conf_bottom, (cfg.coded_height - h) / 2);
+        if (w == 1472) {
+            EXPECT_EQ(sps.value().pic_height, 928u);
+            EXPECT_EQ(sps.value().conf_bottom, 4u);
+        }
+        // The next frame is a P frame (no IDR pending after a successful encode).
+        auto p = enc->encode(surf, {FrameKind::Normal, false, 30});
+        ASSERT_TRUE(p.ok()) << p.error().message;
+        EXPECT_FALSE(p.value().keyframe);
+        vaDestroySurfaces(va.value().display(), &surf, 1);
+    }
 }
 
 } // namespace
