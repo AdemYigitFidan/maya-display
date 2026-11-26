@@ -1,0 +1,30 @@
+--------- beginning of main
+11-26 18:20:21.692 16381 16381 I MAYACLIENT: caps json: {"proto":1,"android_api":36,"panel_w":2944,"panel_h":1840,"panel_ppi_x10":2733,"refresh_x100":[14400,12000,6000,3000],"codecs":[{"fourcc":"hvc1","max_w":4096,"max_h":2176,"flags":3},{"fourcc":"av01","max_w":4096,"max_h":2176,"flags":3},{"fourcc":"avc1","max_w":4096,"max_h":2176,"flags":3}],"decoder":"c2.mtk.hevc.decoder.lowlatency","decoder_fallback":"c2.mtk.hevc.decoder"}
+11-26 18:20:21.694 16381 16381 I MAYACLIENT: libmayaclient loaded
+11-26 18:20:21.695 16381 16421 I MAYACLIENT: EGL ext: get_native_client_buffer=1 image_base=1 native_fence_sync=1
+11-26 18:20:21.701 16381 16421 I MAYACLIENT: GL ext: image_external_essl3=1 image_external=1 renderer=Mali-G615 MC5
+11-26 18:20:21.702 16381 16381 I MAYACLIENT: session: started (decoder=c2.mtk.hevc.decoder.lowlatency fallback=c2.mtk.hevc.decoder)
+11-26 18:20:21.704 16381 16423 I MAYACLIENT: connected (video=139 control=140)
+11-26 18:20:21.705 16381 16423 I MAYACLIENT: disconnected
+11-26 18:20:21.906 16381 16423 I MAYACLIENT: connected (video=161 control=166)
+11-26 18:20:21.911 16381 16423 I MAYACLIENT: disconnected
+11-26 18:20:22.112 16381 16423 I MAYACLIENT: connected (video=161 control=166)
+11-26 18:20:22.113 16381 16423 I MAYACLIENT: disconnected
+11-26 18:20:22.315 16381 16423 I MAYACLIENT: connected (video=161 control=166)
+11-26 18:20:22.318 16381 16421 I MAYACLIENT: image reader ready 2944x1840
+11-26 18:20:22.361 16381 16442 I MAYACLIENT: decoder: c2.mtk.hevc.decoder.lowlatency started 2944x1840 (operating-rate)
+11-26 18:20:23.204 16381 16381 I MAYACLIENT: display mode id=2 2944x1840@120.00001
+11-26 18:20:23.363 16381 16442 I MAYACLIENT: STATS recv=0 dec=63 rend=63 drop=0 decode_us p50/p95=8037/32649 render_us p50/p95=1161/2976 recv_swap_us p95=35016 mode=2944x1840@120
+11-26 18:20:24.365 16381 16442 I MAYACLIENT: STATS recv=0 dec=123 rend=123 drop=0 decode_us p50/p95=8786/9931 render_us p50/p95=1261/2477 recv_swap_us p95=11930 mode=2944x1840@120
+11-26 18:20:25.367 16381 16442 I MAYACLIENT: STATS recv=0 dec=183 rend=183 drop=0 decode_us p50/p95=8922/10254 render_us p50/p95=1152/2477 recv_swap_us p95=12218 mode=2944x1840@120
+11-26 18:20:26.369 16381 16442 I MAYACLIENT: STATS recv=0 dec=243 rend=243 drop=0 decode_us p50/p95=8895/10745 render_us p50/p95=1204/2373 recv_swap_us p95=12475 mode=2944x1840@120
+11-26 18:20:27.372 16381 16442 I MAYACLIENT: STATS recv=0 dec=303 rend=303 drop=0 decode_us p50/p95=8936/10461 render_us p50/p95=1252/2359 recv_swap_us p95=11852 mode=2944x1840@120
+11-26 18:20:28.374 16381 16442 I MAYACLIENT: STATS recv=0 dec=363 rend=363 drop=0 decode_us p50/p95=9210/11124 render_us p50/p95=1224/2284 recv_swap_us p95=12735 mode=2944x1840@120
+11-26 18:20:29.378 16381 16442 I MAYACLIENT: STATS recv=0 dec=424 rend=423 drop=0 decode_us p50/p95=8872/10463 render_us p50/p95=1245/2526 recv_swap_us p95=12634 mode=2944x1840@120
+11-26 18:20:30.379 16381 16442 I MAYACLIENT: STATS recv=0 dec=484 rend=484 drop=0 decode_us p50/p95=9418/10777 render_us p50/p95=1167/2512 recv_swap_us p95=12593 mode=2944x1840@120
+11-26 18:20:31.384 16381 16442 I MAYACLIENT: STATS recv=0 dec=544 rend=544 drop=0 decode_us p50/p95=8797/10586 render_us p50/p95=1109/2533 recv_swap_us p95=11925 mode=2944x1840@120
+11-26 18:20:32.421 16381 16442 I MAYACLIENT: STATS recv=0 dec=606 rend=606 drop=0 decode_us p50/p95=9149/11378 render_us p50/p95=1175/2223 recv_swap_us p95=13263 mode=2944x1840@120
+11-26 18:20:33.424 16381 16442 I MAYACLIENT: STATS recv=0 dec=666 rend=666 drop=0 decode_us p50/p95=9084/11868 render_us p50/p95=1148/2139 recv_swap_us p95=13287 mode=2944x1840@120
+11-26 18:20:34.461 16381 16442 I MAYACLIENT: STATS recv=0 dec=729 rend=728 drop=0 decode_us p50/p95=8698/11257 render_us p50/p95=1186/2306 recv_swap_us p95=12538 mode=2944x1840@120
+11-26 18:20:35.463 16381 16442 I MAYACLIENT: STATS recv=0 dec=789 rend=789 drop=0 decode_us p50/p95=9101/11003 render_us p50/p95=1364/2354 recv_swap_us p95=13014 mode=2944x1840@120
+11-26 18:20:36.501 16381 16442 I MAYACLIENT: STATS recv=0 dec=851 rend=851 drop=0 decode_us p50/p95=9154/11130 render_us p50/p95=1250/2471 recv_swap_us p95=13064 mode=2944x1840@120

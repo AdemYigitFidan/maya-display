@@ -296,10 +296,10 @@ Seçim ölçütleri: okunabilirlik (gerçek masaüstü metninde kullanıcı yarg
 - Dönüşüm: **VA-VPP** (radeonsi, GPU shader) ile XRGB8888/ARGB8888'den **NV12**'ye.
 - Varsayılan renk [G8, S03]: **BT.709, full range**. Kodlayıcı VUI'sine (`colour_primaries/transfer/matrix = 1`, `video_full_range_flag = 1`) yazılır. VPP çıkışı `VA_SOURCE_RANGE_FULL`. Android çözücüye `KEY_COLOR_STANDARD = BT709` ve `KEY_COLOR_RANGE = FULL` verilir.
 - Full range [DOĞRULANDI (SurfaceView yolu), G8]: MTK çözücü + HWC, bit akışındaki `video_full_range_flag`'i doğru işliyor. Full etiketli akışta 0/235/255 ayrı seviyelerde, limited akışta 16→0 ve 235→255. Bayrak, `MediaFormat` ipucundan önce geliyor.
-- **Koşul:** Ürünün AImageReader → EGLImage → OES (GLES) yolu için aynı desenle **S09'da yeniden doğrulanır**. Orada yanlışsa tek bayrakla limited'e dönülür.
+- Full range [DOĞRULANDI, GLES yolu, S09]: AImageReader → EGLImage → OES yolunda da aynı sonuç. VUI bayrağı belirleyici, `KEY_COLOR_RANGE`/CONFIG ipucu etkisiz. Karar değişmedi (`docs/olcumler/G8-renk-araligi.md`, `S09-android-istemci.md`).
 - Kroma 4:2:0. VCN4 4:4:4 kodlamaz. Renkli metin saçaklanması, yüksek bit hızı tavanı, idle iyileştirme karesi (K-05) ve 2× tamsayı ölçek ile en aza indirilir.
 
-**Gerekçe:** Full range, G8'de SurfaceView yolunda doğrulandı. Limited yedektir (S09 GLES doğrulaması başarısızsa).
+**Gerekçe:** Full range, G8'de SurfaceView yolunda, S09'da GLES yolunda doğrulandı. Limited yedek olarak kalır (tek bayrak).
 
 ---
 
@@ -708,7 +708,7 @@ Bu kararları kullanıcı sormadan verdim. Lütfen kontrol et:
 1. **K-03 Büyütme:** Varsayılan **native 2944×1840**. Buna ek olarak (A) GNOME çözünürlük menüsünden kalıcı ölçek (1.33×, 1.5×, 2× modları) ve (B) tablette gerçek detaylı pinch-zoom + imleci takip. *Native modda yazı laptoptakinin yarı boyunda görünür. Kalıcı büyük yazı istersen 2× (1472×920) tek tıkla seçilir. Varsayılanı değiştirmek EDID'de tek satırlık bir değişiklik.*
 2. **K-12 Taşıma:** Birincil `adb reverse` (USB hata ayıklama açık olmalı). AOA elendi (G7). **Referans bağlantı USB 2.0** (kullanıcı kararı 2026-11-20); USB 3 otomatik ve opsiyonel.
 3. **K-18:** Tablet paneli 120 Hz'te çalışır (daha düşük gecikme). Akış yine 60 fps.
-4. **K-07:** Full range (G8 ✅). GLES yolu S09'da doğrulanır, değilse limited.
+4. **K-07:** Full range (G8 ✅, GLES yolu S09 ✅).
 5. **K-01:** DP-5 seçildi (G2).
 6. **Tabletten hosta kontrol mesajları** (IDR isteği, istatistik, yetenek bildirimi) gönderilir. Bu bir dokunma veya girdi değildir.
 7. **K-23:** Laptop eDP 144 Hz'te kalır. Tablet bağlıyken 60 Hz'e kilitleme bir seçenek olarak sunulur ve varsayılan olarak kapalıdır.
@@ -815,4 +815,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-19 | Tümü (§6, §3.2, lejant) | **FAZ 0 KAPANIŞI:** G1–G13 sonuçlandı (§6 Sonuç sütunu). Tüm Faz 0 etiketleri DOĞRULANDI veya YEDEK SEÇİLDİ oldu. Açık kalan 2 ölçüm [ÖLÇÜLECEK: S09] (GLES geçişi). Gecikme bütçesi ölçülen aşamalardan: native p50 ≈17/22 ms (VCN saati yüksek/varsayılan). S15 kapsamı: yalnızca SurfaceView geçiş modu (koşullu) | S01–S04 | S05–S15 |
 | 2026-11-20 | K-10, K-12, §0/§3 diyagram, §5, §8, §9 | **USB 2.0 referans bağlantı (kullanıcı kararı):** Ürün USB 3 olmadan, herhangi bir kabloyla final olacak. USB 2 RC profili varsayılan ve KPI'lar USB 2'de ölçülür. USB 3 profili otomatik ama doğrulanmamış bonus. USB 2'de uyarı yerine bilgi notu. S13'teki USB 3 tekrarı opsiyonel. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub topluluğunun çoğunda da yok; G7'ye göre USB 2 bant genişliği (24.7 MB/s) ve gecikme bütçesi yeterli | Kullanıcı + G7 | S10, S11, S13, S14 |
 | 2026-11-26 | K-02, K-03 | Kullanıcı geri bildirimi: native %100 okunması zor, %200 büyük → varsayılan mod S12'de ölçümle yeniden değerlendirilecek (aday 1960×1224). Karar henüz değişmedi | Tablette ilk uçtan uca izleme (S09): ≈%150 ara ölçek isteniyor | S11, S12, S13 |
+| 2026-11-26 | K-07, K-14, K-16 | S09 bulguları: c2.mtk `onOutput` içinde `releaseOutputBuffer` kilitleniyor → bırakma decoder iş parçacığında; c2.mtk bozulmayı gizliyor; K-07 GLES yolunda doğrulandı (karar değişmedi) | Cihaz ölçümü (`docs/olcumler/S09-android-istemci.md`) | S10, S13 |
 

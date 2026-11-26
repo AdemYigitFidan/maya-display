@@ -1,0 +1,11 @@
+2026-11-26T18:18:59.892 INFO testsend: /home/vertex/dev/project/maya_mirror/docs/olcumler/test-akislari/crop_2208x1380.hevc: 58165 bytes, 120 AUs, 2208x1380 @ 60.0 fps
+2026-11-26T18:18:59.892 INFO testsend: listening on 127.0.0.1:27183 (video) and :27184 (control)
+2026-11-26T18:19:00.067 INFO testsend: HELLO v1 api=36 panel=2944x1840 decoder='c2.mtk.hevc.decoder.lowlatency'
+2026-11-26T18:19:00.166 INFO testsend: REQUEST_IDR reason=3
+2026-11-26T18:19:00.170 INFO testsend: REQUEST_IDR reason=1
+2026-11-26T18:19:02.075 INFO testsend: PONG rtt=3.362 ms
+2026-11-26T18:19:04.081 INFO testsend: PONG rtt=2.101 ms
+2026-11-26T18:19:06.086 INFO testsend: PONG rtt=1.710 ms
+2026-11-26T18:19:08.093 INFO testsend: PONG rtt=1.460 ms
+2026-11-26T18:19:08.837 INFO testsend: control peer closed
+testsend: frames=527 bytes=338645 elapsed_s=8.77 pongs=4 rtt_us_p50=1710 rtt_us_max=3362 stats=8 idr_requests=2 corrupted=0

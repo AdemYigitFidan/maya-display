@@ -1,0 +1,3 @@
+    activeMode={id=1, hwcId=1, resolution=2944x1840, vsyncRate=120.00 Hz, dpi=273.29x273.30, group=0, vrrConfig=N/A, supportedHdrTypes=INVALID}
+    activeMode={id=1, hwcId=1, resolution=2944x1840, vsyncRate=120.00 Hz, dpi=273.29x273.30, group=0, vrrConfig=N/A, supportedHdrTypes=INVALID}
+  peak-refresh-rate         : 120.00 Hz

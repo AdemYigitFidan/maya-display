@@ -25,3 +25,17 @@
 ## Karar etkisi (K-07)
 - Varsayılan **full range** (`video_full_range_flag=1`, VPP çıkışı `VA_SOURCE_RANGE_FULL`). Masaüstü RGB 0–255 kayıpsız seviyelerle taşınır, 219 seviyeye sıkıştırılmaz.
 - **Koşul:** S09'da GLES yolu full range'i doğru çizmezse limited'e dönülür (tek bayrak).
+
+## S09 yeniden doğrulama (GLES yolu, 2026-11-26)
+- **Oturum:** S09. Yol: AImageReader → EGLImage → GL_TEXTURE_EXTERNAL_OES → SurfaceView (ürün renderer'ı). Aynı iki akış (limited / full etiketli), `adb exec-out screencap`.
+- Ham görüntüler: `docs/olcumler/ekler/s09/cb_{limited,full}_cr{0,1}.png`. Ayrıntı: `S09-android-istemci.md`.
+
+| Koşu | Akış etiketi | CONFIG color-range ipucu | Sonuç |
+|---|---|---|---|
+| 1 | limited | 0 | 16→0, 235→255 ✅ |
+| 2 | limited | 1 | 16→0, 235→255 ✅ |
+| 3 | full | 0 | 16 / 235 / 0 / 255 dört ayrı seviye ✅ |
+| 4 | full | 1 | 16 / 235 / 0 / 255 dört ayrı seviye ✅ |
+
+- CONFIG'teki color-range ipucu (0/1) etkisiz. Belirleyici olan bit akışındaki VUI bayrağı.
+- **Sonuç: K-07 full doğrulandı** (SurfaceView ve GLES yollarında). Limited'e dönüş gerekmiyor.

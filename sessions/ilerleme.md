@@ -16,7 +16,7 @@
 | S06 | Host: sanal çıkış + yakalama + kare saati | ✅ | 2026-11-26 | 5/5 | hw 7/7: boşta 0 uyanış, kaydırma 59.91 FB/s, fb_unique 2, sızıntı yok. 138 birim test |
 | S07 | Host: renk + kodlama + hız kontrolü | ⏳ | | | |
 | S08 | Host: taşıma + kontrol + imleç | ⏳ | | | |
-| S09 | Android istemci çekirdeği | 🔄 | | | Paralel, worktree `../maya_mirror-s09` dalı `s09-android`. Task 1–10 kodu ✅ incelendi; cihaz adımları (T8 Step 4, T10 Step 2/4, T11) tablet bekliyor |
+| S09 | Android istemci çekirdeği | ✅ | 2026-11-26 | 11/11 | 60 s: 60.5 fps, drop 0, render_us p95 ≤7.7 ms, decode 10.9/13.9 ms, 120 Hz. G8 GLES ✅ (K-07 full), G10 ✅, recovery enjeksiyonla ✅. c2.mtk `onOutput` içinde release kilitleniyor → işçide. Testler 72+72+4 |
 | S10 | Uçtan uca entegrasyon + KPI-r1 | ⏳ | | | |
 | S11 | Yaşam döngüsü otomasyonu | ⏳ | | | |
 | S12 | Büyütme | ⏳ | | | |
@@ -39,7 +39,7 @@
 | Tablet modeli / Android sürümü / SoC | Lenovo Idea Tab Pro **TB373FU** / **Android 16 (API 36)** / mt6897 (MT8792, Dimensity 8300 ailesi). Build ZUI 17.5.10.107. adb seri `HA2A6G5W` | Faz 1, S03 |
 | Tablet HEVC çözücü adı | **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). Anahtarlar: low-latency, vdec-lowlatency, operating-rate=32767 | S03 |
 | Codec (HEVC / AV1) | **HEVC** (kesin; AV1 kazancı yok, H.264 ≈2× bit) | S03 |
-| Renk aralığı | **full** (SurfaceView doğrulandı; GLES yolu S09'da doğrulanacak) | S03 |
+| Renk aralığı | **full** (SurfaceView ve **GLES yolu doğrulandı**, S09). VUI bayrağı belirleyici, CONFIG ipucu etkisiz | S03, S09 |
 | Panel modu (120 / 60 Hz) | **120 Hz** (`preferredDisplayModeId`; Display id 2 / SF hwcId 1). Yalnız `setFrameRate(60)` → 60 Hz | S03 |
 | Taşıma (adb / AOA) | **adb reverse TCP (kesin)**. USB 2.0'da adb 24.7 MB/s, AOA 9.6 MB/s | S04 |
 | USB bağlantısı | **USB 2.0 (480 Mbps) = REFERANS** (kullanıcı kararı 2026-11-20: ürün USB 3 olmadan final olacak, GitHub topluluğu için). Tablet laptopun USB-A portunda (bus 1). KPI'lar USB 2 profiliyle ölçülür; USB 3 otomatik ama doğrulanmamış bonus | S04, 2026-11-20 |
@@ -49,6 +49,8 @@
 | Yakalama API'si (S06) | `DrmDevice::open_amd_with_connector("DP-5")` → `resolve()` (yalnızca çıkış **açıldıktan sonra**) → `KmsPlaneCapture` → `FrameLoop` (epoll: XDamage + vblank + eventfd). `on_frame` dmabuf fd'si yalnızca çağrı süresince geçerli; TearFree buffer ~2 flip sonra yeniden yazılır | S06 |
 | Geliştirme yetkileri (S06) | Kullanıcı `video` grubunda (geri alma `sudo gpasswd -d $USER video`). udev taslak kuralı `/etc/udev/rules.d/70-maya-mirror.rules` (geri alma: `sudo rm` + `udevadm control --reload`). hw ikilileri: `host/scripts/dev-setcap.sh host/build/debug/tests/hw` (her derlemede tekrar). hw testleri `ctest --preset debug-hw`, `sg video -c` ile ve **durağan masaüstünde** | S06 |
 | Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool`. S05: `libxcb-randr0-dev`, `libxcb-xfixes0-dev`, `libxcb-damage0-dev`, `libxcb-xinput-dev`. S06: `shellcheck` | Her oturum |
+| Android istemci yolu (S09) | soket (adb reverse) → AMediaCodec async (`c2.mtk.hevc.decoder.lowlatency`) → AImageReader PRIVATE/GPU_SAMPLED, maxImages 4 → EGLImage → OES → SurfaceView. Mali-G615. **`releaseOutputBuffer` decoder işçi iş parçacığında** (NDK `onOutput` içinde çağrılırsa c2.mtk kilitlenir). `t_decoded` = callback zamanı | S09 |
+| Tablet ölçümleri (S09, 60 s) | 60.5 fps, drop 0, 3641 kare. render_us (decode→swap) p95 medyan 6.3 / max 7.7 ms. decode p50/p95 10.9/13.9 ms. recv_swap p95 ≈19.9 ms. SF 120 Hz. PONG rtt p50 2.25 ms. Kısa koşu: decode ≈9, render ≈2.5 ms (DVFS/ısı, S13). Heap 29.2–29.4 MB | S09 |
 
 ## Oturum Kayıtları
 
@@ -73,6 +75,43 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S09 — Android istemci çekirdeği — 2026-11-26 — ✅
+**Yapılanlar:**
+- Plan: `docs/superpowers/plans/2026-11-25-s09-android-cekirdek.md`. Worktree `../maya_mirror-s09` (dal `s09-android`), S06 ile paralel. Subagent-driven (Sonnet uygulayıcı + inceleyici, görev başına). `b57da03` ile main'e birleşti.
+- Bileşenler (`android/`): C++ NDK çekirdek (AuPool/AuQueue, NetReader, Session, Decoder + RecoveryPolicy, Renderer GLES, Stats/trace, HELLO/CONFIG, imleç), Kotlin kabuk (Display.Mode, 120 Hz `preferredDisplayModeId`, self-test köprüsü). Host araç tarafı: `testsend` bozma/kesme modları.
+- Testler: native ctest 72/72, host ctest 72/72, `testDebugUnitTest`, `connectedDebugAndroidTest` 4/4.
+- Ölçüm: `docs/olcumler/S09-android-istemci.md`, G8 eki. Ham loglar `docs/olcumler/ekler/s09/`.
+
+**Kararlar (oturum içi, kod düzeyi):**
+- R1: "decode→swap p95 ≤ 10 ms" = `render_us` p95 (t_swap − t_decoded). Kullanıcı onayı 2026-11-25.
+- R3: `hello_caps_golden.json` 3 codec listeler (hvc1, av01, avc1; G6 verisi). Ayrıştırıcı biçimli JSON kabul eder.
+- R4: iz slotları seq etiketli. Nearest 1:1'e katlanınca inset yok.
+- `t_decoded` = çıkış callback zamanı. İşçiye atlama `render_us` içinde sayılır.
+- Başlangıçta tek IDR isteği, nedeni başlangıç sebebiyle (`Decoder::start(..., initial_idr_reason)`).
+- Hata enjeksiyonu self-testi (`selfTestInjectError`): flush ve recreate kurtarması cihazda doğrulandı.
+
+**Kanıt (komut → sonuç):**
+- `connectedDebugAndroidTest` → 4/4. `SELFTEST inject kind=flush|recreate recoveries=1 decoded_after=165`.
+- 60 s akış → 60.5 fps, drop 0, render_us p95 ≤7.7 ms. 10 s düzeltme sonrası `recv=600 dec=599 idr_requests=1`.
+- G8 GLES 4 koşu ✅ (K-07 full doğrulandı). G10 GLES ✅.
+
+**karar.md değişiklikleri:** K-07'ye "[DOĞRULANDI, GLES yolu, S09]", §13'e 2026-11-26 satırı. Karar değişmedi.
+
+**Yapılamayanlar / nedenleri:** Gerçek host yok (S07/S08), testsend ile ölçüldü. Gerçek bozuk akışta kurtarma tetiklenmedi (c2.mtk gizliyor), enjeksiyonla doğrulandı.
+
+**Açık sorunlar / aktarılanlar (ledger TRIAGE):**
+- S10: HELLO düşmanca girdi (JSON sayı taşması, tekrar anahtar, sondaki çöp, BYE kısa payload). Arka plan→ön plan kesin dönüş süresi (şimdi ≈3 s üst sınır). STATS kümülatif anlamı `PROTOCOL.md`'ye yazılmalı. Overlay bağlantısı.
+- S12: imleç `shape_id` önbelleği. Sistem çubukları `onWindowFocusChanged`'da yeniden gizlenmeli (şimdi yalnız `onCreate`). Geçersiz Surface → null = yok edildi sayılıyor. En-boy farkı <%0.5 ise 1 px letterbox doldurulmalı (1960×1224).
+- S13: DVFS/ısı (kısa koşu hızlı), APerformanceHint + `vendor.mtk.vdec.cpu.boost` değerlendirmesi, decoder yeniden kurma retry, ölü bağlantıda `acquire_wait`, kesilebilir connect, `record_stats` seqlock, `held_au_` boşaltma, testsend kesme uç durumu (kısa ilk VCL NAL), perf-hint render süresi swap içeriyor.
+- S14: `cppFlags` C++20/-O2 tekrarı, `cmake_minimum_required` 3.22.
+
+**Sistemde bırakılan değişiklikler + geri alma:** Tablette `dev.mayamirror` uygulaması (debug) kurulu: `adb uninstall <paket>`. Sistem ayarına dokunulmadı. Instrumented koşu debug APK'yi kaldırır, `./gradlew installDebug` ile yeniden kurulur.
+
+**Bir sonraki oturuma notlar:**
+- Sıradaki: S07, sonra S08, sonra S10 (S10, S08'e bağlı).
+- Tablet uygulaması kurulumu: `cd android && ./gradlew installDebug`. Akıştan önce `adb reverse tcp:27183 tcp:27183; adb reverse tcp:27184 tcp:27184`. Tablet ekranı açık ve kilitsiz olmalı.
+- Çözücü işlevlerinde `releaseOutputBuffer`'ı asla `onOutput` içinde çağırma.
 
 ### S06 — Host: sanal çıkış + KMS plane yakalama + kare saati — 2026-11-26 — ✅
 **Yapılanlar:**

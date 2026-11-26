@@ -1,0 +1,37 @@
+2026-11-26T18:22:46.907 INFO testsend: /home/vertex/dev/project/maya_mirror/docs/olcumler/test-akislari/desktop_2944x1840.hevc: 4846776 bytes, 600 AUs, 2944x1840 @ 60.0 fps
+2026-11-26T18:22:46.907 INFO testsend: listening on 127.0.0.1:27183 (video) and :27184 (control)
+2026-11-26T18:22:47.108 INFO testsend: HELLO v1 api=36 panel=2944x1840 decoder='c2.mtk.hevc.decoder.lowlatency'
+2026-11-26T18:22:47.170 INFO testsend: REQUEST_IDR reason=3
+2026-11-26T18:22:47.172 INFO testsend: REQUEST_IDR reason=1
+2026-11-26T18:22:49.176 INFO testsend: PONG rtt=1.812 ms
+2026-11-26T18:22:51.120 INFO testsend: PONG rtt=2.254 ms
+2026-11-26T18:22:53.159 INFO testsend: PONG rtt=1.902 ms
+2026-11-26T18:22:55.202 INFO testsend: PONG rtt=4.988 ms
+2026-11-26T18:22:57.143 INFO testsend: PONG rtt=1.712 ms
+2026-11-26T18:22:59.183 INFO testsend: PONG rtt=2.012 ms
+2026-11-26T18:23:01.120 INFO testsend: PONG rtt=2.298 ms
+2026-11-26T18:23:03.151 INFO testsend: PONG rtt=2.255 ms
+2026-11-26T18:23:05.184 INFO testsend: PONG rtt=2.525 ms
+2026-11-26T18:23:07.112 INFO testsend: PONG rtt=2.811 ms
+2026-11-26T18:23:09.143 INFO testsend: PONG rtt=1.851 ms
+2026-11-26T18:23:11.175 INFO testsend: PONG rtt=2.295 ms
+2026-11-26T18:23:13.208 INFO testsend: PONG rtt=3.101 ms
+2026-11-26T18:23:15.136 INFO testsend: PONG rtt=2.381 ms
+2026-11-26T18:23:17.168 INFO testsend: PONG rtt=2.392 ms
+2026-11-26T18:23:19.192 INFO testsend: PONG rtt=2.610 ms
+2026-11-26T18:23:21.114 INFO testsend: PONG rtt=4.408 ms
+2026-11-26T18:23:23.135 INFO testsend: PONG rtt=1.886 ms
+2026-11-26T18:23:25.159 INFO testsend: PONG rtt=2.504 ms
+2026-11-26T18:23:27.183 INFO testsend: PONG rtt=2.208 ms
+2026-11-26T18:23:29.207 INFO testsend: PONG rtt=1.796 ms
+2026-11-26T18:23:31.128 INFO testsend: PONG rtt=2.528 ms
+2026-11-26T18:23:33.143 INFO testsend: PONG rtt=2.031 ms
+2026-11-26T18:23:35.159 INFO testsend: PONG rtt=1.328 ms
+2026-11-26T18:23:37.176 INFO testsend: PONG rtt=2.826 ms
+2026-11-26T18:23:39.191 INFO testsend: PONG rtt=1.783 ms
+2026-11-26T18:23:41.215 INFO testsend: PONG rtt=2.638 ms
+2026-11-26T18:23:43.135 INFO testsend: PONG rtt=1.545 ms
+2026-11-26T18:23:45.151 INFO testsend: PONG rtt=1.945 ms
+2026-11-26T18:23:47.167 INFO testsend: PONG rtt=1.919 ms
+2026-11-26T18:23:47.781 INFO testsend: control peer closed
+testsend: frames=3641 bytes=29718900 elapsed_s=60.67 pongs=30 rtt_us_p50=2254 rtt_us_max=4988 stats=59 idr_requests=2 corrupted=0
