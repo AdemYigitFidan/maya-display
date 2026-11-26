@@ -39,12 +39,22 @@ class Decoder {
     Decoder(const Decoder &) = delete;
     Decoder &operator=(const Decoder &) = delete;
 
-    bool start(const DecoderParams &params, ANativeWindow *out_window);
+    // initial_idr_reason (MAYA_IDR_REASON_*): reason of the first REQUEST_IDR, sent by the worker.
+    bool start(const DecoderParams &params, ANativeWindow *out_window, uint32_t initial_idr_reason);
     void stop(); // idempotent; joins the worker, then releases any queued slots
     // Releases every queued slot. Call only while the worker is not running (after stop()).
     void drain_queue();
 
     std::atomic<uint32_t> errors{0}, recoveries{0};
+
+    // Self-test only: behaves exactly like the async error callback (flush path, or recreate when
+    // fatal). Reachable solely through the NativeBridge.selfTestInjectError JNI hook.
+    void inject_error_for_test(bool fatal) {
+        if (fatal)
+            error_fatal_.store(true, std::memory_order_release);
+        error_pending_.store(true, std::memory_order_release);
+        au_ready_.signal();
+    }
 
   private:
     static void on_input(AMediaCodec *, void *ud, int32_t index);

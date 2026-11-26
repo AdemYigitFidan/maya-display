@@ -21,6 +21,8 @@ object NativeBridge {
     external fun selfTestBegin(w: Int, h: Int): Boolean
     /** Copies one AU into a pool slot and queues it; blocks up to 5 s when the pool/queue is full. */
     external fun selfTestPush(buf: ByteArray, off: Int, len: Int, keyframe: Boolean, seq: Int): Boolean
+    /** Injects a decoder error as the async error callback would (flush path; recreate when fatal). */
+    external fun selfTestInjectError(fatal: Boolean)
     /** [decoded, errors, recoveries, dropped] */
     external fun selfTestResult(): IntArray
     external fun selfTestEnd()

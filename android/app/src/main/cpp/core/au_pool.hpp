@@ -32,6 +32,7 @@ class AuPool {
 
     AuPool(size_t count, size_t slot_bytes)
         : count_(count > kMaxSlots ? kMaxSlots : count),
+          slot_bytes_(static_cast<uint32_t>(slot_bytes)),
           mem_(new uint8_t[(count_ ? count_ : 1) * slot_bytes]) {
         slots_.resize(count_);
         for (size_t i = 0; i < count_; ++i) {
@@ -40,6 +41,8 @@ class AuPool {
             free_.try_push(&slots_[i]);
         }
     }
+
+    uint32_t slot_bytes() const noexcept { return slot_bytes_; }
 
     AuSlot *try_acquire() noexcept {
         AuSlot *s = nullptr;
@@ -72,6 +75,7 @@ class AuPool {
 
   private:
     size_t count_;
+    uint32_t slot_bytes_;
     std::unique_ptr<uint8_t[]> mem_;
     std::vector<AuSlot> slots_;
     SpscQueue<AuSlot *, 4> free_;

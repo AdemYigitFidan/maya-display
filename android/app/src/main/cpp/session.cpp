@@ -73,7 +73,9 @@ bool Session::start(std::string caps_json) {
     queue_ = std::make_unique<AuQueue>();
     renderer_ = std::make_unique<Renderer>(*stats_);
     decoder_ = std::make_unique<Decoder>(*pool_, *queue_, au_ready_, *stats_, *this);
-    net_ = std::make_unique<NetReader>(*pool_, *queue_, au_ready_, net_cb_, NetConfig{});
+    NetConfig net_cfg;
+    net_cfg.recv_counter = &stats_->recv;
+    net_ = std::make_unique<NetReader>(*pool_, *queue_, au_ready_, net_cb_, net_cfg);
     control_ = std::make_unique<ControlClient>(*net_, *stats_, *this, *renderer_,
                                                std::move(caps_json));
     control_->set_display_mode(static_cast<uint16_t>(mode_w_.load()),
@@ -169,12 +171,11 @@ void Session::rebuild_decoder_locked(uint32_t idr_reason) {
     p.w = config_.enc_w;
     p.h = config_.enc_h;
     p.color_range = config_.color_range;
-    if (!decoder_->start(p, out)) {
+    if (!decoder_->start(p, out, idr_reason)) {
         MAYA_LOGE("session: decoder start failed (%ux%u)", p.w, p.h);
         return;
     }
-    decoder_running_ = true;
-    control_->request_idr(idr_reason);
+    decoder_running_ = true; // the decoder worker sends the first REQUEST_IDR with idr_reason
 }
 
 void Session::set_surface(JNIEnv *env, jobject surface) {

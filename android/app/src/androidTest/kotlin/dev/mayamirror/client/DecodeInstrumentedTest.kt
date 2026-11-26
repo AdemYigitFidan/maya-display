@@ -90,4 +90,31 @@ class DecodeInstrumentedTest {
         val after = waitUntil(10_000) { it[0] >= before + 150 }
         assertTrue("output stalled: before=$before after=${after[0]}", after[0] >= before + 150)
     }
+
+    // Drives the real recovery path (c2.mtk conceals corrupt slices, so errors never occur
+    // naturally): the hook sets the same flags the async error callback would.
+    private fun injectAndRecover(fatal: Boolean) {
+        for (i in 0 until 30) push(aus[i], i, AnnexBSplitter.isKeyframe(data, aus[i]))
+        waitUntil(5_000) { it[0] >= 25 }
+        val pre = NativeBridge.selfTestResult()
+        NativeBridge.selfTestInjectError(fatal)
+        val rec = waitUntil(5_000) { it[2] >= 1 && it[1] >= 1 }
+        assertTrue("no recovery after injection: ${rec.toList()}", rec[2] >= 1)
+        assertTrue("error not counted: ${rec.toList()}", rec[1] >= 1)
+
+        // Restart from the IDR (AU 0) and keep going: output must resume.
+        val before = NativeBridge.selfTestResult()[0]
+        pushAll(1000)
+        val after = waitUntil(10_000) { it[0] >= before + 100 }
+        val kind = if (fatal) "recreate" else "flush"
+        Log.i("MAYACLIENT", "SELFTEST inject kind=$kind recoveries=${after[2]} " +
+            "decoded_after=${after[0] - before} errors=${after[1]} decoded_pre=${pre[0]}")
+        assertTrue("output stalled after $kind: before=$before after=${after[0]}", after[0] >= before + 100)
+    }
+
+    @Test
+    fun recoversAfterInjectedFlushError() = injectAndRecover(fatal = false)
+
+    @Test
+    fun recoversAfterInjectedFatalError() = injectAndRecover(fatal = true)
 }

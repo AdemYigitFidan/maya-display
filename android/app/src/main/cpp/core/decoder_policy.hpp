@@ -31,6 +31,7 @@ class RecoveryPolicy {
     Action on_error(uint64_t now_us, bool fatal) noexcept {
         need_key_ = true;
         pending_ = true;
+        idr_reason_ = MAYA_IDR_REASON_DECODER_ERROR;
         if (count_ == 0 || now_us - window_start_us_ > kEscalateWindowUs) {
             window_start_us_ = now_us;
             count_ = 0;
@@ -70,17 +71,23 @@ class RecoveryPolicy {
 
     bool need_key() const noexcept { return need_key_; }
 
-    void reset_for_start() noexcept {
+    // Reason (MAYA_IDR_REASON_*) for the next REQUEST_IDR: the start reason until an error
+    // occurs, DECODER_ERROR afterwards.
+    uint32_t idr_reason() const noexcept { return idr_reason_; }
+
+    void reset_for_start(uint32_t start_reason) noexcept {
         need_key_ = true;
         pending_ = true;
         count_ = 0;
         have_last_ = false;
+        idr_reason_ = start_reason;
     }
 
   private:
     bool need_key_ = true;
     bool pending_ = true;
     bool have_last_ = false;
+    uint32_t idr_reason_ = MAYA_IDR_REASON_START;
     int count_ = 0;
     uint64_t window_start_us_ = 0;
     uint64_t last_idr_us_ = 0;

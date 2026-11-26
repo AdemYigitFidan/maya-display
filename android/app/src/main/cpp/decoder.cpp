@@ -57,7 +57,9 @@ void Decoder::drain_outputs() {
     while (out_q_.try_pop(e)) {
         if (!input_index_current(e.packed_index, gen))
             continue; // buffer of a flushed/destroyed codec state
-        const bool render = e.size > 0 && !(e.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG);
+        // Decide by flags, not size: a codec may report size 0 for surface output.
+        const bool render = !(e.flags & (AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG |
+                                         AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM));
         if (render) {
             // t_decoded is the NDK callback time (true decode completion); the thread hop to the
             // worker is therefore part of the downstream render_us. Stored BEFORE the release so
@@ -173,12 +175,13 @@ void Decoder::destroy_codec() {
 
 // ---- lifecycle ----
 
-bool Decoder::start(const DecoderParams &params, ANativeWindow *out_window) {
+bool Decoder::start(const DecoderParams &params, ANativeWindow *out_window,
+                    uint32_t initial_idr_reason) {
     if (started_)
         stop();
     params_ = params;
     window_ = out_window;
-    policy_.reset_for_start();
+    policy_.reset_for_start(initial_idr_reason);
     error_pending_.store(false);
     error_fatal_.store(false);
     bump_generation();
@@ -263,7 +266,7 @@ void Decoder::worker_main() {
             handle_error();
 
         if (policy_.need_key() && policy_.should_request_idr(now))
-            events_.on_decoder_idr_needed(MAYA_IDR_REASON_DECODER_ERROR);
+            events_.on_decoder_idr_needed(policy_.idr_reason());
 
         if (codec_) {
             drain_outputs();
@@ -305,7 +308,7 @@ void Decoder::handle_error() {
         error_fatal_.store(false, std::memory_order_release);
         recoveries.fetch_add(1, std::memory_order_relaxed);
         if (policy_.should_request_idr(now_us()))
-            events_.on_decoder_idr_needed(MAYA_IDR_REASON_DECODER_ERROR);
+            events_.on_decoder_idr_needed(policy_.idr_reason());
     }
 }
 

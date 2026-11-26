@@ -161,7 +161,10 @@ TEST(NetReader, DeliversAusInOrder) {
   AuQueue q;
   Event ev;
   Cb cb;
-  NetReader r(pool, q, ev, cb, test_cfg());
+  std::atomic<uint32_t> recv_counter{0};
+  NetConfig cfg = test_cfg();
+  cfg.recv_counter = &recv_counter;
+  NetReader r(pool, q, ev, cb, cfg);
   r.start();
   int vs = accept_to(f.lv, 3000), cs = accept_to(f.lc, 3000);
   ASSERT_GE(vs, 0);
@@ -191,6 +194,7 @@ TEST(NetReader, DeliversAusInOrder) {
   }
   srv.join();
   EXPECT_EQ(r.aus_received.load(), 10u);
+  EXPECT_EQ(recv_counter.load(), 10u);
   EXPECT_EQ(r.seq_gaps.load(), 0u);
   r.stop();
   close(vs);
@@ -309,12 +313,22 @@ TEST(NetReader, OversizeAuIsProtocolError) {
   ASSERT_GE(vs, 0);
   ASSERT_GE(cs, 0);
   ASSERT_TRUE(cb.wait(2000, [&] { return cb.events.size() >= 1; }));
+  // Hold every slot: the oversize check must not need a free slot (and must never release one
+  // from the reader thread, which would be a second producer on the pool's free list).
+  AuSlot* held[4] = {};
+  for (auto& h : held) {
+    h = pool.try_acquire();
+    ASSERT_NE(h, nullptr);
+  }
+  EXPECT_EQ(pool.slot_bytes(), 2u << 20);
   // Header says 2 MiB + 1; send the payload too so the reassembler completes the message.
   auto big = pattern(2097153, 1);
   send_msg(vs, MAYA_MSG_VIDEO_AU, 2097153, 0, 0, 0, big.data(), big.size());
   ASSERT_TRUE(cb.wait(3000, [&] { return cb.events.size() >= 2; }));
   close(vs);
   close(cs);
+  EXPECT_EQ(pool.try_acquire(), nullptr); // nothing was released behind our back
+  for (auto* h : held) pool.release(h);
 
   // Next session works.
   int vs2 = accept_to(f.lv, 2000), cs2 = accept_to(f.lc, 2000);

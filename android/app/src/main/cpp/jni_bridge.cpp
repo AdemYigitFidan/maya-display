@@ -72,7 +72,7 @@ struct SelfTest final : DecoderEvents {
         p.fallback_name = "c2.mtk.hevc.decoder";
         p.w = static_cast<uint16_t>(w);
         p.h = static_cast<uint16_t>(h);
-        return decoder.start(p, win);
+        return decoder.start(p, win, MAYA_IDR_REASON_START);
     }
 
     // Idempotent: decoder first (joins the worker, releases queued slots), then the reader.
@@ -214,6 +214,12 @@ JNIEXPORT jboolean JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestPush(
     st->stats.recv.fetch_add(1, std::memory_order_relaxed);
     st->au_ready.signal();
     return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestInjectError(
+    JNIEnv *, jobject, jboolean fatal) {
+    if (auto st = self_test())
+        st->decoder.inject_error_for_test(fatal == JNI_TRUE);
 }
 
 JNIEXPORT jintArray JNICALL Java_dev_mayamirror_client_NativeBridge_selfTestResult(JNIEnv *env,

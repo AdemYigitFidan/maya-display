@@ -31,6 +31,9 @@ struct NetConfig {
     uint16_t video_port = 27183;
     uint16_t control_port = 27184;
     int retry_ms = 200;
+    // Optional: incremented for every received VIDEO_AU (Stats::recv), including AUs the decoder
+    // later drops while waiting for a keyframe.
+    std::atomic<uint32_t> *recv_counter = nullptr;
 };
 
 // Owns a supervisor thread: connect video, connect control, on_connected(), run the control reader

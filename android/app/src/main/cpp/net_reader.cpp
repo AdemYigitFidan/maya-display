@@ -242,16 +242,18 @@ void NetReader::video_loop(int fd) {
         while (re.next(mv)) {
             if (mv.hdr.type != MAYA_MSG_VIDEO_AU)
                 continue;
+            // Checked before acquiring: releasing a slot from this thread would make it a second
+            // producer on the pool's free list (the decoder worker is the only releaser).
+            if (mv.payload.size() > pool_.slot_bytes()) {
+                MAYA_LOGE("AU %u too large (%zu > %u)", mv.hdr.seq, mv.payload.size(),
+                          pool_.slot_bytes());
+                return;
+            }
             AuSlot *s = nullptr;
             while (running_.load() && !(s = pool_.acquire_wait(50))) {
             }
             if (!s)
                 return;
-            if (mv.payload.size() > s->cap) {
-                MAYA_LOGE("AU %u too large (%zu > %u)", mv.hdr.seq, mv.payload.size(), s->cap);
-                pool_.release(s);
-                return;
-            }
             std::memcpy(s->data, mv.payload.data(), mv.payload.size());
             s->size = static_cast<uint32_t>(mv.payload.size());
             s->seq = mv.hdr.seq;
@@ -266,6 +268,8 @@ void NetReader::video_loop(int fd) {
             expect_seq = mv.hdr.seq + 1;
             queue_.try_push(s); // pool <= queue capacity: cannot fail
             aus_received.fetch_add(1, std::memory_order_relaxed);
+            if (cfg_.recv_counter)
+                cfg_.recv_counter->fetch_add(1, std::memory_order_relaxed);
             au_ready_.signal();
         }
         if (re.error() != proto::ProtoError::None) {

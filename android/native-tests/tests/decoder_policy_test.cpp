@@ -45,10 +45,41 @@ TEST(Recovery, IdrRequestRateLimited) {
 
 TEST(Recovery, IdrReminderWhileWaitingKey) {
     RecoveryPolicy p;
+    p.reset_for_start(MAYA_IDR_REASON_START);
     ASSERT_TRUE(p.need_key());
     EXPECT_TRUE(p.should_request_idr(0));
     EXPECT_FALSE(p.should_request_idr(500'000));
     EXPECT_TRUE(p.should_request_idr(1'000'000));
+}
+
+TEST(Recovery, StartRequestUsesGivenReason) {
+    RecoveryPolicy p;
+    p.reset_for_start(MAYA_IDR_REASON_CONFIG_CHANGE);
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_CONFIG_CHANGE));
+    EXPECT_TRUE(p.should_request_idr(0)); // the first (and only) request of a clean start
+    p.reset_for_start(MAYA_IDR_REASON_START);
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_START));
+}
+
+TEST(Recovery, ReminderKeepsStartReasonWithoutErrors) {
+    RecoveryPolicy p;
+    p.reset_for_start(MAYA_IDR_REASON_START);
+    EXPECT_TRUE(p.should_request_idr(0));
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_START));
+    EXPECT_FALSE(p.should_request_idr(900'000));
+    EXPECT_TRUE(p.should_request_idr(1'000'000));
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_START));
+}
+
+TEST(Recovery, ErrorSwitchesToDecoderErrorReason) {
+    RecoveryPolicy p;
+    p.reset_for_start(MAYA_IDR_REASON_CONFIG_CHANGE);
+    EXPECT_TRUE(p.should_request_idr(0));
+    p.on_error(300'000, false);
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_DECODER_ERROR));
+    // A new start resets it again.
+    p.reset_for_start(MAYA_IDR_REASON_START);
+    EXPECT_EQ(p.idr_reason(), static_cast<uint32_t>(MAYA_IDR_REASON_START));
 }
 
 TEST(Recovery, NeedKeyDiscardsUntilKeyframe) {
