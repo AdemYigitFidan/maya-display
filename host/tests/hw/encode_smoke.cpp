@@ -7,6 +7,11 @@
 //                     [--boost auto|pstate|sysfs|none] [--no-boost] [--link usb2|usb3]
 //                     [--idr-at-s 5] [--levels-s 3] [--out-dir /tmp]
 //
+// CSV columns (first line "# p_cap=<B> idr_cap=<B> refine_cap=<B> mode=<WxH> coded=<WxH>
+// crop_r=<n> crop_b=<n>", then the header):
+//   idx,kind,idr,qp,bytes,import_us,vpp_us,encode_us,total_us   (kind = Normal|Refinement,
+//   idr = 0|1, bytes = encoded frame size, *_us = stage times). The levels segment skips the
+//   Normal-P count and p95 gates (static content); it only needs frames, an IDR and no errors.
 // Files: <out-dir>/encode_smoke_<WxH>.hevc/.csv and encode_smoke_levels.hevc/.csv. Validate with
 // host/scripts/verify_stream.sh. ffmpeg is not linked: the streams are written as raw Annex B.
 #include <time.h>
@@ -65,6 +70,23 @@ double cpu_seconds() {
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
     return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
 }
+
+#if defined(__SANITIZE_ADDRESS__)
+constexpr bool kSanitized = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+constexpr bool kSanitized = true;
+#else
+constexpr bool kSanitized = false;
+#endif
+#else
+constexpr bool kSanitized = false;
+#endif
+#ifdef NDEBUG
+constexpr const char *kBuildType = "release";
+#else
+constexpr const char *kBuildType = "debug";
+#endif
 
 struct Verdict {
     bool ok = true;
@@ -227,6 +249,7 @@ SegmentResult run_segment(Env2 &e, const ModeSpec &m, const char *verb, const st
                           int seconds, bool inject_idr) {
     SegmentResult res;
     Verdict v;
+    const bool is_levels = std::strcmp(verb, "levels") == 0;
     hw::Env &env = e.env;
     std::printf("=== segment %s (%ux%u, %s, %d s) ===\n", tag.c_str(), m.w, m.h, verb, seconds);
 
@@ -377,7 +400,9 @@ SegmentResult run_segment(Env2 &e, const ModeSpec &m, const char *verb, const st
         }
         act.stop();
     }
-    nap(300ms); // let the last refinement land before stopping
+    if (is_levels)
+        window_start = 0; // keep the xterm-mapping frames in the statistics
+    nap(300ms);           // let the last refinement land before stopping
 
     if (auto st = s.loop->stop(); !st.ok())
         v.fail("loop exited with error: " + st.error().message);
@@ -450,14 +475,20 @@ SegmentResult run_segment(Env2 &e, const ModeSpec &m, const char *verb, const st
                 (unsigned long long)ps.over_cap_p, (unsigned long long)ps.over_cap_idr,
                 (unsigned long long)ps.over_cap_refine, (unsigned long long)frame_errors.load());
 
-    // Pass criteria.
-    if (tot.size() < 30)
-        v.fail("fewer than 30 Normal P frames in the activity window (" +
-               std::to_string(tot.size()) + ")");
-    if (m.w == 2944 && m.h == 1840 && tot_p95 > 8000)
-        v.fail("native total p95 " + std::to_string(tot_p95) + " us > 8000");
-    if (m.w == 1472 && m.h == 920 && tot_p95 > 3000)
-        v.fail("1472x920 total p95 " + std::to_string(tot_p95) + " us > 3000");
+    // Pass criteria. The levels clip is two static xterms: few or no Normal P frames, so the
+    // count and timing gates apply to scroll segments only.
+    if (!is_levels) {
+        if (tot.size() < 30)
+            v.fail("fewer than 30 Normal P frames in the activity window (" +
+                   std::to_string(tot.size()) + ")");
+        if (kSanitized && (m.w == 2944 || m.w == 1472))
+            std::printf("NOTE: sanitizers are on; p95 gates are not representative "
+                        "(measure on relwithdebinfo)\n");
+        if (m.w == 2944 && m.h == 1840 && tot_p95 > 8000)
+            v.fail("native total p95 " + std::to_string(tot_p95) + " us > 8000");
+        if (m.w == 1472 && m.h == 920 && tot_p95 > 3000)
+            v.fail("1472x920 total p95 " + std::to_string(tot_p95) + " us > 3000");
+    }
     if (ps.errors != 0)
         v.fail("pipeline errors: " + std::to_string(ps.errors));
     if (ps.over_cap_p != 0)
@@ -483,6 +514,7 @@ std::string read_first_line(const std::string &path) {
 
 int run(const Options &opt) {
     Verdict v;
+    std::printf("BUILD: %s%s\n", kBuildType, kSanitized ? "+asan" : "");
     auto er = hw::open_all();
     if (!er.ok()) {
         std::printf("SMOKE FAIL: %s\n", er.error().message.c_str());
@@ -545,6 +577,8 @@ int run(const Options &opt) {
     std::printf("CPU over all scroll windows: %.3f s / %.1f s = %.2f%% (cross-check: pidstat -p "
                 "<pid> 1)\n",
                 cpu_total, wall_total, cpu_pct);
+    if (kSanitized)
+        std::printf("NOTE: sanitizers are on; CPU%% is inflated (measure on relwithdebinfo)\n");
     if (cpu_pct >= 5.0)
         v.fail("CPU " + std::to_string(cpu_pct) + "% >= 5%");
 

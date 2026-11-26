@@ -4,6 +4,10 @@
 # Usage: verify_stream.sh <file.hevc> <file.csv> <WxH> [--levels]
 #        verify_stream.sh <file.hevc> --no-csv <WxH>      (checks 1-3 only, no sidecar)
 #
+# CSV format: line 1 "# p_cap=<B> idr_cap=<B> refine_cap=<B> mode=<WxH> coded=<WxH> crop_r=<n>
+# crop_b=<n>", line 2 "idx,kind,idr,qp,bytes,import_us,vpp_us,encode_us,total_us"
+# (kind Normal|Refinement, idr 0|1), then one row per encoded frame.
+#
 # Checks (each failure prints a message and exits 1):
 #   1. ffprobe: hevc / Main / visible size == WxH (proves the conformance window is honoured)
 #   2. ffprobe frames: only I and P (no B); with CSV: count, I positions, pkt_size == CSV bytes
@@ -51,7 +55,7 @@ fail() {
 
 # --- 1. stream properties ---
 ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height \
-  -of default=nw=1 "${file}" >"${tmp}/stream.txt" || fail "ffprobe could not read ${file}"
+  -of default=nw=1 "${file}" </dev/null >"${tmp}/stream.txt" || fail "ffprobe could not read ${file}"
 codec=$(sed -n 's/^codec_name=//p' "${tmp}/stream.txt")
 profile=$(sed -n 's/^profile=//p' "${tmp}/stream.txt")
 w=$(sed -n 's/^width=//p' "${tmp}/stream.txt")
@@ -64,7 +68,7 @@ echo "ok 1: hevc Main ${w}x${h}"
 # --- 2. frame types / sizes ---
 # ffprobe prints pkt_size,pict_type per frame.
 ffprobe -v error -select_streams v:0 -show_frames -show_entries frame=pict_type,pkt_size \
-  -of csv=p=0 "${file}" >"${tmp}/frames.csv" || fail "ffprobe -show_frames failed"
+  -of csv=p=0 "${file}" </dev/null >"${tmp}/frames.csv" || fail "ffprobe -show_frames failed"
 python3 -I - "${tmp}/frames.csv" "$([[ ${no_csv} -eq 1 ]] && echo - || echo "${csv}")" <<'PY'
 import sys
 
@@ -104,7 +108,7 @@ print("ok 2b: I positions and pkt_size match the CSV exactly")
 PY
 
 # --- 3. decode ---
-ffmpeg -v error -i "${file}" -f null - >"${tmp}/decode.txt" 2>&1 || fail "ffmpeg decode returned an error"
+ffmpeg -nostdin -v error -i "${file}" -f null - >"${tmp}/decode.txt" 2>&1 || fail "ffmpeg decode returned an error"
 if [[ -s "${tmp}/decode.txt" ]]; then
   head -5 "${tmp}/decode.txt" >&2
   fail "ffmpeg reported decode errors"
@@ -117,7 +121,7 @@ if [[ ${no_csv} -eq 1 ]]; then
 fi
 
 # --- 4. SPS fields ---
-ffmpeg -v trace -i "${file}" -c copy -bsf:v trace_headers -frames:v 1 -f null - >"${tmp}/trace.txt" 2>&1 \
+ffmpeg -nostdin -v trace -i "${file}" -c copy -bsf:v trace_headers -frames:v 1 -f null - >"${tmp}/trace.txt" 2>&1 \
   || fail "ffmpeg trace_headers failed"
 python3 -I - "${tmp}/trace.txt" "${csv}" <<'PY'
 import re
@@ -202,7 +206,7 @@ PY
 
 # --- 6. full-range levels ---
 if [[ ${levels} -eq 1 ]]; then
-  ffmpeg -v error -i "${file}" -vf "signalstats,metadata=mode=print:file=${tmp}/stats.txt" -f null - \
+  ffmpeg -nostdin -v error -i "${file}" -vf "signalstats,metadata=mode=print:file=${tmp}/stats.txt" -f null - \
     || fail "signalstats pass failed"
   python3 -I - "${tmp}/stats.txt" <<'PY'
 import sys
