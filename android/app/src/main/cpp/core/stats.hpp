@@ -55,6 +55,8 @@ class FrameSampleRing {
 struct FrameTrace {
     std::atomic<uint32_t> seq{0};
     std::atomic<uint64_t> t_recv{0};
+    // NDK output-callback time (true decode completion), stored by the decoder worker BEFORE it
+    // releases/renders the buffer. The callback->worker hop is counted in render_us, not decode_us.
     std::atomic<uint64_t> t_decoded{0};
 };
 

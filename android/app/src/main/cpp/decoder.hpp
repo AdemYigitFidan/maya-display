@@ -60,6 +60,7 @@ class Decoder {
     void handle_error();
     void pump_input();
     void drain_outputs();
+    void reset_outputs();
     void bump_generation();
     void drop_slot(AuSlot *s);
 

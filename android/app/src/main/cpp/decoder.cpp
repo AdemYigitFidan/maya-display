@@ -35,13 +35,19 @@ void Decoder::on_output(AMediaCodec *, void *ud, int32_t index, AMediaCodecBuffe
     auto *d = static_cast<Decoder *>(ud);
     // Never call back into the codec from this thread (releaseOutputBuffer blocks forever here).
     OutEntry e;
+    // Output indices reuse the input-index packing: {index, generation} with the same staleness rule.
     e.packed_index = pack_input_index(index, d->generation_.load(std::memory_order_acquire));
     e.pts = info->presentationTimeUs;
     e.t_cb_us = now_us();
     e.size = info->size;
     e.flags = info->flags;
-    if (!d->out_q_.try_push(e))
-        MAYA_LOGE("decoder: output queue full, losing output buffer %d (should not happen)", index);
+    if (!d->out_q_.try_push(e)) {
+        // Unreachable in practice (the codec owns ~10 output buffers, the queue holds 64). If it
+        // ever happens the buffer can never be released and the codec would stall silently, so
+        // force the recovery path instead.
+        MAYA_LOGE("decoder: output queue full, losing output buffer %d; forcing recovery", index);
+        d->error_pending_.store(true, std::memory_order_release);
+    }
     d->au_ready_.signal();
 }
 
@@ -52,16 +58,31 @@ void Decoder::drain_outputs() {
         if (!input_index_current(e.packed_index, gen))
             continue; // buffer of a flushed/destroyed codec state
         const bool render = e.size > 0 && !(e.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG);
-        AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(unpack_input_index(e.packed_index)),
-                                        render);
-        if (!render)
-            continue;
-        auto &tr = stats_.trace[static_cast<uint64_t>(e.pts) & 63];
-        tr.t_decoded.store(e.t_cb_us, std::memory_order_release);
-        const uint64_t t_recv = tr.t_recv.load(std::memory_order_acquire);
-        if (t_recv != 0 && e.t_cb_us >= t_recv)
-            stats_.decode_us.add(static_cast<uint32_t>(e.t_cb_us - t_recv));
-        stats_.decoded.fetch_add(1, std::memory_order_relaxed);
+        if (render) {
+            // t_decoded is the NDK callback time (true decode completion); the thread hop to the
+            // worker is therefore part of the downstream render_us. Stored BEFORE the release so
+            // the renderer can never see t_decoded==0 for a frame that is already on screen.
+            auto &tr = stats_.trace[static_cast<uint64_t>(e.pts) & 63];
+            tr.t_decoded.store(e.t_cb_us, std::memory_order_release);
+            const uint64_t t_recv = tr.t_recv.load(std::memory_order_acquire);
+            if (t_recv != 0 && e.t_cb_us >= t_recv)
+                stats_.decode_us.add(static_cast<uint32_t>(e.t_cb_us - t_recv));
+            stats_.decoded.fetch_add(1, std::memory_order_relaxed);
+        }
+        const int32_t idx = unpack_input_index(e.packed_index);
+        const media_status_t rs =
+            AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(idx), render);
+        if (rs != AMEDIA_OK)
+            MAYA_LOGW("decoder: releaseOutputBuffer(%d) failed: %d", idx, static_cast<int>(rs));
+    }
+}
+
+// Invalidates every output entry produced so far and empties the queue. Worker-only (it is the
+// queue's consumer). Call after the old codec state is gone (flush returned / codec destroyed).
+void Decoder::reset_outputs() {
+    bump_generation();
+    OutEntry discard;
+    while (out_q_.try_pop(discard)) {
     }
 }
 
@@ -183,9 +204,7 @@ void Decoder::stop() {
         held_au_ = nullptr;
     }
     held_ = kNoInputIndex;
-    OutEntry discard;
-    while (out_q_.try_pop(discard)) {
-    }
+    reset_outputs();
     drain_queue();
     started_ = false;
 }
@@ -227,7 +246,7 @@ void Decoder::worker_main() {
                 drop_slot(s);
             if (now - last_rebuild_try >= kRebuildRetryUs) {
                 last_rebuild_try = now;
-                bump_generation();
+                reset_outputs();
                 codec_ = build_codec();
                 if (codec_) {
                     error_pending_.store(false, std::memory_order_release);
@@ -263,14 +282,18 @@ void Decoder::handle_error() {
     if (action == RecoveryPolicy::Action::Flush) {
         // Async mode: start() is required after flush to resume input callbacks.
         bump_generation();
-        ok = AMediaCodec_flush(codec_) == AMEDIA_OK && AMediaCodec_start(codec_) == AMEDIA_OK;
+        ok = AMediaCodec_flush(codec_) == AMEDIA_OK;
+        // Entries stamped between the first bump and flush() completing belong to the old state.
+        reset_outputs();
+        ok = ok && AMediaCodec_start(codec_) == AMEDIA_OK;
         if (!ok)
             MAYA_LOGW("decoder: flush/start failed, escalating to recreate");
     }
     if (!ok) {
         MAYA_LOGW("decoder: recreating codec");
         bump_generation();
-        destroy_codec();
+        destroy_codec(); // unregisters callbacks first
+        reset_outputs();
         codec_ = build_codec();
         ok = codec_ != nullptr;
         if (!ok)
