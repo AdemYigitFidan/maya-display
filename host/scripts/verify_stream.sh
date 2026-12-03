@@ -69,7 +69,7 @@ echo "ok 1: hevc Main ${w}x${h}"
 # ffprobe prints pkt_size,pict_type per frame.
 ffprobe -v error -select_streams v:0 -show_frames -show_entries frame=pict_type,pkt_size \
   -of csv=p=0 "${file}" </dev/null >"${tmp}/frames.csv" || fail "ffprobe -show_frames failed"
-python3 -I - "${tmp}/frames.csv" "$([[ ${no_csv} -eq 1 ]] && echo - || echo "${csv}")" <<'PY'
+python3 -I - "${tmp}/frames.csv" "$([[ ${no_csv} -eq 1 ]] && echo - || echo "${csv}")" "${file}" <<'PY'
 import sys
 
 frames = []
@@ -99,12 +99,39 @@ for line in open(sys.argv[2]):
         rows.append((f[1], int(f[2]), int(f[4])))
 if len(rows) != len(frames):
     sys.exit("FAIL: CSV has %d rows but the stream has %d frames" % (len(rows), len(frames)))
-for i, ((size, kind), (_, idr, nbytes)) in enumerate(zip(frames, rows)):
+# ffprobe's raw Annex-B demuxer attributes one start-code zero byte to the
+# neighbouring packet (frame 0 +1, last frame -1, sum unchanged), so exact
+# per-frame sizes come from splitting the file into access units ourselves.
+# AU boundary: VPS/SPS/PPS/AUD/SEI-prefix after a VCL NAL, or a VCL NAL with
+# first_slice_segment_in_pic_flag=1 after a VCL NAL. The AU begins at the
+# zero_byte of its first start code.
+data = open(sys.argv[3], "rb").read()
+starts = []
+prev_vcl = False
+pos = data.find(b"\x00\x00\x01")
+while pos != -1 and pos + 5 < len(data):
+    nal_type = (data[pos + 3] >> 1) & 0x3F
+    vcl = nal_type < 32
+    if prev_vcl and ((vcl and data[pos + 5] >> 7) or nal_type in (32, 33, 34, 35, 39)):
+        starts.append(pos - 1 if data[pos - 1] == 0 else pos)
+    elif not starts:
+        starts.append(0)
+    prev_vcl = vcl
+    pos = data.find(b"\x00\x00\x01", pos + 3)
+sizes = [b - a for a, b in zip(starts, starts[1:] + [len(data)])]
+if len(sizes) != len(rows):
+    sys.exit("FAIL: split %d access units but CSV has %d rows" % (len(sizes), len(rows)))
+if sum(s for s, _ in frames) != len(data) or sum(r[2] for r in rows) != len(data):
+    sys.exit("FAIL: sums differ: ffprobe %d, CSV %d, file %d"
+             % (sum(s for s, _ in frames), sum(r[2] for r in rows), len(data)))
+for i, ((size, kind), (_, idr, nbytes), au) in enumerate(zip(frames, rows, sizes)):
     if (kind == "I") != (idr == 1):
         sys.exit("FAIL: frame %d is %s in the stream but idr=%d in the CSV" % (i, kind, idr))
-    if size != nbytes:
-        sys.exit("FAIL: frame %d pkt_size %d != CSV bytes %d" % (i, size, nbytes))
-print("ok 2b: I positions and pkt_size match the CSV exactly")
+    if au != nbytes:
+        sys.exit("FAIL: frame %d AU size %d != CSV bytes %d" % (i, au, nbytes))
+    if abs(size - nbytes) > 1:
+        sys.exit("FAIL: frame %d ffprobe pkt_size %d differs from CSV bytes %d by more than 1" % (i, size, nbytes))
+print("ok 2b: I positions, AU sizes (exact) and byte total match the CSV")
 PY
 
 # --- 3. decode ---
