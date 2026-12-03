@@ -1,0 +1,52 @@
+BUILD: release
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-03T13:36:02.268 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-03T13:36:02.268 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+VA vendor: Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic) (VA-API 1.20), link=usb2
+=== segment 2944x1840 (2944x1840, scroll, 10 s) ===
+2026-12-03T13:36:02.284 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-03T13:36:02.294 INFO boost: stable_pstate level in use: MIN_SCLK
+started xterm pid 27027
+stopped
+frames=717 idr=2 refine=1 normalP(window)=614 qp=19..26 bytes=1806461 maxP=34986 p_cap=98304
+total_us p50/p95/max=3678/3780/4353 import_us p50/p95=0/0 vpp_us p50/p95=5/11 encode_us p50/p95=3670/3768
+window 10.0 s: cpu 0.120 s (1.19%) boost_path=stable_pstate level=MIN_SCLK toggles_last_us=9904 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+=== segment 1472x920 (1472x920, scroll, 10 s) ===
+2026-12-03T13:36:17.226 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 27088
+stopped
+frames=714 idr=1 refine=1 normalP(window)=610 qp=19..26 bytes=781415 maxP=22004 p_cap=49152
+total_us p50/p95/max=1256/1342/1898 import_us p50/p95=0/0 vpp_us p50/p95=5/11 encode_us p50/p95=1247/1327
+window 10.0 s: cpu 0.133 s (1.32%) boost_path=stable_pstate level=MIN_SCLK toggles_last_us=9904 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+=== segment 2208x1380 (2208x1380, scroll, 4 s) ===
+2026-12-03T13:36:34.020 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 27139
+stopped
+frames=360 idr=1 refine=1 normalP(window)=256 qp=19..26 bytes=764641 maxP=19792 p_cap=55296
+total_us p50/p95/max=2309/2605/3080 import_us p50/p95=0/0 vpp_us p50/p95=6/16 encode_us p50/p95=2300/2580
+window 4.0 s: cpu 0.049 s (1.24%) boost_path=stable_pstate level=MIN_SCLK toggles_last_us=9904 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+=== segment 1960x1224 (1960x1224, scroll, 4 s) ===
+2026-12-03T13:36:42.800 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 27174
+stopped
+frames=360 idr=1 refine=1 normalP(window)=256 qp=19..26 bytes=695247 maxP=20236 p_cap=49152
+total_us p50/p95/max=1944/2142/2481 import_us p50/p95=0/0 vpp_us p50/p95=6/14 encode_us p50/p95=1935/2125
+window 4.0 s: cpu 0.051 s (1.26%) boost_path=stable_pstate level=MIN_SCLK toggles_last_us=9904 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+=== segment levels (1960x1224, levels, 3 s) ===
+2026-12-03T13:36:49.992 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterms pid 27202 27203
+stopped
+frames=34 idr=1 refine=2 normalP(window)=31 qp=19..26 bytes=353444 maxP=17025 p_cap=49152
+total_us p50/p95/max=2249/3271/12773 import_us p50/p95=0/0 vpp_us p50/p95=16/20 encode_us p50/p95=2225/3245
+window 3.0 s: cpu 0.015 s (0.49%) boost_path=stable_pstate level=MIN_SCLK toggles_last_us=12050 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+CPU over all scroll windows: 0.352 s / 28.0 s = 1.26% (cross-check: pidstat -p <pid> 1)
+power_dpm_force_performance_level after release: auto
+SMOKE PASS

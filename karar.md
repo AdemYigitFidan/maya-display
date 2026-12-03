@@ -121,7 +121,7 @@ Android tableti USB kablo ile bağlanan **gerçek bir genişletilmiş ikinci mon
 |---|---|---|
 | Mutter + DDX flip (X tarafı, mevcut sistem gecikmesi; **toplama ve KPI'ya dahil değil**) | 0–16.7 ms (vblank hizası) | aynı |
 | vblank → yakalama başlangıcı | < 0.5 ms | < 0.5 ms |
-| VPP + HEVC encode (VCN4) — **ölçüldü (G5):** VCN saati yüksekken / varsayılan DPM'de | **3.8 / 9.1 ms** (p50) | **1.3 / 2.8 ms** |
+| VPP + HEVC encode (VCN4) — **ölçüldü (G5; S07 ölçümü: MIN_SCLK boost ile native p95 3.78 ms, boost yokken 9.26 ms, 1472×920 p95 1.34 ms):** VCN saati yüksekken / varsayılan DPM'de, p50 | **3.8 (S07: 3.68) / 9.1 (S07: 8.86) ms** | **1.3 (S07: 1.26) / 2.8 ms** |
 | USB transfer — **ölçüldü (G7), USB 2.0 adb, 24.7 MB/s:** tipik P-kare (≈12 KB) / USB2 P-kare tavanı (96 KB) | **≈1.3 / ≈4.9 ms** | **≈1 / ≈2.8 ms** |
 | HEVC decode (Dimensity 8300) — **ölçüldü (G6)**, cfg2, p50 / p95 | **≈10 / 13 ms** | **≈7 / 10 ms** |
 | Çözülmüş kare → `eglSwapBuffers` dönüşü (**KPI ölçüm sonu**) [DOĞRULANDI: S09, `render_us`; decoder→render iş parçacığı geçişi dahil] — p50 / p95, kısa koşu ↔ 60 s koşu | **1.2–3.5 / 2.4–6.3 ms** | (ölçülmedi, ≤ native) |

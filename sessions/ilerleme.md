@@ -14,7 +14,7 @@
 | S04 | Taşıma fizibilitesi (G7) + Faz 0 kapanışı | ✅ | 2026-11-19 | 7/7 | **M0 ✅.** USB 2.0'da ölçüldü: adb birincil, AOA elendi, USB 2 RC profili. USB 3 tekrarı S13 |
 | S05 | Protokol + host iskeleti | ✅ | 2026-11-20 | 6/6 | maya-proto v1, host iskeleti, testsend/testrecv. 68/68 test (debug ASan/UBSan + release) |
 | S06 | Host: sanal çıkış + yakalama + kare saati | ✅ | 2026-11-26 | 5/5 | hw 7/7: boşta 0 uyanış, kaydırma 59.91 FB/s, fb_unique 2, sızıntı yok. 138 birim test |
-| S07 | Host: renk + kodlama + hız kontrolü | ⏳ | | | |
+| S07 | Host: renk + kodlama + hız kontrolü | ✅ | 2026-12-03 | 5/5 | native p95 3.78 ms (MIN_SCLK), 1472×920 1.34 ms, CPU %1.26. verify_stream 5/5. 217 birim test. K-08 PEAK→MIN_SCLK |
 | S08 | Host: taşıma + kontrol + imleç | ⏳ | | | |
 | S09 | Android istemci çekirdeği | ✅ | 2026-11-26 | 11/11 | 60 s: 60.5 fps, drop 0, render_us p95 ≤7.7 ms, decode 10.9/13.9 ms, 120 Hz. G8 GLES ✅ (K-07 full), G10 ✅, recovery enjeksiyonla ✅. c2.mtk `onOutput` içinde release kilitleniyor → işçide. Testler 72+72+4 |
 | S10 | Uçtan uca entegrasyon + KPI-r1 | ⏳ | | | |
@@ -45,7 +45,9 @@
 | USB bağlantısı | **USB 2.0 (480 Mbps) = REFERANS** (kullanıcı kararı 2026-11-20: ürün USB 3 olmadan final olacak, GitHub topluluğu için). Tablet laptopun USB-A portunda (bus 1). KPI'lar USB 2 profiliyle ölçülür; USB 3 otomatik ama doğrulanmamış bonus | S04, 2026-11-20 |
 | RC bağlantı profili | USB 2: P ≤ max(48, 96·r) KB, IDR ≤ 384 KB, iyileştirme ≤ 192 KB, hedef max(10, 20·r) Mbps. USB 3: P ≤ max(125, 250·r) KB, IDR 2 MB, iyileştirme 1 MB, max(20, 40·r) Mbps | S04 |
 | Android SDK / NDK / AGP sürümleri | `~/Android/Sdk`: cmdline-tools 23.0, platform-tools 37.0.1, platforms;android-36, build-tools 36.1.0, NDK 27.3.13750724, CMake 3.31.6. AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0 (wrapper), JDK 21. adb yalnız SDK yolundan. `.bashrc`'ye dokunulmadı (kullanıcı kararı) | S03 |
-| VCN encode süresi / saat | Native p95: 9.18 ms (DPM auto, vclk 800 MHz) / 4.12 ms (vclk 2400 MHz). Saat yükseltme mekanizması S07'de | S02 |
+| VCN encode süresi / saat | S02: native p95 9.18 ms (DPM auto) / 4.12 ms (vclk 2400). **S07 ölçümü (MIN_SCLK boost, relwithdebinfo):** native p95 3.78 ms, 1472×920 1.34, 2208×1380 2.61, 1960×1224 2.14; CPU %1.26. Boost yok: native 9.26 ms. Mekanizma: render node `stable_pstate` **MIN_SCLK** (yedek STANDARD), yardımcı iş parçacığında (ioctl 10–16 ms), boşta 2 s histerezis. PEAK reddedildi (CPU %6.27, 35–40 W) | S02, S07 |
+| Kodlama API'si (S07) | `EncodePipeline`: `on_frame` → `to_nv12` → `next_qp` → `encode` → `on_encoded`, hepsi yakalama iş parçacığında. `EncodedFrame` span'ı yalnızca callback süresince geçerli. IDR iş parçacıkları arası **yalnızca `FrameLoop::request_idr()`** ile (encoder/pipeline'a doğrudan değil). `set_on_error` hook'u mevcut | S07 |
+| AMD render node | **renderD129** (şu an; renderD128 = NVIDIA). Kodda dinamik bulunur | S07 |
 | Yakalama API'si (S06) | `DrmDevice::open_amd_with_connector("DP-5")` → `resolve()` (yalnızca çıkış **açıldıktan sonra**) → `KmsPlaneCapture` → `FrameLoop` (epoll: XDamage + vblank + eventfd). `on_frame` dmabuf fd'si yalnızca çağrı süresince geçerli; TearFree buffer ~2 flip sonra yeniden yazılır | S06 |
 | Geliştirme yetkileri (S06) | Kullanıcı `video` grubunda (geri alma `sudo gpasswd -d $USER video`). udev taslak kuralı `/etc/udev/rules.d/70-maya-mirror.rules` (geri alma: `sudo rm` + `udevadm control --reload`). hw ikilileri: `host/scripts/dev-setcap.sh host/build/debug/tests/hw` (her derlemede tekrar). hw testleri `ctest --preset debug-hw`, `sg video -c` ile ve **durağan masaüstünde** | S06 |
 | Kurulan apt paketleri | S01: `edid-decode`, `libdrm-tests` (modetest), `drm-info`. S02: `libva-dev`, `vainfo`, `xdotool`. S05: `libxcb-randr0-dev`, `libxcb-xfixes0-dev`, `libxcb-damage0-dev`, `libxcb-xinput-dev`. S06: `shellcheck` | Her oturum |
@@ -75,6 +77,58 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S07 — Host: renk + kodlama + hız kontrolü — 2026-12-03 — ✅
+**Yapılanlar:**
+- Plan: `docs/superpowers/plans/2026-11-26-s07-kodlama.md`. Subagent-driven (Sonnet uygulayıcı + inceleyici, görev başına), 10 görev + son inceleme.
+- Kod (`host/src`, `maya_encode`): `VaContext/VaCaps`, bit yazıcı/okuyucu + EPB, HEVC VPS/SPS/PPS + slice header yazıcı ve ayrıştırıcı, `RateController` + `make_rc_config`, VPP RGB→NV12 dönüştürücü (dmabuf import), HEVC kodlayıcı (packed header), `ClockBoost` + `ClockBoostGovernor`, `EncodePipeline`. Araçlar: `encode_smoke`, `verify_stream.sh`, `gen_activity` seviyeleri, `dev-setcap` listesi.
+- Testler: 217 birim (debug ve relwithdebinfo), hw: HwVa + 3 HwConvert (4/4), HwEncode 5/5, WhichPathWorks, encode_smoke SMOKE PASS.
+- Ölçüm: `docs/olcumler/S07-encode-smoke.md`, `docs/olcumler/S07-pstate-olcum.md`. Ham loglar `docs/olcumler/ekler/s07/` ve `final/`.
+
+**Kanıt (komut → sonuç):**
+- encode_smoke (MIN_SCLK) → native p95 3.78 ms (≤ 8), 1472×920 1.34 ms (≤ 3), 2208×1380 2.61, 1960×1224 2.14; CPU %1.26 (< %5).
+- verify_stream.sh → 5/5 PASS: B yok, SPS hedefleri doğru, en büyük Normal P 35/22/21/21/17 KB ≤ tavan, QP 19–26, Y 0–255.
+- ffplay → renkler doğru, akıcı. Yazı "okunmuyor" yorumu ffplay küçültmesi + native %100 ölçeğinden. 1:1 kırpmalar keskin.
+- Boost yok → native p95 9.26 ms (FAIL, referans). PEAK → 4.37 ms ama CPU %6.27 (FAIL).
+
+**Kararlar (oturum içi, kod düzeyi):**
+- R1: commit trailer `Co-Authored-By: Claude Opus 5.5`.
+- R2: EPB H.265 §7.4.2'ye göre (sondaki `00 00` → `03` eklenir). Plan örneği kendi içinde çelişkiliydi.
+- R3: **RC anti-windup:** `rate_adj_` en çok ±1 / 100 ms, −1 yalnızca hedefin %70'inin altında, >1 s boşlukta `rate_adj_` sıfırlanır ve `qp_init` tabanı kurulur. Tavan kuralı kare başı kalır. Neden: planın +1/kare kuralı 22↔42 QP limit döngüsü (~6 s) üretiyordu (simülasyon).
+- R4: VPP girdi aralığı her zaman FULL (masaüstü RGB), yalnızca çıktı K-07'yi izler. Brief hatasıydı.
+- R5: `stable_pstate` yolunda device+ctx açık tutulur, Aktif/Boşta'da seviye değiştirilir (ilk kare gecikmesi için).
+- R6: levels segmenti kapıları n>0, idr>0, sıfır hata (durağan içerikte 30 Normal P şartı sağlanamaz). Zamanlama/CPU ölçümü relwithdebinfo'da.
+- R7: **K-08 değişti: PEAK → MIN_SCLK** (yedek STANDARD). PEAK tüm GPU saatlerini sabitleyip APU güç bütçesini çalıyor (CPU ≈3.5× yavaş, 35–40 W). MIN_SCLK/STANDARD/MIN_MCLK kodlama hızı eşit (~6.2 ms boyunca paced), CPU cezası yok, ≈19 W. Toggle yardımcı iş parçacığında (latest-wins), boşta bırakma 2 s histerezis. Bedel: uzun boşluktan sonra ilk 1–2 kare yükselen saatte kodlanır.
+- R8: hata hook'u → `FrameLoop::request_idr` bağlantısı **S08 şartı, yeniden deneme sınırıyla** (hook yalnızca başarılı kareden sonra veya son hatadan ≥100 ms sonra; FrameLoop ertelenmiş yakalamayı özyineleme değil döngüyle yapmalı).
+
+**karar.md değişiklikleri:** K-08 (PEAK → MIN_SCLK, `f22c1ca`, 2026-12-03). §3.2 encode satırı S07 ölçümüyle güncellendi.
+
+**Yapılamayanlar / nedenleri:** Yok. Hedefler tuttu. USB 3 ve gerçek içerikte (video/yazı) uzun koşu S10/S13.
+
+**Sistemde bırakılan değişiklikler + geri alma:**
+- hw ikililerine `setcap` (relwithdebinfo): `host/scripts/dev-setcap.sh` ile, her derlemede tekrar. Geri alma: `sudo setcap -r <dosya>` veya build dizinini silmek.
+- `edid_firmware` reboot sonrası yeniden yazıldı (çalışma zamanı, reboot'ta sıfırlanır).
+- **udev değişikliği yok** (render node `stable_pstate` yetkisiz çalışıyor, sysfs yolu kurulmadı). DPM koşu sonunda `auto`, sanal çıkış kapalı.
+
+**Açık sorunlar / aktarılanlar (ledger TRIAGE):**
+- **S08 sözleşmesi:**
+  - `on_encoded` yakalama iş parçacığında, `on_frame` içinde çalışır. `EncodedFrame` span'ı yalnızca callback süresince geçerli: `try_submit` içinde memcpy, **boyutu 2 MB gönderici tamponuna karşı kontrol et**, hata say, asla kesme (native coded_size tavanı 2.7 MB).
+  - IDR istekleri kontrol iş parçacığından yalnızca `FrameLoop::request_idr()` ile.
+  - Pipeline `on_error` hook'u → `FrameLoop::request_idr()` (R8, yeniden deneme sınırlı).
+  - Callback içinde `last_record()` import/vpp/encode/total/bytes verir. `seq` yok, S08 verir.
+  - `PipelineStats` tek iş parçacıklı (S10 anlık görüntü alacak).
+  - **Kapatma sırası:** `FbCache.set_on_evict({})` → pipeline → converter → encoder → VaContext.
+  - **Mod değişimi:** converter + pipeline yeniden kurulur, `encoder.configure` yeniden kullanılabilir.
+  - `ClockBoostGovernor` için eager acquire seçeneği var.
+- **S10/S12:** ölçekli modlarda NV12 padding şeridi başlatılmamış (conformance window dışı, görsel kontrol). Okunabilirlik: native %100'de yazı küçük (ffplay küçültmesi dahil), varsayılan mod/ölçek S12 A/B ölçümüyle.
+- **S13 (ertelenen triage):** bitio/EPB sınır vektörleri, SPS/PPS golden testi, ayrıştırıcı doğrulaması (`temporal_id_plus1`), eksik seq-header testi, RC ölü bant ayarı (%70–100 ölü bant bazı sabit durumlarda ~2 QP kalite bırakıyor, hedefin %76'sında oturuyor; talep adımı sonrası ~1 s'de 1.85× aşım, USB 2'de güvenli), `prev_adjust_bps_` boşlukta sıfırlanmıyor.
+- Düşürüldü: MaxFrameSize yorumu, poc_lsb sabiti, LRU ölü yol, QpControlsSize, T7 eskimiş maddeleri.
+
+**Bir sonraki oturuma notlar:**
+- Sıradaki: S08 (`sessions/S08-host-tasima-kontrol-imlec.txt`), sonra S10.
+- Reboot sonrası hw testlerinden önce: `echo 'DP-5:edid/maya-ideatabpro.bin' | sudo tee /sys/module/drm/parameters/edid_firmware` (kullanıcı onayıyla).
+- Her derlemeden sonra `host/scripts/dev-setcap.sh` (relwithdebinfo hw ikilileri dahil). Zamanlama ölçümü durağan masaüstünde ve relwithdebinfo'da.
+- AMD render node'u sabit yazma (renderD129 şu an).
 
 ### S09 — Android istemci çekirdeği — 2026-11-26 — ✅
 **Yapılanlar:**
