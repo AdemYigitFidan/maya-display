@@ -4,7 +4,7 @@
 //   stream for the full-range check. Prints measurements and a final "SMOKE PASS|FAIL" line.
 //
 //   maya_encode_smoke [--modes 2944x1840:10,1472x920:10,2208x1380:4,1960x1224:4]
-//                     [--boost auto|pstate|sysfs|none] [--no-boost] [--link usb2|usb3]
+//                     [--boost auto|pstate|peak|sysfs|none] [--no-boost] [--link usb2|usb3]
 //                     [--idr-at-s 5] [--levels-s 3] [--out-dir /tmp]
 //
 // CSV columns (first line "# p_cap=<B> idr_cap=<B> refine_cap=<B> mode=<WxH> coded=<WxH>
@@ -132,6 +132,7 @@ struct Options {
     std::vector<ModeSpec> modes{
         {2944, 1840, 10}, {1472, 920, 10}, {2208, 1380, 4}, {1960, 1224, 4}};
     BoostPolicy boost = BoostPolicy::Auto;
+    PstateLevel level = PstateLevel::MinSclk; // `--boost peak` selects PEAK (measurement only)
     LinkClass link = LinkClass::Usb2;
     int idr_at_s = 5;
     int levels_s = 3;
@@ -464,11 +465,12 @@ SegmentResult run_segment(Env2 &e, const ModeSpec &m, const char *verb, const st
                 percentile(vpp, 0.5), percentile(vpp, 0.95), percentile(enc, 0.5),
                 percentile(enc, 0.95));
     if (window_done && res.wall_s > 0)
-        std::printf("window %.1f s: cpu %.3f s (%.2f%%) boost_path=%s toggles_last_us=%llu "
-                    "boost_log_failures=%llu\n",
-                    res.wall_s, res.cpu_s, 100.0 * res.cpu_s / res.wall_s,
-                    to_string(e.gov.active_path()), (unsigned long long)e.gov.last_toggle_us(),
-                    (unsigned long long)e.gov.logged_failures());
+        std::printf(
+            "window %.1f s: cpu %.3f s (%.2f%%) boost_path=%s level=%s toggles_last_us=%llu "
+            "boost_log_failures=%llu\n",
+            res.wall_s, res.cpu_s, 100.0 * res.cpu_s / res.wall_s, to_string(e.gov.active_path()),
+            to_string(e.gov.active_level()), (unsigned long long)e.gov.last_toggle_us(),
+            (unsigned long long)e.gov.logged_failures());
     std::printf("capture_errors=%llu pipeline_errors=%llu over_cap p/idr/refine=%llu/%llu/%llu "
                 "frame_errors=%llu\n",
                 (unsigned long long)ls.capture_errors, (unsigned long long)ps.errors,
@@ -547,7 +549,7 @@ int run(const Options &opt) {
                 va->caps().va_major, va->caps().va_minor,
                 opt.link == LinkClass::Usb2 ? "usb2" : "usb3");
 
-    auto gov = std::make_unique<ClockBoostGovernor>(*env->drm, opt.boost);
+    auto gov = std::make_unique<ClockBoostGovernor>(*env->drm, opt.boost, opt.level);
     Env2 e{*env, *va, *gov, opt};
 
     double cpu_total = 0, wall_total = 0;
@@ -610,10 +612,11 @@ int main(int argc, char **argv) {
 
     maya::Options opt;
     auto usage = [&] {
-        std::fprintf(stderr,
-                     "usage: %s [--modes WxH:S,...] [--boost auto|pstate|sysfs|none] [--no-boost]\n"
-                     "          [--link usb2|usb3] [--idr-at-s N] [--levels-s N] [--out-dir DIR]\n",
-                     argv[0]);
+        std::fprintf(
+            stderr,
+            "usage: %s [--modes WxH:S,...] [--boost auto|pstate|peak|sysfs|none] [--no-boost]\n"
+            "          [--link usb2|usb3] [--idr-at-s N] [--levels-s N] [--out-dir DIR]\n",
+            argv[0]);
         return 2;
     };
     for (int i = 1; i < argc; ++i) {
@@ -630,7 +633,10 @@ int main(int argc, char **argv) {
                 opt.boost = maya::BoostPolicy::Auto;
             else if (b == "pstate")
                 opt.boost = maya::BoostPolicy::StablePstateOnly;
-            else if (b == "sysfs")
+            else if (b == "peak") {
+                opt.boost = maya::BoostPolicy::StablePstateOnly;
+                opt.level = maya::PstateLevel::Peak;
+            } else if (b == "sysfs")
                 opt.boost = maya::BoostPolicy::SysfsOnly;
             else if (b == "none")
                 opt.boost = maya::BoostPolicy::Off;

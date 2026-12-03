@@ -3,9 +3,13 @@
 #include <fcntl.h>
 #include <libdrm/amdgpu.h>
 #include <libdrm/amdgpu_drm.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -29,9 +33,37 @@ const char *to_string(BoostPath p) {
     return "?";
 }
 
+const char *to_string(PstateLevel l) {
+    switch (l) {
+    case PstateLevel::MinSclk:
+        return "MIN_SCLK";
+    case PstateLevel::Standard:
+        return "STANDARD";
+    case PstateLevel::Peak:
+        return "PEAK";
+    }
+    return "?";
+}
+
+Result<PstateLevel> choose_pstate_level(PstateLevel requested,
+                                        const std::function<Result<void>(PstateLevel)> &try_level) {
+    auto r = try_level(requested);
+    if (r.ok())
+        return Ok(requested);
+    if (requested != PstateLevel::MinSclk)
+        return r.error();
+    MAYA_LOG(LogLevel::Info, "boost", "stable_pstate MIN_SCLK rejected (%s), trying STANDARD",
+             r.error().message.c_str());
+    auto r2 = try_level(PstateLevel::Standard);
+    if (r2.ok())
+        return Ok(PstateLevel::Standard);
+    return r2.error();
+}
+
 ClockBoost::ClockBoost(ClockBoost &&o) noexcept
     : path_(std::exchange(o.path_, BoostPath::None)), undo_(std::exchange(o.undo_, nullptr)),
-      toggle_(std::exchange(o.toggle_, nullptr)), boosted_(std::exchange(o.boosted_, false)) {}
+      toggle_(std::exchange(o.toggle_, nullptr)), boosted_(std::exchange(o.boosted_, false)),
+      level_(o.level_) {}
 
 ClockBoost &ClockBoost::operator=(ClockBoost &&o) noexcept {
     if (this != &o) {
@@ -40,6 +72,7 @@ ClockBoost &ClockBoost::operator=(ClockBoost &&o) noexcept {
         undo_ = std::exchange(o.undo_, nullptr);
         toggle_ = std::exchange(o.toggle_, nullptr);
         boosted_ = std::exchange(o.boosted_, false);
+        level_ = o.level_;
     }
     return *this;
 }
@@ -65,9 +98,10 @@ Result<void> ClockBoost::set_boost(bool on) {
 }
 
 ClockBoost ClockBoost::make_for_test(BoostPath path, std::function<void()> undo,
-                                     std::function<Result<void>(bool)> toggle) {
+                                     std::function<Result<void>(bool)> toggle, PstateLevel level) {
     ClockBoost b;
     b.path_ = path;
+    b.level_ = level;
     b.undo_ = std::move(undo);
     b.toggle_ = std::move(toggle);
     b.boosted_ = path != BoostPath::None;
@@ -155,7 +189,22 @@ struct PstateHold {
 
 } // namespace
 
-Result<ClockBoost> ClockBoost::acquire_stable_pstate(const std::string &render_node) {
+namespace {
+uint32_t pstate_flag(PstateLevel l) {
+    switch (l) {
+    case PstateLevel::MinSclk:
+        return AMDGPU_CTX_STABLE_PSTATE_MIN_SCLK;
+    case PstateLevel::Standard:
+        return AMDGPU_CTX_STABLE_PSTATE_STANDARD;
+    case PstateLevel::Peak:
+        return AMDGPU_CTX_STABLE_PSTATE_PEAK;
+    }
+    return AMDGPU_CTX_STABLE_PSTATE_NONE;
+}
+} // namespace
+
+Result<ClockBoost> ClockBoost::acquire_stable_pstate(const std::string &render_node,
+                                                     PstateLevel level) {
     if (render_node.empty())
         return Err(ENODEV, "no render node");
     auto hold = std::make_shared<PstateHold>();
@@ -173,24 +222,25 @@ Result<ClockBoost> ClockBoost::acquire_stable_pstate(const std::string &render_n
         hold->ctx = nullptr;
         return Err(-r, std::string("amdgpu_cs_ctx_create: ") + std::strerror(-r));
     }
-    uint32_t out = 0;
-    r = amdgpu_cs_ctx_stable_pstate(hold->ctx, AMDGPU_CTX_OP_SET_STABLE_PSTATE,
-                                    AMDGPU_CTX_STABLE_PSTATE_PEAK, &out);
-    if (r != 0)
-        return Err(-r, std::string("amdgpu_cs_ctx_stable_pstate(PEAK): ") + std::strerror(-r));
-    // The context stays open until release(): dropping the last reference frees the context,
-    // then the device, then closes the fd (the kernel restores the pstate at that point).
-    auto toggle = [hold](bool on) -> Result<void> {
+    auto set_flag = [hold](uint32_t flag) -> Result<void> {
         uint32_t o = 0;
-        const int rc = amdgpu_cs_ctx_stable_pstate(
-            hold->ctx, AMDGPU_CTX_OP_SET_STABLE_PSTATE,
-            on ? AMDGPU_CTX_STABLE_PSTATE_PEAK : AMDGPU_CTX_STABLE_PSTATE_NONE, &o);
+        const int rc =
+            amdgpu_cs_ctx_stable_pstate(hold->ctx, AMDGPU_CTX_OP_SET_STABLE_PSTATE, flag, &o);
         if (rc != 0)
             return Err(-rc, std::string("amdgpu_cs_ctx_stable_pstate: ") + std::strerror(-rc));
         return Ok();
     };
+    auto used = choose_pstate_level(level, [&](PstateLevel l) { return set_flag(pstate_flag(l)); });
+    if (!used.ok())
+        return used.error();
+    const PstateLevel lvl = used.value();
+    // The context stays open until release(): dropping the last reference frees the context,
+    // then the device, then closes the fd (the kernel restores the pstate at that point).
+    auto toggle = [set_flag, lvl](bool on) -> Result<void> {
+        return set_flag(on ? pstate_flag(lvl) : AMDGPU_CTX_STABLE_PSTATE_NONE);
+    };
     return Ok(make_for_test(
-        BoostPath::StablePstate, [hold]() mutable { hold.reset(); }, std::move(toggle)));
+        BoostPath::StablePstate, [hold]() mutable { hold.reset(); }, std::move(toggle), lvl));
 }
 
 Result<ClockBoost> ClockBoost::acquire_sysfs(const std::string &device_dir) {
@@ -246,82 +296,176 @@ Result<ClockBoost> choose_path(const std::function<Result<ClockBoost>()> &stable
 }
 
 namespace {
-Result<ClockBoost> acquire_with(BoostPolicy policy, const std::string &node,
+Result<ClockBoost> acquire_with(BoostPolicy policy, PstateLevel level, const std::string &node,
                                 const std::string &sysfs_dir) {
     switch (policy) {
     case BoostPolicy::Off:
         return Ok(ClockBoost());
     case BoostPolicy::StablePstateOnly:
-        return ClockBoost::acquire_stable_pstate(node);
+        return ClockBoost::acquire_stable_pstate(node, level);
     case BoostPolicy::SysfsOnly:
         return ClockBoost::acquire_sysfs(sysfs_dir);
     case BoostPolicy::Auto:
         break;
     }
-    return choose_path([&]() { return ClockBoost::acquire_stable_pstate(node); },
+    return choose_path([&]() { return ClockBoost::acquire_stable_pstate(node, level); },
                        [&]() { return ClockBoost::acquire_sysfs(sysfs_dir); });
 }
 } // namespace
 
-Result<ClockBoost> ClockBoost::acquire(const DrmDevice &dev, BoostPolicy policy) {
-    return acquire_with(policy, dev.render_node_path(), dev.sysfs_card_path() + "/device");
+Result<ClockBoost> ClockBoost::acquire(const DrmDevice &dev, BoostPolicy policy,
+                                       PstateLevel level) {
+    return acquire_with(policy, level, dev.render_node_path(), dev.sysfs_card_path() + "/device");
 }
 
-ClockBoostGovernor::ClockBoostGovernor(Acquire acquire) : acquire_(std::move(acquire)) {}
+bool ReleaseHysteresis::on_state(PacerState s, uint64_t now_us) {
+    if (s == PacerState::Active) {
+        const bool changed = !want_ || idle_;
+        want_ = true;
+        idle_ = false;
+        return changed;
+    }
+    if (!want_ || idle_)
+        return false;
+    idle_ = true;
+    idle_since_ = now_us;
+    return true;
+}
 
-ClockBoostGovernor::ClockBoostGovernor(const DrmDevice &dev, BoostPolicy policy)
-    : acquire_([node = dev.render_node_path(), dir = dev.sysfs_card_path() + "/device", policy]() {
-          return acquire_with(policy, node, dir);
-      }) {}
+bool ReleaseHysteresis::want_boost(uint64_t now_us) {
+    if (want_ && idle_ && now_us - idle_since_ >= hold_us_) {
+        want_ = false;
+        idle_ = false;
+    }
+    return want_;
+}
+
+std::optional<uint64_t> ReleaseHysteresis::time_to_release(uint64_t now_us) const {
+    if (!want_ || !idle_)
+        return std::nullopt;
+    const uint64_t elapsed = now_us - idle_since_;
+    return elapsed >= hold_us_ ? 0 : hold_us_ - elapsed;
+}
+
+ClockBoostGovernor::ClockBoostGovernor(Acquire acquire, Options opt)
+    : acquire_(std::move(acquire)), clock_(opt.clock ? std::move(opt.clock) : now_us),
+      hyst_(opt.release_hold_us) {
+    thread_ = std::thread([this] { run(); });
+}
+
+ClockBoostGovernor::ClockBoostGovernor(const DrmDevice &dev, BoostPolicy policy, PstateLevel level)
+    : ClockBoostGovernor([node = dev.render_node_path(), dir = dev.sysfs_card_path() + "/device",
+                          policy, level]() { return acquire_with(policy, level, node, dir); },
+                         Options{}) {}
+
+ClockBoostGovernor::~ClockBoostGovernor() {
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        stop_ = true;
+    }
+    cv_.notify_one();
+    if (thread_.joinable())
+        thread_.join();
+}
 
 void ClockBoostGovernor::on_state_change(PacerState s) {
+    const uint64_t now = clock_();
+    bool wake;
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        wake = hyst_.on_state(s, now);
+        // A failed apply is retried on the next Active notification.
+        if (s == PacerState::Active && failed_) {
+            failed_ = false;
+            applied_want_ = false;
+            wake = true;
+        }
+    }
+    if (wake)
+        cv_.notify_one();
+}
+
+void ClockBoostGovernor::run() {
+    // Per-thread nice on Linux (tid); never a real-time policy. Failure is harmless.
+    (void)::setpriority(PRIO_PROCESS, static_cast<id_t>(::syscall(SYS_gettid)), 5);
+    std::unique_lock<std::mutex> lk(m_);
+    while (!stop_) {
+        const uint64_t now = clock_();
+        const bool want = hyst_.want_boost(now);
+        if (want != applied_want_) {
+            lk.unlock();
+            const bool ok = apply(want);
+            lk.lock();
+            applied_want_ = want;
+            failed_ = !ok; // retried on the next Active notification
+            continue;
+        }
+        if (auto t = hyst_.time_to_release(now)) {
+            // Re-evaluate at least every 50 ms so an injected clock is honoured.
+            cv_.wait_for(lk, std::chrono::microseconds(std::min<uint64_t>(*t, 50'000)));
+        } else {
+            cv_.wait(lk);
+        }
+    }
+    lk.unlock();
+    boost_.release();
+    active_path_.store(BoostPath::None, std::memory_order_relaxed);
+}
+
+// Helper thread only. Never called with m_ held.
+bool ClockBoostGovernor::apply(bool want) {
     const uint64_t t0 = now_us();
-    if (s == PacerState::Idle) {
+    auto fail = [&](const char *what, const Error &e) {
+        if (throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log) {
+            logged_failures_.fetch_add(1, std::memory_order_relaxed);
+            MAYA_LOG(LogLevel::Warn, "boost", "clock boost %s failed: %s", what, e.message.c_str());
+        }
+    };
+    auto publish = [&]() {
+        active_path_.store(boost_.boosted() ? boost_.path() : BoostPath::None,
+                           std::memory_order_relaxed);
+        level_.store(boost_.level(), std::memory_order_relaxed);
+        last_toggle_us_.store(now_us() - t0, std::memory_order_relaxed);
+    };
+    if (!want) {
         if (boost_.path() == BoostPath::None)
-            return;
+            return true;
         if (boost_.toggleable()) {
-            if (auto r = boost_.set_boost(false); !r.ok())
-                MAYA_LOG(LogLevel::Warn, "boost", "clock boost toggle off failed: %s",
-                         r.error().message.c_str());
+            if (auto r = boost_.set_boost(false); !r.ok()) {
+                fail("toggle off", r.error());
+                return false;
+            }
         } else {
             boost_.release();
         }
-        last_toggle_us_ = now_us() - t0;
+        publish();
         MAYA_LOG(LogLevel::Debug, "boost", "idle: boost dropped in %llu us",
-                 static_cast<unsigned long long>(last_toggle_us_));
-        return;
+                 static_cast<unsigned long long>(last_toggle_us_.load()));
+        return true;
     }
     if (boost_.boosted())
-        return;
+        return true;
     if (boost_.path() != BoostPath::None) { // kept-open boost, currently off
         if (auto r = boost_.set_boost(true); !r.ok()) {
-            if (throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log) {
-                ++logged_failures_;
-                MAYA_LOG(LogLevel::Warn, "boost", "clock boost toggle on failed: %s",
-                         r.error().message.c_str());
-            }
-            return;
+            fail("toggle on", r.error());
+            return false;
         }
-        (void)throttle_.on_success();
-        last_toggle_us_ = now_us() - t0;
-        MAYA_LOG(LogLevel::Debug, "boost", "active: boost toggled on in %llu us",
-                 static_cast<unsigned long long>(last_toggle_us_));
-        return;
-    }
-    auto r = acquire_ ? acquire_() : Result<ClockBoost>(Err(EINVAL, "no acquire function"));
-    if (!r.ok()) {
-        if (throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log) {
-            ++logged_failures_;
-            MAYA_LOG(LogLevel::Warn, "boost", "clock boost acquire failed: %s",
-                     r.error().message.c_str());
+    } else {
+        auto r = acquire_ ? acquire_() : Result<ClockBoost>(Err(EINVAL, "no acquire function"));
+        if (!r.ok()) {
+            fail("acquire", r.error());
+            return false;
         }
-        return;
+        boost_ = std::move(r).value();
+        if (boost_.path() == BoostPath::StablePstate)
+            MAYA_LOG(LogLevel::Info, "boost", "stable_pstate level in use: %s",
+                     to_string(boost_.level()));
     }
     (void)throttle_.on_success();
-    boost_ = std::move(r).value();
-    last_toggle_us_ = now_us() - t0;
-    MAYA_LOG(LogLevel::Debug, "boost", "active: boost acquired (%s) in %llu us",
-             to_string(boost_.path()), static_cast<unsigned long long>(last_toggle_us_));
+    publish();
+    MAYA_LOG(LogLevel::Debug, "boost", "active: boost on (%s) in %llu us", to_string(boost_.path()),
+             static_cast<unsigned long long>(last_toggle_us_.load()));
+    return true;
 }
 
 } // namespace maya

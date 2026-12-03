@@ -422,8 +422,9 @@ TEST(HwClockBoost, WhichPathWorks) {
         auto r = ClockBoost::acquire_stable_pstate(dev.value().render_node_path());
         if (r.ok()) {
             ++ok_count;
-            std::printf("stable_pstate: Ok\n");
-            std::printf("pp_dpm_vclk with PEAK held:\n%s\n", slurp_trim(vclk_path).c_str());
+            std::printf("stable_pstate: Ok, level=%s\n", to_string(r.value().level()));
+            std::printf("pp_dpm_vclk with %s held:\n%s\n", to_string(r.value().level()),
+                        slurp_trim(vclk_path).c_str());
             r.value().release();
             std::printf("pp_dpm_vclk after release:\n%s\n", slurp_trim(vclk_path).c_str());
         } else {

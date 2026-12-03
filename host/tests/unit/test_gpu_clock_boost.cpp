@@ -3,11 +3,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gpu_clock_boost.hpp"
@@ -120,49 +125,100 @@ TEST(ClockBoost, SysfsMissingOrUnwritable) {
     ::chmod((fs.dir / "pp_dpm_vclk").c_str(), 0644);
 }
 
+template <class Pred> bool wait_until(Pred p, int timeout_ms = 2000) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (!p()) {
+        if (std::chrono::steady_clock::now() > end)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
+// Short real-time hold so tests with the real clock stay fast.
+ClockBoostGovernor::Options quick(uint64_t hold_us = 0) {
+    ClockBoostGovernor::Options o;
+    o.release_hold_us = hold_us;
+    return o;
+}
+
+// Injectable clock for the hysteresis tests.
+struct FakeClock {
+    std::atomic<uint64_t> t{1'000'000};
+    std::function<uint64_t()> fn() {
+        return [this] { return t.load(); };
+    }
+};
+
+TEST(ClockBoost, HysteresisPureStateMachine) {
+    ReleaseHysteresis h(2'000'000);
+    EXPECT_FALSE(h.want_boost(0));
+    EXPECT_FALSE(h.on_state(PacerState::Idle, 0)); // idle while released: nothing to do
+    EXPECT_TRUE(h.on_state(PacerState::Active, 10));
+    EXPECT_TRUE(h.want_boost(10));
+    EXPECT_FALSE(h.time_to_release(10).has_value());
+    EXPECT_TRUE(h.on_state(PacerState::Idle, 100));
+    EXPECT_TRUE(h.want_boost(100 + 1'999'999)); // 1.9999 s: still held
+    EXPECT_EQ(h.time_to_release(100 + 1'900'000).value(), 100'000u);
+    EXPECT_TRUE(h.on_state(PacerState::Active, 100 + 1'900'000)); // cancelled
+    EXPECT_TRUE(h.on_state(PacerState::Idle, 3'000'000));
+    EXPECT_FALSE(h.on_state(PacerState::Idle, 3'500'000)); // hold keeps its original start
+    EXPECT_FALSE(h.want_boost(3'000'000 + 2'000'000));     // exactly 2.0 s: released
+    EXPECT_FALSE(h.time_to_release(6'000'000).has_value());
+}
+
 TEST(ClockBoost, GovernorActiveAcquiresOnceIdleReleases) {
-    int acquired = 0, undone = 0;
-    ClockBoostGovernor g([&]() -> Result<ClockBoost> {
-        ++acquired;
-        return Ok(ClockBoost::make_for_test(BoostPath::Sysfs, [&] { ++undone; }));
-    });
-    EXPECT_EQ(g.active_path(), BoostPath::None);
-    g.on_state_change(PacerState::Active);
-    EXPECT_EQ(acquired, 1);
-    EXPECT_EQ(g.active_path(), BoostPath::Sysfs);
-    g.on_state_change(PacerState::Active);
-    EXPECT_EQ(acquired, 1);
-    g.on_state_change(PacerState::Idle);
-    EXPECT_EQ(undone, 1);
-    EXPECT_EQ(g.active_path(), BoostPath::None);
-    g.on_state_change(PacerState::Idle); // idle while not held is harmless
-    EXPECT_EQ(undone, 1);
-    g.on_state_change(PacerState::Active);
-    EXPECT_EQ(acquired, 2);
+    std::atomic<int> acquired{0}, undone{0};
+    {
+        ClockBoostGovernor g(
+            [&]() -> Result<ClockBoost> {
+                ++acquired;
+                return Ok(ClockBoost::make_for_test(BoostPath::Sysfs, [&] { ++undone; }));
+            },
+            quick());
+        EXPECT_EQ(g.active_path(), BoostPath::None);
+        g.on_state_change(PacerState::Active);
+        ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::Sysfs; }));
+        g.on_state_change(PacerState::Active);
+        g.on_state_change(PacerState::Idle); // hold 0: released
+        ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::None; }));
+        EXPECT_EQ(acquired, 1);
+        EXPECT_EQ(undone, 1);
+        g.on_state_change(PacerState::Active);
+        ASSERT_TRUE(wait_until([&] { return acquired == 2; }));
+    }
+    EXPECT_EQ(undone, 2); // destructor releases
 }
 
 TEST(ClockBoost, GovernorKeepsToggleableBoostOpen) {
-    int acquired = 0, undone = 0;
+    std::atomic<int> acquired{0}, undone{0};
+    std::mutex m;
     std::vector<bool> toggles;
     {
-        ClockBoostGovernor g([&]() -> Result<ClockBoost> {
-            ++acquired;
-            return Ok(ClockBoost::make_for_test(
-                BoostPath::StablePstate, [&] { ++undone; },
-                [&](bool on) -> Result<void> {
-                    toggles.push_back(on);
-                    return Ok();
-                }));
-        });
+        ClockBoostGovernor g(
+            [&]() -> Result<ClockBoost> {
+                ++acquired;
+                return Ok(ClockBoost::make_for_test(
+                    BoostPath::StablePstate, [&] { ++undone; },
+                    [&](bool on) -> Result<void> {
+                        std::lock_guard<std::mutex> lk(m);
+                        toggles.push_back(on);
+                        return Ok();
+                    },
+                    PstateLevel::Standard));
+            },
+            quick());
         g.on_state_change(PacerState::Active);
-        EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+        ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
+        EXPECT_EQ(g.active_level(), PstateLevel::Standard);
         g.on_state_change(PacerState::Idle);
-        EXPECT_EQ(g.active_path(), BoostPath::None);
+        ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::None; }));
         EXPECT_EQ(undone, 0); // context stays open
         g.on_state_change(PacerState::Active);
         g.on_state_change(PacerState::Active);
+        ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
         EXPECT_EQ(acquired, 1);
-        EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+        std::lock_guard<std::mutex> lk(m);
         EXPECT_EQ(toggles, (std::vector<bool>{false, true}));
     }
     EXPECT_EQ(undone, 1); // destructor ends it
@@ -176,17 +232,160 @@ TEST(ClockBoost, SetBoostNotSupportedWithoutToggle) {
 }
 
 TEST(ClockBoost, GovernorAcquireFailureIsNonFatal) {
-    int tries = 0;
-    ClockBoostGovernor g([&]() -> Result<ClockBoost> {
-        ++tries;
-        return Err(EACCES, "denied");
-    });
-    for (int i = 0; i < 5; ++i)
-        g.on_state_change(PacerState::Active);
-    EXPECT_EQ(tries, 5);
+    std::atomic<int> tries{0};
+    ClockBoostGovernor g(
+        [&]() -> Result<ClockBoost> {
+            ++tries;
+            return Err(EACCES, "denied");
+        },
+        quick());
+    for (int i = 1; i <= 5; ++i) {
+        g.on_state_change(PacerState::Active); // each Active retries after a failure
+        ASSERT_TRUE(wait_until([&] { return tries == i; }));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5)); // let the helper settle
+    }
     EXPECT_EQ(g.active_path(), BoostPath::None);
     EXPECT_EQ(g.logged_failures(), 1u); // throttled: one warning within the first second
     g.on_state_change(PacerState::Idle);
+}
+
+// Hysteresis through the governor with an injected clock.
+TEST(ClockBoost, GovernorReleaseHysteresis) {
+    FakeClock c;
+    std::atomic<int> off{0}, on{0};
+    ClockBoostGovernor::Options o;
+    o.clock = c.fn();
+    ClockBoostGovernor g(
+        [&]() -> Result<ClockBoost> {
+            return Ok(ClockBoost::make_for_test(
+                BoostPath::StablePstate, [] {},
+                [&](bool b) -> Result<void> {
+                    ++(b ? on : off);
+                    return Ok();
+                }));
+        },
+        o);
+    g.on_state_change(PacerState::Active);
+    ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
+    // Idle 1.9 s, then Active again: no off was ever requested.
+    g.on_state_change(PacerState::Idle);
+    c.t += 1'900'000;
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+    g.on_state_change(PacerState::Active);
+    c.t += 5'000'000; // Active stays: still no release
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT_EQ(off, 0);
+    EXPECT_EQ(g.active_path(), BoostPath::StablePstate);
+    // Idle 2.0 s: released.
+    g.on_state_change(PacerState::Idle);
+    c.t += 1'999'999;
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT_EQ(off, 0);
+    c.t += 1;
+    ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::None; }));
+    EXPECT_EQ(off, 1);
+    EXPECT_EQ(on, 0); // the initial boost came from acquire, never an extra toggle-on
+}
+
+// Latest wins: a burst of Active/Idle notifications while a slow op runs coalesces.
+TEST(ClockBoost, GovernorLatestWinsCoalesces) {
+    std::atomic<int> calls{0};
+    std::atomic<bool> last_on{false};
+    ClockBoostGovernor g(
+        [&]() -> Result<ClockBoost> {
+            return Ok(ClockBoost::make_for_test(
+                BoostPath::StablePstate, [] {},
+                [&](bool b) -> Result<void> {
+                    ++calls;
+                    last_on = b;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                    return Ok();
+                }));
+        },
+        quick());
+    g.on_state_change(PacerState::Active);
+    ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
+    g.on_state_change(PacerState::Idle); // helper starts toggle(false) (40 ms)
+    ASSERT_TRUE(wait_until([&] { return calls == 1; }));
+    for (int i = 0; i < 50; ++i) { // flapping while the op is running
+        g.on_state_change(PacerState::Active);
+        g.on_state_change(PacerState::Idle);
+    }
+    g.on_state_change(PacerState::Active); // latest wanted state: on
+    ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    EXPECT_EQ(calls, 2); // one off, one on: the flapping produced no extra ioctls
+    EXPECT_TRUE(last_on);
+}
+
+// The capture-thread call must never wait for the (slow) ioctl.
+TEST(ClockBoost, GovernorCaptureThreadNeverWaitsForSlowOp) {
+    std::atomic<int> calls{0};
+    ClockBoostGovernor g(
+        [&]() -> Result<ClockBoost> {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15)); // slow acquire
+            return Ok(ClockBoost::make_for_test(
+                BoostPath::StablePstate, [] {},
+                [&](bool) -> Result<void> {
+                    ++calls;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                    return Ok();
+                }));
+        },
+        quick());
+    uint64_t worst = 0;
+    auto timed = [&](PacerState s) {
+        const auto t0 = std::chrono::steady_clock::now();
+        g.on_state_change(s);
+        const auto d = std::chrono::steady_clock::now() - t0;
+        worst = std::max<uint64_t>(
+            worst, static_cast<uint64_t>(
+                       std::chrono::duration_cast<std::chrono::microseconds>(d).count()));
+    };
+    timed(PacerState::Active);
+    ASSERT_TRUE(wait_until([&] { return g.active_path() == BoostPath::StablePstate; }));
+    for (int i = 0; i < 4; ++i) {
+        timed(PacerState::Idle);
+        timed(PacerState::Active);
+    }
+    EXPECT_LT(worst, 1000u) << "on_state_change blocked for " << worst << " us";
+    EXPECT_GE(g.last_toggle_us(), 0u);
+}
+
+TEST(ClockBoost, PstateLevelFallbackMinSclkToStandard) {
+    std::vector<PstateLevel> tried;
+    auto reject_min = [&](PstateLevel l) -> Result<void> {
+        tried.push_back(l);
+        if (l == PstateLevel::MinSclk)
+            return Err(EINVAL, "min_sclk rejected");
+        return Ok();
+    };
+    auto r = choose_pstate_level(PstateLevel::MinSclk, reject_min);
+    ASSERT_TRUE(r.ok());
+    EXPECT_EQ(r.value(), PstateLevel::Standard);
+    EXPECT_EQ(tried, (std::vector<PstateLevel>{PstateLevel::MinSclk, PstateLevel::Standard}));
+
+    tried.clear();
+    auto ok = choose_pstate_level(PstateLevel::MinSclk, [&](PstateLevel l) -> Result<void> {
+        tried.push_back(l);
+        return Ok();
+    });
+    ASSERT_TRUE(ok.ok());
+    EXPECT_EQ(ok.value(), PstateLevel::MinSclk);
+    EXPECT_EQ(tried.size(), 1u);
+
+    // PEAK (explicit) and STANDARD never fall back; both failing is an error.
+    tried.clear();
+    auto peak = choose_pstate_level(PstateLevel::Peak, [&](PstateLevel l) -> Result<void> {
+        tried.push_back(l);
+        return Err(EPERM, "no");
+    });
+    EXPECT_FALSE(peak.ok());
+    EXPECT_EQ(tried, (std::vector<PstateLevel>{PstateLevel::Peak}));
+    auto both = choose_pstate_level(PstateLevel::MinSclk,
+                                    [](PstateLevel) -> Result<void> { return Err(EPERM, "no"); });
+    EXPECT_FALSE(both.ok());
 }
 
 TEST(ClockBoost, AutoPolicyFallbackOrder) {
