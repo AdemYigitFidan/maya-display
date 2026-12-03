@@ -321,11 +321,16 @@ Seçim ölçütleri: okunabilirlik (gerçek masaüstü metninde kullanıcı yarg
 - 1472×920: 2.76 / 1.32 ms (varsayılan / high).
 - Süre piksel sayısıyla doğrusal. Kalite kademesi (32 kademe) süreyi değiştirmiyor.
 - VCN intra-refresh (rolling row/column) ve MaxFrameSize mevcut (yetenek dökümü).
-- **Ek karar:** Akış aktifken VCN saatini yükselten mekanizma S07'de seçilir. Sırayla:
-  1. amdgpu context stable-pstate ioctl (`AMDGPU_CTX_OP_SET_STABLE_PSTATE`)
-  2. udev ile yetki verilmiş sysfs `manual` + yalnızca `pp_dpm_vclk` yüksek kademe
-  3. hiçbiri olmazsa varsayılan saatte ≈9.2 ms kabul edilir (KPI bütçesi tutuyor)
-- Akış boşa düşünce saat bırakılır (güç).
+- **Ek karar [DOĞRULANDI, S07, 2026-12-03]:** Akış aktifken VCN saati **libdrm_amdgpu stable pstate `MIN_SCLK`** ile yükseltilir (`AMDGPU_CTX_OP_SET_STABLE_PSTATE`). `MIN_SCLK` ioctl'ü reddedilirse `STANDARD` denenir. **`PEAK` kullanılmaz.** Ölçüm ([belge](docs/olcumler/S07-pstate-olcum.md)):
+  - `MIN_SCLK`, `STANDARD` ve `MIN_MCLK`, `PEAK` ile aynı VCN hızını verir (vclk 2400 MHz). Native paced p95 ≈ 6.2 ms (sentetik), seviye yokken (NONE) 11.4–13.8 ms. CPU cezası yok, güç ≈ 19–21 W.
+  - `PEAK` 35–40 W çeker ve APU'nun ortak güç bütçesi yüzünden CPU'yu aralıklı olarak ≈8× yavaşlatır.
+  - Gerçek ekran koşusu (`docs/olcumler/ekler/s07/boost.log`, `noboost.log`): PEAK ile native p95 4.37 ms, boost yokken 8.97 ms. CPU %6.27 (PEAK) / %1.10 (boost yok). PEAK'in CPU ve güç maliyeti kazancı haklı çıkarmıyor.
+  - İoctl, render node üzerinde ayrıcalıksız çalışır (root, udev veya setcap gerekmez).
+  - Seviye değişince ioctl 11–16 ms sürer. Bu yüzden geçiş **yakalama iş parçacığında yapılmaz**: Governor'ın kendi düşük öncelikli (nice +5, SCHED_FIFO asla) yardımcı iş parçacığı "son istenen durumu" uygular (latest-wins). Yakalama iş parçacığı yalnızca istek bırakır.
+  - Bırakma histerezisi: Idle'a düşünce 2 s kesintisiz Idle geçmeden boost kapatılmaz (Active dönerse iptal). Active'de boost hemen açılır. Yıkımda bağlam kapanır, kernel pstate'i geri yükler (çökme/SIGKILL güvenli).
+  - Yedek (opsiyonel, kurulmaz): udev ile yetkilendirilmiş sysfs `manual` + yalnızca `pp_dpm_vclk` yüksek kademe. Yalnızca stable pstate yolu çalışmazsa denenir.
+  - İkisi de olmazsa varsayılan saatte ≈9.2 ms kabul edilir (KPI bütçesi tutuyor).
+- Akış boşa düşünce saat bırakılır (güç), 2 s histerezisle.
 
 ---
 
@@ -818,4 +823,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-20 | K-10, K-12, §0/§3 diyagram, §5, §8, §9 | **USB 2.0 referans bağlantı (kullanıcı kararı):** Ürün USB 3 olmadan, herhangi bir kabloyla final olacak. USB 2 RC profili varsayılan ve KPI'lar USB 2'de ölçülür. USB 3 profili otomatik ama doğrulanmamış bonus. USB 2'de uyarı yerine bilgi notu. S13'teki USB 3 tekrarı opsiyonel. Gerekçe: kullanıcıda USB 3 kablo yok, GitHub topluluğunun çoğunda da yok; G7'ye göre USB 2 bant genişliği (24.7 MB/s) ve gecikme bütçesi yeterli | Kullanıcı + G7 | S10, S11, S13, S14 |
 | 2026-11-26 | K-02, K-03 | Kullanıcı geri bildirimi: native %100 okunması zor, %200 büyük → varsayılan mod S12'de ölçümle yeniden değerlendirilecek. Aynı gün güncelleme: hedef %125–133 → adaylar 2208×1380 ve yeni 2352×1472 (EDID'e eklenecek); 1960×1224 aday değil. Karar henüz değişmedi | Tablette ilk uçtan uca izleme (S09): ≈%150 ara ölçek isteniyor | S11, S12, S13 |
 | 2026-11-26 | K-07, K-14, K-16 | S09 bulguları: c2.mtk `onOutput` içinde `releaseOutputBuffer` kilitleniyor → bırakma decoder iş parçacığında; c2.mtk bozulmayı gizliyor; K-07 GLES yolunda doğrulandı (karar değişmedi) | Cihaz ölçümü (`docs/olcumler/S09-android-istemci.md`) | S10, S13 |
+| 2026-12-03 | K-08 | **VCN saat yükseltme: stable pstate `MIN_SCLK` (yedek `STANDARD`), `PEAK` kullanılmaz.** PEAK 35–40 W çekiyor ve APU ortak güç bütçesi yüzünden CPU'yu aralıklı ≈8× yavaşlatıyor; MIN_SCLK aynı VCN hızını (vclk 2400 MHz) ≈19–21 W'ta veriyor. Gerçek ekranda PEAK native p95 4.37 ms / CPU %6.27, boost yok 8.97 ms / %1.10. Geçiş (11–16 ms ioctl) Governor'ın yardımcı iş parçacığında, 2 s bırakma histerezisiyle | [S07 pstate ölçümü](docs/olcumler/S07-pstate-olcum.md), `docs/olcumler/ekler/s07/` | S07, S08, S13 |
 

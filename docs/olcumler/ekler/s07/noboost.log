@@ -1,0 +1,29 @@
+BUILD: release
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-11-26T20:11:13.969 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-43-generic)", VA-API 1.20
+2026-11-26T20:11:13.969 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+VA vendor: Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-43-generic) (VA-API 1.20), link=usb2
+=== segment 2944x1840 (2944x1840, scroll, 10 s) ===
+2026-11-26T20:11:13.983 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 69259
+stopped
+frames=722 idr=2 refine=1 normalP(window)=615 qp=19..26 bytes=1818534 maxP=34941 p_cap=98304
+total_us p50/p95/max=8820/8968/9299 import_us p50/p95=0/0 vpp_us p50/p95=5/8 encode_us p50/p95=8813/8959
+window 10.0 s: cpu 0.101 s (1.01%) boost_path=none toggles_last_us=1 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+FAIL: native total p95 8968 us > 8000
+FAIL: segment 2944x1840 failed
+=== segment 1472x920 (1472x920, scroll, 10 s) ===
+2026-11-26T20:11:28.922 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 69306
+stopped
+frames=719 idr=1 refine=1 normalP(window)=613 qp=19..26 bytes=806932 maxP=22606 p_cap=49152
+total_us p50/p95/max=2595/2673/3061 import_us p50/p95=0/0 vpp_us p50/p95=5/9 encode_us p50/p95=2587/2664
+window 10.0 s: cpu 0.119 s (1.19%) boost_path=none toggles_last_us=2 boost_log_failures=0
+capture_errors=0 pipeline_errors=0 over_cap p/idr/refine=0/0/0 frame_errors=0
+CPU over all scroll windows: 0.220 s / 20.0 s = 1.10% (cross-check: pidstat -p <pid> 1)
+power_dpm_force_performance_level after release: auto
+SMOKE FAIL
