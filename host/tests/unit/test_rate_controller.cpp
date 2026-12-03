@@ -274,6 +274,26 @@ TEST(RateController, GapResetsRateAdjust) {
     EXPECT_EQ(prev, 20);
 }
 
+TEST(RateController, NonMonotonicTimestampsNoGapReset) {
+    const RcConfig cfg = usb2_native();
+    Feeder f(cfg);
+    const uint32_t over = static_cast<uint32_t>(2.0 * cfg.target_bps / 8.0 / 60.0);
+    for (int i = 0; i < 90; ++i)
+        f.normal(over);
+    const uint8_t qp_before = f.rc.next_qp(FrameKind::Normal, false, 1.0);
+    ASSERT_GE(qp_before, 22); // integrator has raised QP above the floor
+    // A kernel vblank timestamp slightly older than the last ring entry (mixed time sources).
+    f.rc.on_encoded(FrameKind::Normal, false, over, qp_before, f.t - 1000);
+    // Later frames at the normal cadence (< 100 ms, no integrator step of their own): with a
+    // false gap reset the QP would descend ~1 per frame; without it the integrator holds it.
+    uint8_t qp = qp_before;
+    for (int i = 1; i <= 5; ++i) {
+        qp = f.rc.next_qp(FrameKind::Normal, false, 1.0);
+        f.rc.on_encoded(FrameKind::Normal, false, over, qp, f.t + static_cast<uint64_t>(i) * 1000);
+    }
+    EXPECT_GE(qp, qp_before - 1) << "false gap reset dropped the integrator";
+}
+
 TEST(RateController, CapRuleRaisesAtLeastTwo) {
     const RcConfig cfg = usb2_native();
     RateController rc(cfg);

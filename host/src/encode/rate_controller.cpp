@@ -99,9 +99,17 @@ void RateController::on_encoded(FrameKind kind, bool idr, uint32_t bytes, uint8_
                                 uint64_t t_us) {
     // Gap reset (controller ruling, fix round 1): after >1 s without frames the 1 s window and
     // the integrator are stale; drop the bitrate term and re-arm the qp_init floor.
-    if (count_ > 0 && t_us - ring_[(head_ + kRing - 1) % kRing].t_us > kWindowUs) {
-        rate_adj_ = 0;
-        floor_pending_ = true;
+    // Timestamps come from mixed sources (kernel vblank vs now_us()), so t_us may be slightly
+    // older than the newest ring entry: clamp to keep the ring monotonic and every unsigned
+    // time subtraction below underflow-free.
+    if (count_ > 0) {
+        const uint64_t last_t = ring_[(head_ + kRing - 1) % kRing].t_us;
+        t_us = std::max(t_us, last_t);
+        if (t_us - last_t > kWindowUs) {
+            rate_adj_ = 0;
+            prev_adjust_bps_ = 0;
+            floor_pending_ = true;
+        }
     }
     ring_[head_] = Sample{t_us, bytes};
     head_ = (head_ + 1) % kRing;
@@ -125,7 +133,8 @@ void RateController::on_encoded(FrameKind kind, bool idr, uint32_t bytes, uint8_
     // the 1 s window reacts ~1 s late, so a per-frame step winds the integrator up and causes a
     // QP limit cycle. rate_adj_ therefore moves by at most +-1 per 100 ms of frame time; the
     // per-frame fast path is the P-cap rule in next_qp().
-    if (kind == FrameKind::Normal && t_us - last_adj_t_us_ >= kAdjustIntervalUs) {
+    if (kind == FrameKind::Normal && t_us >= last_adj_t_us_ &&
+        t_us - last_adj_t_us_ >= kAdjustIntervalUs) {
         const double bps = window_bps();
         // Anti-windup: do not tighten further while the window is falling and within 5% of target.
         const bool falling = bps < prev_adjust_bps_ && bps < 1.05 * cfg_.target_bps;

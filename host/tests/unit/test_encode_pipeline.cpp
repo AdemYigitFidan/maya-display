@@ -138,6 +138,27 @@ TEST_F(EncodePipelineTest, EncodeErrorRequestsIdrAndSkipsCallback) {
     EXPECT_EQ(cb_count, 2);
 }
 
+TEST_F(EncodePipelineTest, OnErrorHookCalledOncePerErrorNotOnSuccess) {
+    int hook = 0;
+    pipe.set_on_error([&hook] { ++hook; });
+    ASSERT_TRUE(pipe.on_frame(frame(), FrameKind::Normal, false).ok());
+    EXPECT_EQ(hook, 0);
+    conv.fail = true;
+    EXPECT_FALSE(pipe.on_frame(frame(), FrameKind::Normal, false).ok());
+    EXPECT_EQ(hook, 1);
+    conv.fail = false;
+    enc.fail = true;
+    EXPECT_FALSE(pipe.on_frame(frame(), FrameKind::Normal, false).ok());
+    EXPECT_EQ(hook, 2);
+    enc.fail = false;
+    CapturedFrame bad = frame();
+    bad.src.w = 1472;
+    EXPECT_FALSE(pipe.on_frame(bad, FrameKind::Normal, false).ok());
+    EXPECT_EQ(hook, 3);
+    ASSERT_TRUE(pipe.on_frame(frame(), FrameKind::Normal, false).ok());
+    EXPECT_EQ(hook, 3);
+}
+
 TEST_F(EncodePipelineTest, ConverterErrorDoesNotTouchEncoder) {
     conv.fail = true;
     EXPECT_FALSE(pipe.on_frame(frame(), FrameKind::Normal, false).ok());

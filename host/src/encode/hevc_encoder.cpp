@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -34,8 +35,13 @@ class FrameBufs {
         VABufferID id = VA_INVALID_ID;
         const VAStatus st =
             vaCreateBuffer(dpy_, ctx_, type, size, 1, const_cast<void *>(data), &id);
-        if (st == VA_STATUS_SUCCESS)
-            ids_[n_++] = id;
+        if (st != VA_STATUS_SUCCESS)
+            return st;
+        if (n_ >= ids_.size()) {
+            vaDestroyBuffer(dpy_, id); // slot array full: do not leak the new id
+            return VA_STATUS_ERROR_ALLOCATION_FAILED;
+        }
+        ids_[n_++] = id;
         return st;
     }
     VABufferID *data() { return ids_.data(); }
@@ -57,8 +63,10 @@ class HevcEncoder final : public IEncoder {
 
     Result<void> configure(const EncoderConfig &cfg) override;
     Result<EncodedFrame> encode(VASurfaceID nv12, const FrameParams &fp) override;
-    void request_idr() override { idr_pending_ = true; }
-    bool idr_pending() const override { return idr_pending_; }
+    // The supported cross-thread IDR path is FrameLoop::request_idr(); these are capture-thread
+    // calls, the atomic only keeps a stray cross-thread flag set data-race free.
+    void request_idr() override { idr_pending_.store(true, std::memory_order_relaxed); }
+    bool idr_pending() const override { return idr_pending_.load(std::memory_order_relaxed); }
 
   private:
     void release();
@@ -86,7 +94,7 @@ class HevcEncoder final : public IEncoder {
     size_t ps_len_ = 0;
     std::array<uint8_t, 128> slice_hdr_{};
 
-    bool idr_pending_ = true;
+    std::atomic<bool> idr_pending_{true};
     uint32_t poc_ = 0;
     size_t cur_ = 0; // index of the recon surface / coded buffer used by the next frame
     VABufferID mapped_ = VA_INVALID_ID;
@@ -119,7 +127,7 @@ void HevcEncoder::release() {
 
 Result<void> HevcEncoder::configure(const EncoderConfig &cfg) {
     release();
-    idr_pending_ = true;
+    idr_pending_.store(true, std::memory_order_relaxed);
     if (cfg.width == 0 || cfg.height == 0 || cfg.coded_width < cfg.width ||
         cfg.coded_height < cfg.height)
         return Err(EINVAL, "invalid encoder size");
@@ -204,7 +212,8 @@ Result<EncodedFrame> HevcEncoder::encode(VASurfaceID nv12, const FrameParams &fp
     auto r = encode_impl(nv12, fp);
     if (!r.ok()) {
         unmap_coded();
-        idr_pending_ = true; // the reference chain cannot be trusted any more
+        idr_pending_.store(
+            true, std::memory_order_relaxed); // the reference chain cannot be trusted any more
     }
     return r;
 }
@@ -212,7 +221,7 @@ Result<EncodedFrame> HevcEncoder::encode(VASurfaceID nv12, const FrameParams &fp
 Result<EncodedFrame> HevcEncoder::encode_impl(VASurfaceID nv12, const FrameParams &fp) {
     const uint64_t t0 = now_us();
     const uint8_t qp = std::min<uint8_t>(fp.qp, 51);
-    const bool idr = fp.force_idr || idr_pending_;
+    const bool idr = fp.force_idr || idr_pending_.load(std::memory_order_relaxed);
     if (idr)
         poc_ = 0;
     else
@@ -341,8 +350,10 @@ Result<EncodedFrame> HevcEncoder::encode_impl(VASurfaceID nv12, const FrameParam
 
     if ((st = vaBeginPicture(dpy_, context_, nv12)) != VA_STATUS_SUCCESS)
         return va_err("vaBeginPicture", st);
-    if ((st = vaRenderPicture(dpy_, context_, bufs.data(), bufs.count())) != VA_STATUS_SUCCESS)
+    if ((st = vaRenderPicture(dpy_, context_, bufs.data(), bufs.count())) != VA_STATUS_SUCCESS) {
+        vaEndPicture(dpy_, context_); // leave the context out-of-picture before the forced IDR
         return va_err("vaRenderPicture", st);
+    }
     if ((st = vaEndPicture(dpy_, context_)) != VA_STATUS_SUCCESS)
         return va_err("vaEndPicture", st);
 
@@ -361,8 +372,10 @@ Result<EncodedFrame> HevcEncoder::encode_impl(VASurfaceID nv12, const FrameParam
     VACodedBufferSegment *seg = nullptr;
     if ((st = vaMapBuffer(dpy_, coded_[cur], reinterpret_cast<void **>(&seg))) != VA_STATUS_SUCCESS)
         return va_err("vaMapBuffer(coded)", st);
-    if (!seg)
+    if (!seg) {
+        vaUnmapBuffer(dpy_, coded_[cur]);
         return Err(EIO, "coded buffer has no segment");
+    }
     EncodedFrame out;
     if (!seg->next) {
         mapped_ = coded_[cur];
@@ -387,7 +400,7 @@ Result<EncodedFrame> HevcEncoder::encode_impl(VASurfaceID nv12, const FrameParam
     out.qp = qp;
     out.encode_us = now_us() - t0;
 
-    idr_pending_ = false;
+    idr_pending_.store(false, std::memory_order_relaxed);
     cur_ = prev;
     return out;
 }

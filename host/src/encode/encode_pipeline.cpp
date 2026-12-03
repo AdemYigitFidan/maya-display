@@ -16,7 +16,10 @@ EncodePipeline::EncodePipeline(IFrameConverter &conv, IEncoder &enc, const RcCon
 Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind, bool force_idr) {
     if (frame.src.w != width_ || frame.src.h != height_) {
         ++stats_.errors;
-        pending_idr_ |= force_idr; // FrameLoop ignores our result: remember the request
+        if (force_idr)
+            pending_idr_.store(true, std::memory_order_relaxed); // FrameLoop ignores our result
+        if (on_error_)
+            on_error_();
         return Err(EINVAL, "captured frame size does not match the encoder size");
     }
     const uint64_t t0 = now_us();
@@ -24,12 +27,16 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     auto surf = conv_.to_nv12(frame);
     if (!surf.ok()) {
         ++stats_.errors;
-        pending_idr_ |= force_idr;
+        if (force_idr)
+            pending_idr_.store(true, std::memory_order_relaxed);
+        if (on_error_)
+            on_error_();
         return surf.error();
     }
     const ConvertTiming ct = conv_.last_timing();
 
-    const bool idr = force_idr || pending_idr_ || enc_.idr_pending();
+    const bool idr =
+        force_idr || pending_idr_.load(std::memory_order_relaxed) || enc_.idr_pending();
     const uint8_t qp = rc_.next_qp(kind, idr, 1.0);
     FrameParams fp;
     fp.kind = kind;
@@ -40,11 +47,13 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     if (!res.ok()) {
         ++stats_.errors;
         enc_.request_idr();
-        pending_idr_ = true;
+        pending_idr_.store(true, std::memory_order_relaxed);
+        if (on_error_)
+            on_error_();
         return res.error();
     }
     const EncodedFrame &ef = res.value();
-    pending_idr_ = false;
+    pending_idr_.store(false, std::memory_order_relaxed);
 
     const auto bytes = static_cast<uint32_t>(ef.data.size());
     rc_.on_encoded(kind, ef.keyframe, bytes, ef.qp, frame.t_vblank_us);

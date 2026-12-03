@@ -1,6 +1,8 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <utility>
 
 #include "encoder.hpp"
 #include "frame_converter.hpp"
@@ -47,8 +49,15 @@ class EncodePipeline {
     Result<void> on_frame(const CapturedFrame &frame, FrameKind kind, bool force_idr);
     // Wire to FbCache::set_on_evict; must run on the capture thread.
     void on_evict(uint32_t fb_id) { conv_.on_evict(fb_id); }
-    // Capture thread only (same thread as on_frame).
-    void request_idr() { pending_idr_ = true; }
+    // Cold-path hook, invoked after the error counter increments on every error path (size
+    // mismatch, converter error, encoder error); never on success. Capture thread only; set it
+    // before the loop starts. S08 wires it to FrameLoop::request_idr(), which is thread-safe and
+    // legal inside on_frame (deferred): the pacer has already consumed the damage/Refinement for
+    // the lost frame and nothing else would wake the loop to retry it.
+    void set_on_error(std::function<void()> cb) { on_error_ = std::move(cb); }
+    // Sets the pipeline-local flag only. The supported cross-thread IDR path is
+    // FrameLoop::request_idr(), which reaches us as force_idr in on_frame().
+    void request_idr() { pending_idr_.store(true, std::memory_order_relaxed); }
     const FrameRecord &last_record() const { return last_; }
     PipelineStats stats() const { return stats_; }
 
@@ -59,7 +68,8 @@ class EncodePipeline {
     RateController rc_;
     uint32_t width_, height_;
     OnEncoded on_encoded_;
-    bool pending_idr_ = false;
+    std::atomic<bool> pending_idr_{false};
+    std::function<void()> on_error_;
     FrameRecord last_{};
     PipelineStats stats_{};
 };
