@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -47,6 +49,40 @@ struct Collector {
     }
 };
 
+// Saves the real pointer position on construction and moves it back on destruction
+// (also when an ASSERT returns early).
+class PointerRestore {
+  public:
+    PointerRestore() {
+        FILE *f = ::popen("xdotool getmouselocation --shell", "r");
+        if (!f)
+            return;
+        char line[128];
+        while (std::fgets(line, sizeof line, f)) {
+            int v;
+            if (std::sscanf(line, "X=%d", &v) == 1)
+                x_ = v;
+            else if (std::sscanf(line, "Y=%d", &v) == 1)
+                y_ = v;
+        }
+        ::pclose(f);
+        valid_ = x_ >= 0 && y_ >= 0;
+    }
+    PointerRestore(const PointerRestore &) = delete;
+    PointerRestore &operator=(const PointerRestore &) = delete;
+    ~PointerRestore() {
+        if (!valid_)
+            return;
+        const std::string cmd =
+            "xdotool mousemove " + std::to_string(x_) + " " + std::to_string(y_);
+        (void)!std::system(cmd.c_str());
+    }
+
+  private:
+    int x_ = -1, y_ = -1;
+    bool valid_ = false;
+};
+
 void xdotool_move(int x, int y) {
     const std::string cmd = "xdotool mousemove " + std::to_string(x) + " " + std::to_string(y);
     ASSERT_EQ(std::system(cmd.c_str()), 0) << cmd;
@@ -82,6 +118,7 @@ class HwCursor : public ::testing::Test {
 };
 
 TEST_F(HwCursor, ShapeAndPosFollowXdotool) {
+    PointerRestore restore;
     Collector col;
     auto t = CursorTracker::create(col.sink());
     ASSERT_TRUE(t.ok()) << t.error().message;
@@ -112,7 +149,7 @@ TEST_F(HwCursor, ShapeAndPosFollowXdotool) {
     })) << "no on_pos{visible=1,100,100} within 200 ms";
 
     xdotool_move(10, 10);
-    EXPECT_TRUE(col.wait(200ms, [&] { return col.pos.back().visible == 0; }))
+    EXPECT_TRUE(col.wait(200ms, [&] { return !col.pos.empty() && col.pos.back().visible == 0; }))
         << "no on_pos{visible=0} after leaving the output";
     tracker->stop();
 }

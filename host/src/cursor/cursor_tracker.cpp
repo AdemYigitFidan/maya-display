@@ -176,12 +176,30 @@ void CursorTracker::emit_pos(int root_x, int root_y, bool force) {
 void CursorTracker::fetch_cursor(bool force_shape) {
     XcbPtr<xcb_xfixes_get_cursor_image_reply_t> r(
         xcb_xfixes_get_cursor_image_reply(conn_, xcb_xfixes_get_cursor_image(conn_), nullptr));
-    if (!r)
+    if (!r) {
+        if (fetch_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
+            MAYA_LOG(LogLevel::Warn, kMod, "xfixes_get_cursor_image failed");
         return;
+    }
+    fetch_throttle_.on_success();
+    const uint64_t bytes = uint64_t{r->width} * r->height * 4u + sizeof(MayaCursorShape);
+    if (bytes > MAYA_MAX_PAYLOAD) {
+        if (r->width != oversized_w_ || r->height != oversized_h_) {
+            oversized_w_ = r->width;
+            oversized_h_ = r->height;
+            MAYA_LOG(LogLevel::Warn, kMod, "cursor image %ux%u too large (%llu B > %u B); skipped",
+                     r->width, r->height, static_cast<unsigned long long>(bytes),
+                     static_cast<unsigned>(MAYA_MAX_PAYLOAD));
+        }
+        return;
+    }
     const uint32_t *src = xcb_xfixes_get_cursor_image_cursor_image(r.get());
     const size_t n = static_cast<size_t>(r->width) * r->height;
-    if (static_cast<size_t>(xcb_xfixes_get_cursor_image_cursor_image_length(r.get())) < n)
+    if (static_cast<size_t>(xcb_xfixes_get_cursor_image_cursor_image_length(r.get())) < n) {
+        if (fetch_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
+            MAYA_LOG(LogLevel::Warn, kMod, "short cursor image reply (%ux%u)", r->width, r->height);
         return;
+    }
     pixels_.resize(n);
     // Each element is 0xAARRGGBB premultiplied == protocol memory order B,G,R,A after
     // un-premultiply.

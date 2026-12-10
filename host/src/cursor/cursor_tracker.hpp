@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cursor_math.hpp"
+#include "log_throttle.hpp"
 #include "maya_proto.h"
 #include "result.hpp"
 #include "unique_fd.hpp"
@@ -24,6 +25,9 @@ struct CursorSink {
     std::function<void(const MayaCursorPos &)> on_pos;
 };
 
+// Limits: a cursor image whose CURSOR_SHAPE message (12-byte header + w*h*4) would exceed
+// MAYA_MAX_PAYLOAD is skipped with a warning (the previous shape stays in effect).
+// Single-use: start() after stop() returns EALREADY; create a new tracker instead.
 // Watches the pointer on its own xcb connection: XFixes cursor-change events for the shape,
 // XInput2 raw motion (coalesced to <= 120 Hz) for the position. Idle = zero wakeups.
 class CursorTracker {
@@ -68,6 +72,8 @@ class CursorTracker {
     std::atomic<bool> resend_{false};
     std::atomic<bool> geom_dirty_{false};
     bool started_ = false;
+    LogThrottle fetch_throttle_;
+    uint32_t oversized_w_ = 0, oversized_h_ = 0;
 
     std::mutex mu_;
     Geometry geom_; // guarded by mu_
