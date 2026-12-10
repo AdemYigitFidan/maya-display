@@ -234,6 +234,8 @@ void FrameLoop::thread_main() {
         MAYA_LOG(LogLevel::Error, "frame_loop", "loop exited: %s (%d)",
                  exit_status_.error().message.c_str(), exit_status_.error().code);
     }
+    if (should_report_exit(exit_status_, stop_.load()) && opts_.on_exit)
+        opts_.on_exit(exit_status_.error());
 }
 
 Result<void> FrameLoop::arm_vblank() {

@@ -48,7 +48,15 @@ struct FrameLoopOptions {
     // VirtualOutput::event_relevant). When set and it returns false the event is
     // ignored: no capture invalidation and no on_randr_event. Unset = all events.
     std::function<bool(const xcb_generic_event_t &)> randr_filter;
+    // Fired once on the loop thread when the loop ends ON ITS OWN with an error (vblank timeout,
+    // DRM/X hangup, ...), never for a stop() request. Must only post (no join, no stop()).
+    std::function<void(const Error &)> on_exit;
 };
+
+// True when a loop exit must be reported through FrameLoopOptions::on_exit.
+inline bool should_report_exit(const Result<void> &status, bool stop_requested) {
+    return !status.ok() && !stop_requested;
+}
 
 // Single-threaded epoll loop (own capture thread) driving FramePacer from
 // XDamage, DRM vblank events, an eventfd (cross-thread requests) and a

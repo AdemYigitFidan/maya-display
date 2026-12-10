@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 
 #include "encoder.hpp"
 #include "session_state.hpp"
@@ -24,6 +25,49 @@ bool submit_or_idr(Loop &loop, Sender &sender, IdrRetryGate &gate, uint64_t now_
     if (gate.allow(now_us))
         loop.request_idr();
     return false;
+}
+
+// Bounded restart policy for a FrameLoop that died on its own: up to kMaxAttempts rebuilds,
+// kGapUs apart. A stream that lived longer than kStableUs before dying starts a fresh budget.
+class RestartPolicy {
+  public:
+    static constexpr int kMaxAttempts = 3;
+    static constexpr uint64_t kGapUs = 500'000;
+    static constexpr uint64_t kStableUs = 10'000'000;
+
+    void on_started(uint64_t now_us) { started_us_ = now_us; }
+    // Time at which the next rebuild should run, or nullopt when the budget is spent.
+    std::optional<uint64_t> on_death(uint64_t now_us) {
+        if (now_us - started_us_ >= kStableUs)
+            attempts_ = 0;
+        if (attempts_ >= kMaxAttempts)
+            return std::nullopt;
+        ++attempts_;
+        return now_us + kGapUs;
+    }
+    int attempts() const { return attempts_; }
+
+  private:
+    int attempts_ = 0;
+    uint64_t started_us_ = 0;
+};
+
+// An event tagged with the connection generation and the stream id inside that connection; a
+// stopped older loop (or an older connection) must not affect the current one.
+inline bool is_current(uint64_t ev_gen, uint64_t ev_stream, uint64_t cur_gen, uint64_t cur_stream) {
+    return ev_gen == cur_gen && ev_stream == cur_stream;
+}
+
+// Pops and handles events ONE AT A TIME while the FSM is still in `state`: an event that follows
+// a state change stays queued for the next state's step instead of being dropped.
+template <class Pop, class Handle>
+void process_events(const SessionFsm &fsm, SState state, Pop &&pop, Handle &&handle) {
+    while (fsm.state() == state) {
+        auto e = pop();
+        if (!e)
+            break;
+        handle(*e);
+    }
 }
 
 } // namespace maya

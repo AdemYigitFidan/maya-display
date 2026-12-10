@@ -43,6 +43,8 @@ struct StreamHooks {
     std::function<void(PacerState)> on_state;
     // Capture thread; must not block (post to a RandrEventWorker).
     std::function<void(const xcb_generic_event_t &)> on_randr;
+    // Capture thread, once, when the FrameLoop dies on its own (not on stop()). Post-only.
+    std::function<void(const Error &)> on_loop_exit;
 };
 
 // R8: the callback for EncodePipeline::set_on_error. Never calls into the pipeline; it only

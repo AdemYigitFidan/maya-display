@@ -91,6 +91,10 @@ struct Session::Conn {
     // Control-thread state (valid to read once control is stopped).
     uint32_t last_seq = UINT32_MAX;
     uint64_t unmatched = 0;
+    // Session-thread state.
+    uint64_t stream_id = 0; // bumped per StreamPipeline build; tags LoopDied events
+    RestartPolicy restart;
+    std::optional<uint64_t> restart_at_us;
     // Capture-thread state.
     IdrRetryGate gate;
     uint32_t next_seq = 0;
@@ -135,12 +139,18 @@ void Session::post(Event e) {
     wake();
 }
 
-std::vector<Session::Event> Session::take_events() {
-    std::vector<Event> out;
+std::optional<Session::Event> Session::pop_event() {
     std::lock_guard lk(ev_mu_);
-    out.assign(events_.begin(), events_.end());
+    if (events_.empty())
+        return std::nullopt;
+    Event e = events_.front();
+    events_.pop_front();
+    return e;
+}
+
+void Session::discard_events() {
+    std::lock_guard lk(ev_mu_);
     events_.clear();
-    return out;
 }
 
 // Waits for the wake eventfd or a pending connection (StreamServer's epoll fd), then services both.
@@ -338,40 +348,45 @@ void Session::reject_hello(uint32_t bye_reason, const char *why) {
     fsm_.on(SEvent::HelloRejected);
 }
 
+void Session::handle_handshake_event(const Event &e) {
+    if (!conn_ || e.gen != conn_->gen)
+        return;
+    switch (e.kind) {
+    case Event::Kind::Hello:
+        // Size is checked against the real mode once the output is enabled (start_stream);
+        // version and codec support are decidable now, before anything touches the hardware.
+        switch (evaluate_hello(e.hello, 0, 0)) {
+        case HelloVerdict::BadVersion:
+            reject_hello(MAYA_BYE_REASON_VERSION, "protocol version mismatch");
+            break;
+        case HelloVerdict::NoHevc:
+            reject_hello(MAYA_BYE_REASON_INTERNAL, "no HEVC decoder on the tablet");
+            break;
+        default:
+            conn_->hello = e.hello;
+            MAYA_LOG(LogLevel::Info, kMod, "HELLO ok: panel %ux%u, decoder '%s'", e.hello.panel_w,
+                     e.hello.panel_h, e.hello.decoder_name);
+            fsm_.on(SEvent::HelloOk);
+            break;
+        }
+        break;
+    case Event::Kind::ClientGone:
+    case Event::Kind::Bye:
+        MAYA_LOG(LogLevel::Info, kMod, "client left during the handshake");
+        fsm_.on(SEvent::HelloRejected);
+        break;
+    case Event::Kind::ModeChanged:
+    case Event::Kind::LoopDied:
+        break;
+    }
+}
+
 void Session::step_handshake() {
     pump(kSliceMs);
-    for (const Event &e : take_events()) {
-        if (!conn_ || e.gen != conn_->gen || fsm_.state() != SState::Handshake)
-            continue;
-        switch (e.kind) {
-        case Event::Kind::Hello: {
-            // Size is checked against the real mode once the output is enabled (start_stream);
-            // version and codec support are decidable now, before anything touches the hardware.
-            switch (evaluate_hello(e.hello, 0, 0)) {
-            case HelloVerdict::BadVersion:
-                reject_hello(MAYA_BYE_REASON_VERSION, "protocol version mismatch");
-                break;
-            case HelloVerdict::NoHevc:
-                reject_hello(MAYA_BYE_REASON_INTERNAL, "no HEVC decoder on the tablet");
-                break;
-            default:
-                conn_->hello = e.hello;
-                MAYA_LOG(LogLevel::Info, kMod, "HELLO ok: panel %ux%u, decoder '%s'",
-                         e.hello.panel_w, e.hello.panel_h, e.hello.decoder_name);
-                fsm_.on(SEvent::HelloOk);
-                break;
-            }
-            break;
-        }
-        case Event::Kind::ClientGone:
-        case Event::Kind::Bye:
-            MAYA_LOG(LogLevel::Info, kMod, "client left during the handshake");
-            fsm_.on(SEvent::HelloRejected);
-            break;
-        case Event::Kind::ModeChanged:
-            break;
-        }
-    }
+    // One event at a time: whatever follows a state change stays queued for the next state.
+    process_events(
+        fsm_, SState::Handshake, [this] { return pop_event(); },
+        [this](const Event &e) { handle_handshake_event(e); });
     if (fsm_.state() == SState::Handshake && now_us() >= hello_deadline_us_) {
         MAYA_LOG(LogLevel::Warn, kMod, "no HELLO within 5 s; closing the connection");
         fsm_.on(SEvent::HandshakeTimeout);
@@ -411,6 +426,12 @@ Result<void> Session::build_stream(const Mode &m) {
     hooks.on_encoded = [this](const EncodedFrame &f, const FrameRecord &rec) {
         on_encoded(f, rec.t_capture_us, rec.qp, rec.bytes);
     };
+    const uint64_t gen = c.gen, sid = ++c.stream_id;
+    hooks.on_loop_exit = [this, gen, sid](const Error &) {
+        Event e{Event::Kind::LoopDied, gen};
+        e.stream_id = sid;
+        post(e);
+    };
     RandrEventWorker *worker = hw_->worker.get();
     hooks.on_randr = [worker](const xcb_generic_event_t &ev) { worker->post(ev); };
     auto sp = StreamPipeline::build(env, m, link_, std::move(hooks));
@@ -441,6 +462,7 @@ Result<void> Session::build_stream(const Mode &m) {
     if (auto st = c.stream->start(); !st.ok())
         return st;
     c.stream->loop().request_idr(); // first frame of a (re)built stream is an IDR
+    c.restart.on_started(now_us());
     return Ok();
 }
 
@@ -477,6 +499,8 @@ bool Session::start_stream() {
     };
     so.on_disconnect = [this, gen] { post(Event{Event::Kind::ClientGone, gen}); };
     c.sender = std::make_unique<VideoSender>(std::move(so));
+    // Attached BEFORE the loop starts: the first forced IDR must find a client.
+    c.sender->attach(std::move(c.video_fd));
 
     CursorSink sink;
     ControlChannel *ctl = c.control.get();
@@ -493,7 +517,6 @@ bool Session::start_stream() {
         fail_stream(MAYA_BYE_REASON_INTERNAL, ("build: " + r.error().message).c_str());
         return false;
     }
-    c.sender->attach(std::move(c.video_fd));
     if (c.cursor) {
         if (auto r = c.cursor->start(); !r.ok())
             MAYA_LOG(LogLevel::Warn, kMod, "cursor start failed: %s", r.error().message.c_str());
@@ -506,6 +529,9 @@ bool Session::start_stream() {
     return true;
 }
 
+// Known limits (documented, accepted): a stale on_idle from the old loop's in-flight frame may
+// clear busy on the NEW loop (worst case: one rejected frame + a gated IDR). start_stream() runs
+// enable + VA + pipeline build on this thread (seconds), so stop latency is unbounded during it.
 // Mode change while streaming: rebuild converter + pipeline, new CONFIG, forced IDR. The sender
 // keeps its socket (and finishes any in-flight frame of the old mode first).
 bool Session::rebuild_stream(const Mode &m) {
@@ -514,8 +540,10 @@ bool Session::rebuild_stream(const Mode &m) {
         std::lock_guard lk(loop_mu_);
         active_loop_ = nullptr;
     }
-    c.stream->stop();
+    if (c.stream)
+        c.stream->stop();
     c.stream.reset();
+    c.restart_at_us.reset(); // a pending death-restart is superseded by this rebuild
     if (evaluate_hello(c.hello, m.width, m.height) != HelloVerdict::Ok) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, "tablet decoder cannot handle the new mode");
         return false;
@@ -524,6 +552,8 @@ bool Session::rebuild_stream(const Mode &m) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, ("rebuild: " + r.error().message).c_str());
         return false;
     }
+    if (c.cursor)
+        c.cursor->resend(); // after CONFIG: the tablet may have reset its cursor state
     return true;
 }
 
@@ -537,27 +567,88 @@ void Session::on_mode_changed(const Mode &m) {
     rebuild_stream(m);
 }
 
+// The capture loop died on its own (vblank timeout, DRM/X hangup): drop the stream and rebuild it
+// a bounded number of times (RestartPolicy), each attempt scheduled through the event loop.
+void Session::on_loop_died(const Event &e) {
+    if (!conn_ || !conn_->stream || !is_current(e.gen, e.stream_id, conn_->gen, conn_->stream_id))
+        return; // stale: an older connection or an already replaced stream
+    Conn &c = *conn_;
+    MAYA_LOG(LogLevel::Error, kMod, "capture loop died; restarting the stream");
+    {
+        std::lock_guard lk(loop_mu_);
+        active_loop_ = nullptr;
+    }
+    c.stream->stop();
+    c.stream.reset();
+    schedule_restart();
+}
+
+void Session::schedule_restart() {
+    Conn &c = *conn_;
+    if (auto at = c.restart.on_death(now_us()))
+        c.restart_at_us = *at;
+    else
+        fail_stream(MAYA_BYE_REASON_INTERNAL, "capture loop keeps dying; giving up");
+}
+
+void Session::try_restart() {
+    Conn &c = *conn_;
+    if (c.stream || !c.restart_at_us || now_us() < *c.restart_at_us)
+        return;
+    c.restart_at_us.reset();
+    auto m = hw_->out->current_mode(); // the mode may have changed while the loop was down
+    const Mode mode = m.ok() ? m.value() : c.mode;
+    if (auto r = build_stream(mode); !r.ok()) {
+        MAYA_LOG(LogLevel::Warn, kMod, "stream restart failed: %s", r.error().message.c_str());
+        if (c.stream) { // started partially (start() failed): drop it
+            {
+                std::lock_guard lk(loop_mu_);
+                active_loop_ = nullptr;
+            }
+            c.stream->stop();
+            c.stream.reset();
+        }
+        schedule_restart();
+        return;
+    }
+    MAYA_LOG(LogLevel::Info, kMod, "stream restarted");
+    if (c.cursor)
+        c.cursor->resend();
+}
+
+void Session::handle_streaming_event(const Event &e) {
+    if (e.kind == Event::Kind::ModeChanged) {
+        on_mode_changed(e.mode);
+        return;
+    }
+    if (!conn_ || e.gen != conn_->gen)
+        return;
+    switch (e.kind) {
+    case Event::Kind::ClientGone:
+        MAYA_LOG(LogLevel::Info, kMod, "client disconnected");
+        fsm_.on(SEvent::ClientGone);
+        break;
+    case Event::Kind::Bye:
+        MAYA_LOG(LogLevel::Info, kMod, "client said BYE");
+        fsm_.on(SEvent::ByeReceived);
+        break;
+    case Event::Kind::LoopDied:
+        on_loop_died(e);
+        break;
+    default:
+        break;
+    }
+}
+
 void Session::step_streaming() {
     if (conn_ && !conn_->started && !start_stream())
         return;
     pump(kSliceMs);
-    for (const Event &e : take_events()) {
-        if (fsm_.state() != SState::Streaming)
-            break;
-        if (e.kind == Event::Kind::ModeChanged) {
-            on_mode_changed(e.mode);
-            continue;
-        }
-        if (!conn_ || e.gen != conn_->gen)
-            continue;
-        if (e.kind == Event::Kind::ClientGone) {
-            MAYA_LOG(LogLevel::Info, kMod, "client disconnected");
-            fsm_.on(SEvent::ClientGone);
-        } else if (e.kind == Event::Kind::Bye) {
-            MAYA_LOG(LogLevel::Info, kMod, "client said BYE");
-            fsm_.on(SEvent::ByeReceived);
-        }
-    }
+    process_events(
+        fsm_, SState::Streaming, [this] { return pop_event(); },
+        [this](const Event &e) { handle_streaming_event(e); });
+    if (fsm_.state() == SState::Streaming && conn_)
+        try_restart();
 }
 
 // ------------------------------------------------------------------------------------ Teardown
@@ -568,8 +659,11 @@ void Session::teardown_conn() {
     if (!conn_)
         return;
     Conn &c = *conn_;
+    // Deviation from carry ruling 10 (cursor.stop last): the cursor sinks hold a raw
+    // ControlChannel*, so the tracker must be stopped before the channel can go away, and it
+    // must not emit anything after BYE.
     if (c.cursor)
-        c.cursor->stop(); // no more control traffic after BYE
+        c.cursor->stop();
     {
         std::lock_guard lk(loop_mu_);
         active_loop_ = nullptr;
@@ -616,7 +710,7 @@ void Session::step_teardown() {
     }
     server_->release(Channel::Video);
     server_->release(Channel::Control);
-    (void)take_events(); // everything pending belongs to the connection that just ended
+    discard_events(); // everything pending belongs to the connection that just ended
     bye_reason_.reset();
     fsm_.on(SEvent::TeardownDone);
 }

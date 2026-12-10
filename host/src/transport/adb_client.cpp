@@ -276,18 +276,24 @@ Result<void> AdbClient::ensure_server() {
     // The child must not inherit our signal mask or ignored signals (the daemon ignores SIGPIPE
     // and routes SIGINT/SIGTERM): empty mask, default handlers.
     posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
+    if (int ar = posix_spawnattr_init(&attr); ar != 0) {
+        posix_spawn_file_actions_destroy(&fa);
+        return Err(ar, std::string("posix_spawnattr_init: ") + std::strerror(ar));
+    }
     sigset_t none, defaults;
     sigemptyset(&none);
     sigemptyset(&defaults);
     sigaddset(&defaults, SIGPIPE);
     sigaddset(&defaults, SIGINT);
     sigaddset(&defaults, SIGTERM);
-    posix_spawnattr_setsigmask(&attr, &none);
-    posix_spawnattr_setsigdefault(&attr, &defaults);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    int rc = posix_spawnattr_setsigmask(&attr, &none);
+    if (rc == 0)
+        rc = posix_spawnattr_setsigdefault(&attr, &defaults);
+    if (rc == 0)
+        rc = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
     pid_t pid = -1;
-    int rc = ::posix_spawn(&pid, opts_.adb_path.c_str(), &fa, &attr,
+    if (rc == 0)
+        rc = ::posix_spawn(&pid, opts_.adb_path.c_str(), &fa, &attr,
                            const_cast<char *const *>(argv), environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);

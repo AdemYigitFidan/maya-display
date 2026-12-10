@@ -53,7 +53,9 @@ struct SessionSummary {
 //   hw_    (~Hw disables the output if still enabled; then RandrEventWorker -> governor ->
 //           VaContext -> VirtualOutput -> DrmDevice -> X connections)
 //   csv_   (drains and closes the file)
-//   adb_, server_ (listeners), event queue, eventfd.
+//   loop_mu_/active_loop_ (outlive the sender/control threads joined above), adb_, server_
+//   (listeners), event queue, eventfd.
+// The cursor tracker is stopped FIRST in teardown (before the stream), see teardown_conn().
 class Session {
   public:
     // Binds both listeners immediately (port 0 = ephemeral) so that failures surface early and
@@ -77,8 +79,9 @@ class Session {
 
   private:
     struct Event {
-        enum class Kind { Hello, ClientGone, Bye, ModeChanged } kind;
-        uint64_t gen = 0; // connection generation; stale events are ignored
+        enum class Kind { Hello, ClientGone, Bye, ModeChanged, LoopDied } kind;
+        uint64_t gen = 0;       // connection generation; stale events are ignored
+        uint64_t stream_id = 0; // LoopDied: which StreamPipeline build of that connection
         MayaHello hello{};
         Mode mode{};
     };
@@ -89,7 +92,8 @@ class Session {
 
     // --- event plumbing
     void post(Event e);
-    std::vector<Event> take_events();
+    std::optional<Event> pop_event(); // one at a time: see process_events()
+    void discard_events();
     void pump(int timeout_ms);
     bool should_stop(const std::atomic<bool> &stop);
 
@@ -100,6 +104,11 @@ class Session {
     void step_handshake();
     void step_streaming();
     void step_teardown();
+    void handle_handshake_event(const Event &e);
+    void handle_streaming_event(const Event &e);
+    void on_loop_died(const Event &e);
+    void schedule_restart();
+    void try_restart();
 
     // --- helpers
     Result<void> init_hw();
@@ -126,12 +135,12 @@ class Session {
     std::unique_ptr<StreamServer> server_;
     std::unique_ptr<AdbClient> adb_; // null in no_adb mode
     std::unique_ptr<StatsCsvWriter> csv_;
-    std::unique_ptr<Hw> hw_;
-    std::unique_ptr<Conn> conn_;
-
-    // Guards active_loop_ (used by the sender thread and the control thread).
+    // Guards active_loop_ (used by the sender and control threads). Declared BEFORE hw_/conn_ so
+    // it outlives them: those threads are joined while conn_ is destroyed.
     std::mutex loop_mu_;
     FrameLoop *active_loop_ = nullptr;
+    std::unique_ptr<Hw> hw_;
+    std::unique_ptr<Conn> conn_;
 
     // Session-thread state.
     LinkClass link_;

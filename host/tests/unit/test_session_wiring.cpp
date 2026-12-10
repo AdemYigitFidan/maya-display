@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <deque>
+#include <optional>
 #include <vector>
 
+#include "frame_loop.hpp"
 #include "session_wiring.hpp"
 
 namespace maya {
@@ -63,7 +66,8 @@ TEST(SubmitOrIdr, GateDeniesSecondIdrWithinWindowButBusyStillCleared) {
 }
 
 TEST(SubmitOrIdr, SuccessReArmsNothingItself) {
-    // The success re-arm lives in wrap_on_encoded; submit_or_idr must not touch the gate on accept.
+    // submit_or_idr never re-arms the gate itself: Session::on_encoded calls gate.on_success()
+    // after a true return (its own gate, separate from the pipeline's error-hook gate).
     FakeLoop loop;
     FakeSender snd;
     snd.loop = &loop;
@@ -76,6 +80,68 @@ TEST(SubmitOrIdr, SuccessReArmsNothingItself) {
     loop.log.clear();
     EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1200, EncodedFrame{}, 5, 3));
     EXPECT_EQ(loop.log, (std::vector<int>{1, 0})); // still inside the 100 ms window
+}
+
+} // namespace
+} // namespace maya
+
+namespace maya {
+namespace {
+
+TEST(RestartPolicy, ThreeAttemptsThenGiveUp) {
+    RestartPolicy p;
+    p.on_started(0);
+    auto a = p.on_death(1'000'000);
+    ASSERT_TRUE(a.has_value());
+    EXPECT_EQ(*a, 1'500'000u);
+    EXPECT_TRUE(p.on_death(1'600'000).has_value());
+    EXPECT_TRUE(p.on_death(2'200'000).has_value());
+    EXPECT_FALSE(p.on_death(2'800'000).has_value());
+}
+
+TEST(RestartPolicy, StableRunRefillsBudget) {
+    RestartPolicy p;
+    p.on_started(0);
+    for (int i = 0; i < 3; ++i)
+        ASSERT_TRUE(p.on_death(1000 + static_cast<uint64_t>(i)).has_value());
+    EXPECT_FALSE(p.on_death(2000).has_value());
+    p.on_started(3000);
+    EXPECT_TRUE(p.on_death(3000 + RestartPolicy::kStableUs).has_value());
+    EXPECT_EQ(p.attempts(), 1);
+}
+
+TEST(SessionEvents, StaleGenerationOrStreamIgnored) {
+    EXPECT_TRUE(is_current(3, 2, 3, 2));
+    EXPECT_FALSE(is_current(2, 2, 3, 2)); // old connection
+    EXPECT_FALSE(is_current(3, 1, 3, 2)); // old (stopped) stream of this connection
+}
+
+// HELLO followed by ClientGone in ONE batch must still end in Teardown.
+TEST(SessionEvents, EventAfterStateChangeIsKeptForNextState) {
+    enum class K { Hello, Gone };
+    std::deque<K> q{K::Hello, K::Gone};
+    auto pop = [&]() -> std::optional<K> {
+        if (q.empty())
+            return std::nullopt;
+        K k = q.front();
+        q.pop_front();
+        return k;
+    };
+    SessionFsm fsm(true);
+    fsm.on(SEvent::ClientsConnected);
+    ASSERT_EQ(fsm.state(), SState::Handshake);
+    process_events(fsm, SState::Handshake, pop,
+                   [&](K k) { fsm.on(k == K::Hello ? SEvent::HelloOk : SEvent::HelloRejected); });
+    EXPECT_EQ(fsm.state(), SState::Streaming);
+    ASSERT_EQ(q.size(), 1u); // ClientGone not dropped
+    process_events(fsm, SState::Streaming, pop, [&](K) { fsm.on(SEvent::ClientGone); });
+    EXPECT_EQ(fsm.state(), SState::Teardown);
+}
+
+TEST(FrameLoopExit, ReportedOnlyForSelfInitiatedErrors) {
+    EXPECT_TRUE(should_report_exit(Err(ETIMEDOUT, "x"), false));
+    EXPECT_FALSE(should_report_exit(Err(ETIMEDOUT, "x"), true));
+    EXPECT_FALSE(should_report_exit(Ok(), false));
 }
 
 } // namespace

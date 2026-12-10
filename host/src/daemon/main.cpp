@@ -2,6 +2,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -25,12 +26,14 @@ int g_wake_fd = -1;
 
 // Async-signal-safe: set the flag, poke the session's eventfd.
 void on_signal(int) {
+    const int saved_errno = errno;
     g_stop.store(true, std::memory_order_relaxed);
     if (g_wake_fd >= 0) {
         const uint64_t one = 1;
         ssize_t r = ::write(g_wake_fd, &one, sizeof one);
         (void)r;
     }
+    errno = saved_errno;
 }
 
 void install_signal_handlers() {
@@ -107,5 +110,7 @@ int main(int argc, char **argv) {
     }
     g_wake_fd = session.value()->wake_fd();
     install_signal_handlers();
-    return session.value()->run(g_stop);
+    const int rc = session.value()->run(g_stop);
+    g_wake_fd = -1; // the eventfd dies with the Session; the handler must not write to a stale fd
+    return rc;
 }

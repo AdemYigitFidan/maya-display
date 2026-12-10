@@ -104,6 +104,7 @@ Result<std::unique_ptr<StreamPipeline>> StreamPipeline::build(StreamEnv &env, co
 
     FrameLoopOptions fo;
     fo.output_rect = rect.value();
+    fo.on_exit = std::move(hooks.on_loop_exit);
     VirtualOutput *out = &env.out;
     fo.randr_filter = [out](const xcb_generic_event_t &ev) { return out->event_relevant(ev); };
     auto lr =
