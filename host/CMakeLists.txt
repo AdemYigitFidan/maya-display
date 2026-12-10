@@ -63,15 +63,33 @@ target_link_libraries(maya_encode
     PUBLIC maya_hw PkgConfig::MAYA_libva PkgConfig::MAYA_libva_drm PkgConfig::MAYA_libdrm_amdgpu
     PRIVATE maya_warnings)
 
+# --- Transport library (adb client, sender, control, cursor, daemon logic; everything but main) ---
+find_package(Threads REQUIRED)
+file(GLOB MAYA_TRANSPORT_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/transport/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/control/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/cursor/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon/*.cpp)
+list(FILTER MAYA_TRANSPORT_SOURCES EXCLUDE REGEX "/main\\.cpp$")
+add_library(maya_transport STATIC ${MAYA_TRANSPORT_SOURCES})
+target_include_directories(maya_transport PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/transport
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/control
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/cursor
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/daemon)
+target_link_libraries(maya_transport
+    PUBLIC maya_encode maya_hw PkgConfig::MAYA_xcb_xfixes PkgConfig::MAYA_xcb_xinput Threads::Threads
+    PRIVATE maya_warnings)
+
 # --- Daemon ---
 add_executable(maya-hostd src/daemon/main.cpp)
 target_compile_definitions(maya-hostd PRIVATE MAYA_VERSION="${PROJECT_VERSION}")
-target_link_libraries(maya-hostd PRIVATE maya_core maya_proto maya_warnings)
+target_link_libraries(maya-hostd PRIVATE maya_transport maya_core maya_proto maya_warnings)
 
 # --- Tests ---
 file(GLOB MAYA_UNIT_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_*.cpp)
 add_executable(maya_tests ${MAYA_PROTO_TEST_SOURCES} ${MAYA_UNIT_TESTS})
-target_link_libraries(maya_tests PRIVATE maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
+target_link_libraries(maya_tests PRIVATE maya_transport maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_tests PROPERTIES LABELS unit)
 
 # --- Tools (testsend/testrecv, added in a later task) ---
