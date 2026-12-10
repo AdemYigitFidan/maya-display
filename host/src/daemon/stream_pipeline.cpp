@@ -19,6 +19,14 @@ std::function<void()> make_error_hook(IdrRetryGate &gate, std::function<uint64_t
     };
 }
 
+EncodePipeline::OnEncoded wrap_on_encoded(IdrRetryGate &gate, EncodePipeline::OnEncoded inner) {
+    return [&gate, inner = std::move(inner)](const EncodedFrame &f, uint64_t t) {
+        gate.on_success();
+        if (inner)
+            inner(f, t);
+    };
+}
+
 namespace {
 
 Result<Rect> output_rect(StreamEnv &env, uint32_t w, uint32_t h) {
@@ -71,11 +79,11 @@ Result<std::unique_ptr<StreamPipeline>> StreamPipeline::build(StreamEnv &env, co
     StreamPipeline *self = sp.get();
     sp->pipeline_ = std::make_unique<EncodePipeline>(
         *sp->conv_, *sp->enc_, sp->rc_, w, h,
-        [self, user = std::move(hooks.on_encoded)](const EncodedFrame &f, uint64_t) {
-            self->gate_.on_success(); // a frame got through: the next error may retry at once
-            if (user)
-                user(f, self->pipeline_->last_record());
-        });
+        wrap_on_encoded(
+            sp->gate_, [self, user = std::move(hooks.on_encoded)](const EncodedFrame &f, uint64_t) {
+                if (user)
+                    user(f, self->pipeline_->last_record());
+            }));
     sp->pipeline_->set_on_error(make_error_hook(
         sp->gate_, [] { return now_us(); }, [self] { self->loop_->request_idr(); }));
     EncodePipeline *pipe = sp->pipeline_.get();

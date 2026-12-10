@@ -51,6 +51,10 @@ struct StreamHooks {
 std::function<void()> make_error_hook(IdrRetryGate &gate, std::function<uint64_t()> clock,
                                       std::function<void()> request_idr);
 
+// Wraps an EncodePipeline callback: re-arms the R8 gate (a frame got through, so the next error
+// may request an IDR at once) before forwarding. Capture thread only.
+EncodePipeline::OnEncoded wrap_on_encoded(IdrRetryGate &gate, EncodePipeline::OnEncoded inner);
+
 // capture -> converter -> encoder -> EncodePipeline -> FrameLoop for one mode and link.
 class StreamPipeline {
   public:

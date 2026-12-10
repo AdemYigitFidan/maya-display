@@ -12,7 +12,9 @@ namespace {
 
 struct FailConverter : IFrameConverter {
     bool fail = true;
+    int calls = 0;
     Result<VASurfaceID> to_nv12(const CapturedFrame &) override {
+        ++calls;
         if (fail)
             return Err(EIO, "convert");
         return Ok(static_cast<VASurfaceID>(7));
@@ -41,9 +43,7 @@ struct HookTest : ::testing::Test {
     IdrRetryGate gate;
     uint64_t now = 1'000'000;
     int idr_calls = 0;
-    EncodePipeline pipe{conv, enc, rc, 2944, 1840, [this](const EncodedFrame &, uint64_t) {
-                            gate.on_success(); // the wrapper StreamPipeline::build installs
-                        }};
+    EncodePipeline pipe{conv, enc, rc, 2944, 1840, wrap_on_encoded(gate, nullptr)};
     void SetUp() override {
         pipe.set_on_error(make_error_hook(gate, [this] { return now; }, [this] { ++idr_calls; }));
     }
@@ -82,14 +82,16 @@ TEST_F(HookTest, SuccessReArms) {
 }
 
 TEST_F(HookTest, NeverRecursesIntoPipeline) {
-    int pipe_idr_calls = 0;
-    // The injected request_idr must be the only thing the hook calls: a pipeline-local
-    // request would not reach this counter, and the hook has no pipeline handle at all.
-    auto hook = make_error_hook(gate, [this] { return now; }, [&] { ++pipe_idr_calls; });
+    // The hook must only call the injected request_idr, never drive the pipeline itself.
+    bool idr_flag = false;
+    auto hook = make_error_hook(gate, [this] { return now; }, [&] { idr_flag = true; });
+    const int calls_before = conv.calls;
+    const auto stats_before = pipe.stats();
     hook();
-    EXPECT_EQ(pipe_idr_calls, 1);
-    hook();
-    EXPECT_EQ(pipe_idr_calls, 1); // same instant: gated
+    EXPECT_TRUE(idr_flag);
+    EXPECT_EQ(conv.calls, calls_before);
+    EXPECT_EQ(pipe.stats().frames, stats_before.frames);
+    EXPECT_EQ(pipe.stats().errors, stats_before.errors);
 }
 
 } // namespace

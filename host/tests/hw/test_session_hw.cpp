@@ -73,8 +73,10 @@ class HwStream : public ::testing::Test {
 };
 
 TEST_F(HwStream, BuildDestroyCyclesNoLeak) {
-    const int fds_start = hw::count_fds();
-    for (int cycle = 0; cycle < 3; ++cycle) {
+    // Baseline is taken after cycle 0 (one-time lazy fds settle); every later cycle must
+    // return to it exactly.
+    int baseline = -1;
+    for (int cycle = 0; cycle < 4; ++cycle) {
         SCOPED_TRACE("cycle " + std::to_string(cycle));
         (void)env->out->disable();
         ASSERT_TRUE(env->out->enable().ok());
@@ -90,18 +92,23 @@ TEST_F(HwStream, BuildDestroyCyclesNoLeak) {
             EXPECT_EQ(m.value().width, 1472);
             EXPECT_EQ(m.value().height, 920);
         }
-        StreamEnv se = stream_env();
-        auto sp = StreamPipeline::build(se, m.value(), LinkClass::Usb2, StreamHooks{});
-        ASSERT_TRUE(sp.ok()) << sp.error().message;
-        auto st = sp.value()->start();
-        ASSERT_TRUE(st.ok()) << st.error().message;
-        std::this_thread::sleep_for(300ms);
-        sp.value()->stop();
-        sp.value().reset();
+        {
+            StreamEnv se = stream_env();
+            auto sp = StreamPipeline::build(se, m.value(), LinkClass::Usb2, StreamHooks{});
+            ASSERT_TRUE(sp.ok()) << sp.error().message;
+            auto st = sp.value()->start();
+            ASSERT_TRUE(st.ok()) << st.error().message;
+            std::this_thread::sleep_for(300ms);
+            sp.value()->stop();
+        }
+        ASSERT_TRUE(env->out->disable().ok());
+        EXPECT_FALSE(env->out->connected());
+        const int fds = hw::count_fds();
+        if (cycle == 0)
+            baseline = fds;
+        else
+            EXPECT_EQ(fds, baseline);
     }
-    ASSERT_TRUE(env->out->disable().ok());
-    EXPECT_FALSE(env->out->connected());
-    EXPECT_LE(std::abs(hw::count_fds() - fds_start), 2);
 }
 
 TEST_F(HwStream, TearFreeOnAfterEnable) {
@@ -119,7 +126,17 @@ TEST_F(HwStream, TearFreeOnAfterEnable) {
         ::pclose(p);
     }
     const std::string name = env->out->randr_name();
-    const size_t at = text.find(name + " ");
+    // Anchored at the line start: "DP-1 " must not match inside "eDP-1 ".
+    size_t at = std::string::npos;
+    for (const char *state : {" connected", " disconnected"}) {
+        const std::string head = name + state;
+        if (text.compare(0, head.size(), head) == 0)
+            at = 0;
+        else if (size_t p = text.find("\n" + head); p != std::string::npos)
+            at = p + 1;
+        if (at != std::string::npos)
+            break;
+    }
     ASSERT_NE(at, std::string::npos) << "output " << name << " not in xrandr --prop";
     size_t end = text.find('\n', at);
     while (end != std::string::npos && end + 1 < text.size() &&
@@ -141,9 +158,6 @@ TEST_F(HwStream, TearFreeOnAfterEnable) {
     std::this_thread::sleep_for(500ms);
     auto c = cap.value().capture_current(now_us());
     EXPECT_TRUE(c.ok()) << (c.ok() ? "" : c.error().message);
-    if (!c.ok()) {
-        EXPECT_NE(c.error().code, ENOTSUP);
-    }
     activity.stop();
 }
 
