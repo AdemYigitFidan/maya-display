@@ -130,10 +130,10 @@ void CursorTracker::wake() {
     } while (n < 0 && errno == EINTR);
 }
 
-void CursorTracker::set_geometry(Rect output_rect, Size logical, Size encoded) {
+void CursorTracker::set_geometry(Rect output_rect, Size logical) {
     {
         std::lock_guard<std::mutex> lk(mu_);
-        geom_ = Geometry{output_rect, logical, encoded};
+        geom_ = Geometry{output_rect, logical};
     }
     geom_dirty_ = true;
     wake();
@@ -159,7 +159,7 @@ void CursorTracker::emit_pos(int root_x, int root_y, bool force) {
     have_root_pos_ = true;
     MayaCursorPos p{};
     p.shape_id = have_shape_ ? shape_.shape_id : 0;
-    if (auto m = map_cursor(root_x, root_y, geo_.rect, geo_.logical, geo_.encoded)) {
+    if (auto m = map_cursor(root_x, root_y, geo_.rect, geo_.logical)) {
         p.x = m->x;
         p.y = m->y;
         p.visible = 1;

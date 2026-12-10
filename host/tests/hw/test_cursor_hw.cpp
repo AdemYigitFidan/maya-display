@@ -87,7 +87,7 @@ TEST_F(HwCursor, ShapeAndPosFollowXdotool) {
     ASSERT_TRUE(t.ok()) << t.error().message;
     auto tracker = std::move(t).value();
     const Size sz{rc.w, rc.h};
-    tracker->set_geometry(rc, sz, sz);
+    tracker->set_geometry(rc, sz);
     ASSERT_TRUE(tracker->start().ok());
 
     ASSERT_TRUE(col.wait(2s, [&] { return !col.shapes.empty(); })) << "no initial shape";
@@ -123,7 +123,7 @@ TEST_F(HwCursor, IdleNoWakeups) {
     ASSERT_TRUE(t.ok()) << t.error().message;
     auto tracker = std::move(t).value();
     const Size sz{rc.w, rc.h};
-    tracker->set_geometry(rc, sz, sz);
+    tracker->set_geometry(rc, sz);
     ASSERT_TRUE(tracker->start().ok());
     ASSERT_TRUE(col.wait(2s, [&] { return !col.pos.empty(); }));
     std::this_thread::sleep_for(500ms); // let the initial burst settle

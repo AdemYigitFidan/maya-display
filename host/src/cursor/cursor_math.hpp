@@ -14,11 +14,9 @@ struct Size {
     uint32_t w, h;
 };
 
-// Maps a root-window pointer position to encoded-frame coordinates of the virtual output.
-// nullopt when the pointer is outside output_rect (or logical has a zero side).
-// Integer math in int64, truncating toward zero: (p - origin) * encoded / logical.
-std::optional<Point> map_cursor(int root_x, int root_y, Rect output_rect, Size logical,
-                                Size encoded);
+// Maps a root-window pointer position to output-relative LOGICAL pixels (K-06 / PROTOCOL.md).
+// nullopt when the pointer is outside the logical output rect (or logical has a zero side).
+std::optional<Point> map_cursor(int root_x, int root_y, Rect output_rect, Size logical);
 
 // XFixes delivers premultiplied ARGB; the protocol carries straight ARGB.
 // a=0 -> 0; a=255 -> unchanged; otherwise c = min(255, (c*255 + a/2) / a).

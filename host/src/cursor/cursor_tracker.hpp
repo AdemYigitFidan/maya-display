@@ -37,7 +37,7 @@ class CursorTracker {
     void stop();
 
     // Thread-safe. Called on mode changes; the position is re-evaluated immediately.
-    void set_geometry(Rect output_rect, Size logical, Size encoded);
+    void set_geometry(Rect output_rect, Size logical);
     // Thread-safe. New client: current shape and position are emitted again.
     void resend();
 
@@ -55,7 +55,6 @@ class CursorTracker {
     struct Geometry {
         Rect rect{0, 0, 0, 0};
         Size logical{0, 0};
-        Size encoded{0, 0};
     };
 
     CursorSink sink_;

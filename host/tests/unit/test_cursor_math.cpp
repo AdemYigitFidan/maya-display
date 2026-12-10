@@ -8,50 +8,44 @@ namespace {
 TEST(MapCursor, Corners) {
     const Rect r{1920, 0, 2944, 1840};
     const Size s{2944, 1840};
-    auto a = map_cursor(1920, 0, r, s, s);
+    auto a = map_cursor(1920, 0, r, s);
     ASSERT_TRUE(a.has_value());
     EXPECT_EQ(a->x, 0);
     EXPECT_EQ(a->y, 0);
-    auto b = map_cursor(4863, 1839, r, s, s);
+    auto b = map_cursor(4863, 1839, r, s);
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(b->x, 2943);
     EXPECT_EQ(b->y, 1839);
-    EXPECT_FALSE(map_cursor(4864, 0, r, s, s).has_value());
-    EXPECT_FALSE(map_cursor(1919, 10, r, s, s).has_value());
-    EXPECT_FALSE(map_cursor(2000, 1840, r, s, s).has_value());
-    EXPECT_FALSE(map_cursor(2000, -1, r, s, s).has_value());
+    EXPECT_FALSE(map_cursor(4864, 0, r, s).has_value());
+    EXPECT_FALSE(map_cursor(1919, 10, r, s).has_value());
+    EXPECT_FALSE(map_cursor(2000, 1840, r, s).has_value());
+    EXPECT_FALSE(map_cursor(2000, -1, r, s).has_value());
 }
 
-TEST(MapCursor, FourModes) {
+TEST(MapCursor, ScaledModeIsLogical) {
     const Rect r{0, 0, 1472, 920};
     const Size logical{1472, 920};
-    struct Case {
-        Size enc;
-        Point want;
-    } cases[] = {
-        {{2944, 1840}, {1472, 920}},
-        {{2208, 1380}, {1104, 690}},
-        {{1960, 1224}, {980, 612}},
-        {{1472, 920}, {736, 460}},
-    };
-    for (const auto &c : cases) {
-        auto p = map_cursor(736, 460, r, logical, c.enc);
-        ASSERT_TRUE(p.has_value());
-        EXPECT_EQ(p->x, c.want.x) << c.enc.w;
-        EXPECT_EQ(p->y, c.want.y) << c.enc.w;
-    }
+    auto mid = map_cursor(736, 460, r, logical);
+    ASSERT_TRUE(mid.has_value());
+    EXPECT_EQ(mid->x, 736);
+    EXPECT_EQ(mid->y, 460);
+    auto last = map_cursor(1471, 919, r, logical);
+    ASSERT_TRUE(last.has_value());
+    EXPECT_EQ(last->x, 1471);
+    EXPECT_EQ(last->y, 919);
+    EXPECT_FALSE(map_cursor(1472, 0, r, logical).has_value());
 }
 
 TEST(MapCursor, NegativeAndOffsetOrigin) {
     const Rect r{1920, 100, 2944, 1840};
     const Size s{2944, 1840};
-    EXPECT_FALSE(map_cursor(2000, 99, r, s, s).has_value());
-    EXPECT_FALSE(map_cursor(-5, 150, r, s, s).has_value());
-    EXPECT_TRUE(map_cursor(1920, 100, r, s, s).has_value());
+    EXPECT_FALSE(map_cursor(2000, 99, r, s).has_value());
+    EXPECT_FALSE(map_cursor(-5, 150, r, s).has_value());
+    EXPECT_TRUE(map_cursor(1920, 100, r, s).has_value());
 }
 
 TEST(MapCursor, ZeroLogicalIsRejected) {
-    EXPECT_FALSE(map_cursor(0, 0, Rect{0, 0, 10, 10}, Size{0, 0}, Size{10, 10}).has_value());
+    EXPECT_FALSE(map_cursor(0, 0, Rect{0, 0, 10, 10}, Size{0, 0}).has_value());
 }
 
 TEST(Unpremultiply, Cases) {

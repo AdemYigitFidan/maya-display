@@ -77,7 +77,7 @@ FourCC değerleri: `hvc1` (HEVC), `av01` (AV1), `avc1` (AVC). İlk bayt en düş
 `shape_id` u32 @0, `w` u16 @4, `h` u16 @6, `hot_x` i16 @8, `hot_y` i16 @10. Ardından `w·h·4` bayt ARGB8888 (premultiplied değil: host, XFixes'ten gelen premultiplied pikseli un-premultiply ederek gönderir; bellekte B,G,R,A sırası, yani u32 little-endian `0xAARRGGBB`). Payload uzunluğu `12 + w·h·4` olmalıdır. Piksel baytları bellekte B,G,R,A sırasındadır: Android tarafı kanalları takas etmeli (swizzle) veya BGRA olarak yüklemelidir (`GL_BGRA_EXT`).
 
 ### `MayaCursorPos` (16 B)
-`shape_id` u32 @0, `x` i32 @4, `y` i32 @8, `visible` u8 @12, `pad[3]` @13. Koordinatlar `logical` masaüstü pikselidir.
+`shape_id` u32 @0, `x` i32 @4, `y` i32 @8, `visible` u8 @12, `pad[3]` @13. Koordinatlar çıkışa göre `logical` masaüstü pikselidir (hotspot dahil değil; istemci hot_x/hot_y'yi çıkarır), kodlanmış kare boyutundan bağımsızdır.
 
 ### `MayaPing` (8 B)
 `t0_host_us` u64 @0: host'un gönderim anı.

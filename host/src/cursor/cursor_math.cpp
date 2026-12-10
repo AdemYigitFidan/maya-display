@@ -4,19 +4,15 @@
 
 namespace maya {
 
-std::optional<Point> map_cursor(int root_x, int root_y, Rect output_rect, Size logical,
-                                Size encoded) {
+std::optional<Point> map_cursor(int root_x, int root_y, Rect output_rect, Size logical) {
     if (logical.w == 0 || logical.h == 0)
         return std::nullopt;
     const int64_t dx = static_cast<int64_t>(root_x) - static_cast<int64_t>(output_rect.x);
     const int64_t dy = static_cast<int64_t>(root_y) - static_cast<int64_t>(output_rect.y);
-    if (dx < 0 || dy < 0 || dx >= static_cast<int64_t>(output_rect.w) ||
-        dy >= static_cast<int64_t>(output_rect.h))
+    if (dx < 0 || dy < 0 || dx >= static_cast<int64_t>(logical.w) ||
+        dy >= static_cast<int64_t>(logical.h))
         return std::nullopt;
-    return Point{static_cast<int32_t>(dx * static_cast<int64_t>(encoded.w) /
-                                      static_cast<int64_t>(logical.w)),
-                 static_cast<int32_t>(dy * static_cast<int64_t>(encoded.h) /
-                                      static_cast<int64_t>(logical.h))};
+    return Point{static_cast<int32_t>(dx), static_cast<int32_t>(dy)};
 }
 
 uint32_t unpremultiply_argb(uint32_t p) {
