@@ -31,7 +31,7 @@ struct LoopStats {
 
 struct FrameLoopCallbacks {
     // All callbacks run on the capture thread. on_randr_event must not do
-    // blocking X round-trips (post to a worker instead; S08).
+    // blocking X round-trips (post to a RandrEventWorker instead).
     // The frame (fb_id and dmabuf fd) is only valid for the duration of the
     // call: the TearFree buffer is rewritten ~2 flips later, so S07 must submit
     // VPP inside on_frame or dup the fd.
@@ -44,6 +44,10 @@ struct FrameLoopOptions {
     uint64_t refine_after_us = 150000;
     Rect output_rect{}; // desktop-space rect of the virtual output; all-zero = accept all damage
     bool realtime = true;
+    // Capture-thread filter for RandR events (pure parse, no X round trips; e.g.
+    // VirtualOutput::event_relevant). When set and it returns false the event is
+    // ignored: no capture invalidation and no on_randr_event. Unset = all events.
+    std::function<bool(const xcb_generic_event_t &)> randr_filter;
 };
 
 // Single-threaded epoll loop (own capture thread) driving FramePacer from

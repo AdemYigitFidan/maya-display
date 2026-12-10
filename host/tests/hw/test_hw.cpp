@@ -3,12 +3,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
 
 #include "clock.hpp"
+#include "frame_loop.hpp"
 #include "hw_common.hpp"
 #include "kms_plane_capture.hpp"
 
@@ -44,6 +47,7 @@ class HwFixture : public ::testing::Test {
 
 class HwVirtualOutput : public HwFixture {};
 class HwCapture : public HwFixture {};
+class HwLoop : public HwFixture {};
 
 TEST_F(HwVirtualOutput, EnableDisableFiveCycles) {
     for (int i = 0; i < 5; ++i) {
@@ -188,4 +192,51 @@ TEST_F(HwCapture, NoFdLeak1000Captures) {
 }
 
 } // namespace
+
+// Requesting an IDR from inside on_frame defers a capture; FrameLoop::apply must run it
+// iteratively. With recursion every nested capture would sit deeper on the stack.
+TEST_F(HwLoop, DeferredCaptureIteratesNotRecurses) {
+    const Mode m = bring_up();
+    ASSERT_GT(m.width, 0);
+    auto cap = KmsPlaneCapture::create(*env->drm, env->path);
+    ASSERT_TRUE(cap.ok()) << cap.error().message;
+
+    constexpr int kFrames = 50;
+    std::atomic<int> calls{0};
+    uintptr_t addrs[kFrames]{};
+    FrameLoop *loop_ptr = nullptr;
+
+    FrameLoopCallbacks cbs;
+    cbs.on_frame = [&](const CapturedFrame &, FrameKind, bool) {
+        int n = calls.load();
+        if (n >= kFrames)
+            return;
+        addrs[n] = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+        calls.store(n + 1);
+        if (n + 1 < kFrames)
+            loop_ptr
+                ->request_idr(); // from the loop thread: applied synchronously, capture deferred
+    };
+    FrameLoopOptions opts;
+    auto lr = FrameLoop::create(*env->drm, cap.value(), env->ev.c, env->path, opts, cbs);
+    ASSERT_TRUE(lr.ok()) << lr.error().message;
+    auto loop = std::move(lr).value();
+    loop_ptr = loop.get();
+    ASSERT_TRUE(loop->start().ok());
+    loop->request_idr(); // kick the first frame (other thread: via the wake eventfd)
+
+    const uint64_t t0 = now_us();
+    while (calls.load() < kFrames && now_us() - t0 < 10'000'000ull)
+        std::this_thread::sleep_for(10ms);
+    (void)loop->stop();
+
+    ASSERT_EQ(calls.load(), kFrames) << "not every deferred capture was delivered";
+    uintptr_t lo = addrs[0], hi = addrs[0];
+    for (int i = 1; i < kFrames; ++i) {
+        lo = std::min(lo, addrs[i]);
+        hi = std::max(hi, addrs[i]);
+    }
+    EXPECT_EQ(hi - lo, 0u) << "on_frame stack depth grew: apply() is recursing";
+}
+
 } // namespace maya

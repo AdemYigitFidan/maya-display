@@ -2,14 +2,19 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "clock.hpp"
+#include "randr_event_worker.hpp"
 #include "virtual_output.hpp"
 
 using maya::IRandr;
@@ -307,4 +312,148 @@ TEST_F(VirtualOutput, EnableFailsWithHintWhenStatusNotWritable) {
     ASSERT_FALSE(r.ok());
     EXPECT_EQ(r.error().code, EACCES);
     EXPECT_NE(r.error().message.find("70-maya-mirror"), std::string::npos);
+}
+
+// ---- Event relevance / refresh (S08 Task 8) ----
+
+namespace {
+
+struct CountState {
+    std::atomic<int> probe_calls{0}, current_calls{0};
+    std::mutex mu;
+    std::optional<Mode> current = m(11, 2944, 1840, true);
+    std::string changed_name = "DisplayPort-4";
+    int current_sleep_ms = 0;
+    std::optional<Mode> get() {
+        std::lock_guard<std::mutex> lk(mu);
+        return current;
+    }
+    void set(Mode x) {
+        std::lock_guard<std::mutex> lk(mu);
+        current = x;
+    }
+};
+
+struct CountingRandr : IRandr {
+    explicit CountingRandr(CountState &s) : s_(s) {}
+    Result<std::vector<OutputInfo>> list_outputs() override {
+        ++s_.probe_calls;
+        return snapshot();
+    }
+    Result<std::vector<OutputInfo>> list_outputs_current() override {
+        ++s_.current_calls;
+        if (s_.current_sleep_ms > 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(s_.current_sleep_ms));
+        return snapshot();
+    }
+    Result<void> enable_output(std::string_view, uint32_t, int32_t, int32_t) override {
+        return Ok();
+    }
+    Result<void> disable_output(std::string_view) override { return Ok(); }
+    Result<void> set_enum_property(std::string_view, std::string_view, std::string_view) override {
+        return Ok();
+    }
+    std::optional<std::string> output_changed(const xcb_generic_event_t &) override {
+        if (s_.changed_name.empty())
+            return std::nullopt;
+        return s_.changed_name;
+    }
+    Result<std::vector<OutputInfo>> snapshot() {
+        std::vector<OutputInfo> v;
+        v.push_back(OutputInfo{"DisplayPort-4", true, true, 1920, 0, s_.get(), {}});
+        return Ok(std::move(v));
+    }
+    CountState &s_;
+};
+
+Result<Vo> make_counting(CountState &s) {
+    VirtualOutputDeps d;
+    d.connector = "DP-5";
+    d.status_path = "/nonexistent/status";
+    d.randr = std::make_unique<CountingRandr>(s);
+    return Vo::create(std::move(d));
+}
+
+} // namespace
+
+TEST(VirtualOutputEvents, EventRelevantFiltersWithoutXRoundTrip) {
+    CountState s;
+    auto vo = make_counting(s);
+    ASSERT_TRUE(vo.ok());
+    int p0 = s.probe_calls, c0 = s.current_calls; // create() seeds the cache
+    xcb_generic_event_t ev{};
+    s.changed_name = "DisplayPort-0";
+    EXPECT_FALSE(vo.value().event_relevant(ev));
+    s.changed_name = "DisplayPort-4";
+    EXPECT_TRUE(vo.value().event_relevant(ev));
+    s.changed_name = "*";
+    EXPECT_TRUE(vo.value().event_relevant(ev));
+    s.changed_name.clear();
+    EXPECT_FALSE(vo.value().event_relevant(ev));
+    EXPECT_EQ(s.probe_calls.load(), p0);
+    EXPECT_EQ(s.current_calls.load(), c0);
+}
+
+TEST(VirtualOutputEvents, RefreshUsesCurrentNotProbe) {
+    CountState s;
+    auto vo = make_counting(s);
+    ASSERT_TRUE(vo.ok());
+    std::vector<Mode> seen;
+    vo.value().set_mode_change_callback([&](const Mode &mm) { seen.push_back(mm); });
+    int p0 = s.probe_calls, c0 = s.current_calls;
+    s.set(m(12, 1472, 920));
+    vo.value().refresh_mode();
+    EXPECT_EQ(s.current_calls.load(), c0 + 1);
+    EXPECT_EQ(s.probe_calls.load(), p0);
+    ASSERT_EQ(seen.size(), 1u);
+    EXPECT_EQ(seen[0].width, 1472);
+    vo.value().refresh_mode(); // same mode again
+    EXPECT_EQ(seen.size(), 1u);
+}
+
+TEST(RandrEventWorker, PostDoesNotBlock) {
+    CountState s;
+    s.current_sleep_ms = 200;
+    auto vo = make_counting(s);
+    ASSERT_TRUE(vo.ok());
+    xcb_generic_event_t ev{};
+    {
+        maya::RandrEventWorker w(vo.value());
+        uint64_t t0 = maya::now_us();
+        for (int i = 0; i < 5; ++i)
+            w.post(ev);
+        uint64_t dt = maya::now_us() - t0;
+        EXPECT_LT(dt, 5000u) << "post() blocked for " << dt << " us";
+    } // dtor waits for the in-flight refresh and joins
+}
+
+TEST(RandrEventWorker, CoalescesBurst) {
+    CountState s;
+    s.current_sleep_ms = 5;
+    auto vo = make_counting(s);
+    ASSERT_TRUE(vo.ok());
+    std::mutex mu;
+    std::vector<Mode> seen;
+    vo.value().set_mode_change_callback([&](const Mode &mm) {
+        std::lock_guard<std::mutex> lk(mu);
+        seen.push_back(mm);
+    });
+    int c0 = s.current_calls;
+    xcb_generic_event_t ev{};
+    {
+        maya::RandrEventWorker w(vo.value());
+        s.set(m(12, 1472, 920));
+        for (int i = 0; i < 50; ++i)
+            w.post(ev);
+        s.changed_name = "DisplayPort-0"; // irrelevant events must not wake the worker
+        for (int i = 0; i < 50; ++i)
+            w.post(ev);
+        std::this_thread::sleep_for(100ms);
+    }
+    int refreshes = s.current_calls.load() - c0;
+    EXPECT_GE(refreshes, 1);
+    EXPECT_LE(refreshes, 3);
+    std::lock_guard<std::mutex> lk(mu);
+    ASSERT_GE(seen.size(), 1u);
+    EXPECT_EQ(seen.back().width, 1472);
 }

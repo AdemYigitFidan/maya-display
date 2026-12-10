@@ -75,15 +75,20 @@ class XcbRandr final : public IRandr {
   public:
     XcbRandr(xcb_connection_t *c, uint8_t first_event) : c_(c), first_event_(first_event) {}
 
-    Result<std::vector<OutputInfo>> list_outputs() override {
-        auto r = list_outputs_once();
+    Result<std::vector<OutputInfo>> list_outputs() override { return list_with_retry(true); }
+    Result<std::vector<OutputInfo>> list_outputs_current() override {
+        return list_with_retry(false);
+    }
+
+    Result<std::vector<OutputInfo>> list_with_retry(bool reprobe) {
+        auto r = list_outputs_once(reprobe);
         if (!r.ok() && r.error().code == EAGAIN)
-            r = list_outputs_once(); // config changed mid-query: re-probe once
+            r = list_outputs_once(reprobe); // config changed mid-query: retry once
         return r;
     }
 
-    Result<std::vector<OutputInfo>> list_outputs_once() {
-        auto snap = probe(/*reprobe=*/true);
+    Result<std::vector<OutputInfo>> list_outputs_once(bool reprobe) {
+        auto snap = probe(reprobe);
         if (!snap.ok())
             return snap.error();
         const Snapshot &s = snap.value();

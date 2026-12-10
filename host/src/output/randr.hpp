@@ -32,6 +32,9 @@ struct OutputInfo {
 struct IRandr {
     virtual ~IRandr() = default;
     virtual Result<std::vector<OutputInfo>> list_outputs() = 0; // re-probes
+    // Cheap variant (GetScreenResourcesCurrent: cached config, no hardware re-probe,
+    // no rescan). Used when handling RandR events. Default: list_outputs().
+    virtual Result<std::vector<OutputInfo>> list_outputs_current() { return list_outputs(); }
     virtual Result<void> enable_output(std::string_view name, uint32_t mode_id, int32_t x,
                                        int32_t y) = 0;
     virtual Result<void> disable_output(std::string_view name) = 0; // RandR --off equivalent

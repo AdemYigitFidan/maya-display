@@ -269,12 +269,15 @@ void VirtualOutput::set_mode_change_callback(std::function<void(const Mode &)> c
     impl_->cb = std::move(cb);
 }
 
-void VirtualOutput::on_randr_event(const xcb_generic_event_t &ev) {
-    Impl &d = *impl_;
+bool VirtualOutput::event_relevant(const xcb_generic_event_t &ev) const {
+    const Impl &d = *impl_;
     auto who = d.randr->output_changed(ev);
-    if (!who || (*who != d.name && *who != "*"))
-        return;
-    auto r = d.randr->list_outputs();
+    return who && (*who == d.name || *who == "*");
+}
+
+void VirtualOutput::refresh_mode() {
+    Impl &d = *impl_;
+    auto r = d.randr->list_outputs_current();
     if (!r.ok())
         return;
     const OutputInfo *o = find_output(r.value(), d.name);
@@ -293,6 +296,11 @@ void VirtualOutput::on_randr_event(const xcb_generic_event_t &ev) {
     }
     if (fire && cb)
         cb(*now);
+}
+
+void VirtualOutput::on_randr_event(const xcb_generic_event_t &ev) {
+    if (event_relevant(ev))
+        refresh_mode();
 }
 
 } // namespace maya

@@ -43,8 +43,21 @@ class VirtualOutput {
     Result<void> set_tearfree(bool on);
     std::string randr_name() const;
 
-    // Called from the loop thread; fires the mode-change callback when the mode changed.
+    // True when the RandR event concerns this output (or is screen-wide). Pure parse,
+    // no X round trip: safe to call from the capture thread.
+    bool event_relevant(const xcb_generic_event_t &ev) const;
+    // Re-reads the current mode (GetScreenResourcesCurrent: X round trips, may block)
+    // and fires the mode-change callback when it changed. Call from a worker thread,
+    // never from the capture thread (see RandrEventWorker).
+    void refresh_mode();
+    // Synchronous convenience: event_relevant() + refresh_mode() on the calling thread.
     void on_randr_event(const xcb_generic_event_t &ev);
+    // The callback runs on whichever thread calls refresh_mode()/on_randr_event()
+    // (the RandrEventWorker thread in the daemon); it must be thread-safe and must not
+    // call back into set_mode_change_callback() from inside itself. It is invoked
+    // without VirtualOutput's internal lock held. Thread-safety of VirtualOutput:
+    // the cached mode and the callback are mutex-guarded; the IRandr is only used
+    // through its own thread-safe xcb connection.
     void set_mode_change_callback(std::function<void(const Mode &)> cb);
 
   private:

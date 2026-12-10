@@ -302,45 +302,51 @@ void FrameLoop::note_state() {
     }
 }
 
-Result<void> FrameLoop::apply(const PacerAction &a, uint64_t t_us) {
-    bool failed = false;
-    if (a.capture) {
-        auto f = capture_.capture_current(t_us);
-        if (f) {
-            c_.frames_captured.fetch_add(1, std::memory_order_relaxed);
-            note_success(capture_throttle_, "capture");
-            frame_this_wake_ = true;
-            last_captured_fb_ = f.value().fb_id;
-            in_callback_ = true;
-            cbs_.on_frame(f.value(), *a.capture, a.force_idr);
-            in_callback_ = false;
-        } else {
-            c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
-            log_failure(capture_throttle_, "capture failed", f.error());
-            failed = true;
+Result<void> FrameLoop::apply(const PacerAction &first, uint64_t t_us) {
+    // Iterative (not recursive): a request_idr()/set_sender_busy() issued from inside
+    // on_frame defers a capture that runs on the next iteration, so a consumer that
+    // requests an IDR on every frame cannot deepen the stack.
+    PacerAction a = first;
+    for (;;) {
+        bool failed = false;
+        if (a.capture) {
+            auto f = capture_.capture_current(t_us);
+            if (f) {
+                c_.frames_captured.fetch_add(1, std::memory_order_relaxed);
+                note_success(capture_throttle_, "capture");
+                frame_this_wake_ = true;
+                last_captured_fb_ = f.value().fb_id;
+                in_callback_ = true;
+                cbs_.on_frame(f.value(), *a.capture, a.force_idr);
+                in_callback_ = false;
+            } else {
+                c_.capture_errors.fetch_add(1, std::memory_order_relaxed);
+                log_failure(capture_throttle_, "capture failed", f.error());
+                failed = true;
+            }
         }
-    }
-    if (a.disarm_vblank) {
-        disarm_vblank();
-    } else if (a.arm_vblank) {
-        want_vblank_ = true;
-    }
-    if (failed) {
-        // Give the consumed IDR/refinement request back to the pacer; it may
-        // re-activate from Idle, in which case vblank delivery is wanted again.
-        PacerAction r = pacer_.on_capture_failed(*a.capture, a.force_idr, t_us);
-        if (r.arm_vblank)
+        if (a.disarm_vblank) {
+            disarm_vblank();
+        } else if (a.arm_vblank) {
             want_vblank_ = true;
+        }
+        if (failed) {
+            // Give the consumed IDR/refinement request back to the pacer; it may
+            // re-activate from Idle, in which case vblank delivery is wanted again.
+            PacerAction r = pacer_.on_capture_failed(*a.capture, a.force_idr, t_us);
+            if (r.arm_vblank)
+                want_vblank_ = true;
+        }
+        note_state();
+        // A set_sender_busy()/request_idr() made from inside on_frame may have
+        // produced a capture; run it now that the callback has returned.
+        if (deferred_ && !in_callback_) {
+            a = *deferred_;
+            deferred_.reset();
+            continue;
+        }
+        return Ok();
     }
-    note_state();
-    // A set_sender_busy()/request_idr() made from inside on_frame may have
-    // produced a capture; run it now that the callback has returned.
-    if (deferred_ && !in_callback_) {
-        PacerAction d = *deferred_;
-        deferred_.reset();
-        return apply(d, t_us);
-    }
-    return Ok();
 }
 
 void FrameLoop::track_fb(uint32_t fb) {
@@ -446,6 +452,9 @@ Result<void> FrameLoop::handle_xcb() {
                         return r;
             }
         } else if (type == randr_event_ || type == randr_event_ + 1) {
+            // Events about other outputs must not invalidate the capture cache.
+            if (opts_.randr_filter && !opts_.randr_filter(*ev))
+                continue;
             capture_.invalidate();
             last_captured_fb_ = 0;
             if (cbs_.on_randr_event)
