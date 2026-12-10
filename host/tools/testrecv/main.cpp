@@ -430,6 +430,9 @@ int main(int argc, char **argv) {
             MayaFrameSample fs{};
             fs.seq = m.hdr.seq;
             fs.t_recv_us = t_recv;
+            // testrecv has no decoder or renderer: decode/swap times equal the receive time so the
+            // stats CSV is populated with meaningful (zero-decode) latencies.
+            fs.t_decoded_us = fs.t_swap_us = t_recv;
             std::lock_guard lk(sh.mu);
             sh.samples.push_back(fs);
             if (sh.samples.size() > MAYA_MAX_FRAME_SAMPLES)

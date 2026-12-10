@@ -49,6 +49,7 @@ class PingSchedule {
     bool due(uint64_t now_us) const { return now_us >= next_us_; }
     void sent(uint64_t now_us);
     uint32_t count() const { return count_; }
+    uint64_t next_us() const { return next_us_; }
 
   private:
     uint64_t next_us_;
