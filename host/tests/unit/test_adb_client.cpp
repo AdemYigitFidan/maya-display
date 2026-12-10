@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -214,6 +215,57 @@ TEST(AdbClient, EnsureServerSpawnsOnce) {
     ASSERT_FALSE(r.ok());
     EXPECT_EQ(r.error().message, "adb server unreachable after start-server");
     EXPECT_EQ(t.runs(), 1);
+}
+
+// The spawned adb must start with an empty signal mask and default SIGPIPE/SIGINT/SIGTERM
+// handling even when the daemon blocks / ignores them.
+TEST(AdbClient, EnsureServerSpawnResetsSignalState) {
+    char tmpl[] = "/tmp/maya_adb_sigXXXXXX";
+    const std::string dir = ::mkdtemp(tmpl);
+    const std::string script = dir + "/fake_adb.sh", dump = dir + "/sig";
+    std::ofstream(script) << "#!/bin/sh\ngrep -E '^(SigBlk|SigIgn):' /proc/self/status > '" << dump
+                          << "'\nexit 0\n";
+    ::chmod(script.c_str(), 0755);
+
+    sigset_t blk, old;
+    sigemptyset(&blk);
+    sigaddset(&blk, SIGINT);
+    sigaddset(&blk, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &blk, &old);
+    auto old_pipe = ::signal(SIGPIPE, SIG_IGN);
+
+    uint16_t dead;
+    {
+        FakeAdbServer srv;
+        dead = srv.port();
+    }
+    AdbOptions o;
+    o.port = dead;
+    o.adb_path = script;
+    o.io_timeout_ms = 300;
+    AdbClient c(o);
+    (void)c.ensure_server(); // fails (no server); only the child's view matters
+
+    ::signal(SIGPIPE, old_pipe);
+    pthread_sigmask(SIG_SETMASK, &old, nullptr);
+
+    std::ifstream f(dump);
+    std::string line, blk_hex, ign_hex;
+    while (std::getline(f, line)) {
+        if (line.rfind("SigBlk:", 0) == 0)
+            blk_hex = line.substr(line.find_first_not_of(" \t", 7));
+        else if (line.rfind("SigIgn:", 0) == 0)
+            ign_hex = line.substr(line.find_first_not_of(" \t", 7));
+    }
+    ASSERT_FALSE(blk_hex.empty());
+    ASSERT_FALSE(ign_hex.empty());
+    const unsigned long long bits =
+        (1ull << (SIGPIPE - 1)) | (1ull << (SIGINT - 1)) | (1ull << (SIGTERM - 1));
+    EXPECT_EQ(std::stoull(blk_hex, nullptr, 16) & bits, 0ull) << "blocked: " << blk_hex;
+    EXPECT_EQ(std::stoull(ign_hex, nullptr, 16) & bits, 0ull) << "ignored: " << ign_hex;
+    ::unlink(script.c_str());
+    ::unlink(dump.c_str());
+    ::rmdir(dir.c_str());
 }
 
 TEST(AdbClient, EnsureServerNoSpawnWhenUp) {

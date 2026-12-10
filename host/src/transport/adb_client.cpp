@@ -273,9 +273,23 @@ Result<void> AdbClient::ensure_server() {
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    // The child must not inherit our signal mask or ignored signals (the daemon ignores SIGPIPE
+    // and routes SIGINT/SIGTERM): empty mask, default handlers.
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    sigset_t none, defaults;
+    sigemptyset(&none);
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGPIPE);
+    sigaddset(&defaults, SIGINT);
+    sigaddset(&defaults, SIGTERM);
+    posix_spawnattr_setsigmask(&attr, &none);
+    posix_spawnattr_setsigdefault(&attr, &defaults);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
     pid_t pid = -1;
-    int rc = ::posix_spawn(&pid, opts_.adb_path.c_str(), &fa, nullptr,
+    int rc = ::posix_spawn(&pid, opts_.adb_path.c_str(), &fa, &attr,
                            const_cast<char *const *>(argv), environ);
+    posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     if (rc != 0)
         return Err(rc, "posix_spawn " + opts_.adb_path + ": " + std::strerror(rc));

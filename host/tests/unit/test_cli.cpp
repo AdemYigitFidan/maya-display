@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <vector>
 
 #include "cli.hpp"
@@ -59,4 +60,12 @@ TEST(Cli, HelpVersionNoForeground) {
     auto v = parse({"--version"});
     ASSERT_TRUE(v.ok());
     EXPECT_TRUE(v.value().version);
+}
+
+TEST(Cli, HelpMentionsNoAdb) {
+    const std::string h = cli_help_text();
+    EXPECT_NE(h.find("--no-adb"), std::string::npos);
+    for (const char *opt : {"--foreground", "--config", "--connector", "--log-level", "--link",
+                            "--version", "--help"})
+        EXPECT_NE(h.find(opt), std::string::npos) << opt;
 }

@@ -328,3 +328,18 @@ TEST(Control, NoHelloHandshakeIsSessionConcern) {
     EXPECT_TRUE(r.byes.empty());
     r.ch->stop();
 }
+
+// Session teardown does send_bye() immediately followed by stop(): the BYE must still be flushed.
+TEST(Control, ByeQueuedRightBeforeStopIsFlushed) {
+    for (int i = 0; i < 20; ++i) {
+        Rig r;
+        ASSERT_TRUE(r.ch->send_bye(MAYA_BYE_REASON_NORMAL));
+        r.ch->stop();
+        Msg m;
+        ASSERT_TRUE(r.cl->read(m)) << "iteration " << i;
+        ASSERT_EQ(m.hdr.type, MAYA_MSG_BYE);
+        MayaBye b{};
+        ASSERT_TRUE(proto::read_payload(m.payload, b));
+        EXPECT_EQ(b.reason, MAYA_BYE_REASON_NORMAL);
+    }
+}

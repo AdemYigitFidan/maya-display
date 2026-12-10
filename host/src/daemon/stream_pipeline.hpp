@@ -74,6 +74,8 @@ class StreamPipeline {
     FrameLoop &loop() { return *loop_; }
     EncodePipeline &pipeline() { return *pipeline_; }
     const RcConfig &rc() const { return rc_; }
+    // Desktop-space rect of the virtual output at build time.
+    Rect rect() const { return rect_; }
     uint32_t enc_w() const { return w_; }
     uint32_t enc_h() const { return h_; }
 
@@ -82,6 +84,7 @@ class StreamPipeline {
 
     uint32_t w_ = 0, h_ = 0;
     RcConfig rc_{};
+    Rect rect_{};
     IdrRetryGate gate_; // capture thread only
     // Declaration order = construction order; ~StreamPipeline() resets in the reverse.
     std::unique_ptr<KmsPlaneCapture> capture_;

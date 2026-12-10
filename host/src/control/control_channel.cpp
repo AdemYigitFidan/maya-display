@@ -330,6 +330,11 @@ void ControlChannel::run(uint64_t ping_start_us) {
     }
 
     const bool by_stop = stop_.load();
+    if (by_stop) {
+        // Best-effort: a BYE queued right before stop() still reaches a peer that is reading.
+        bool blocked = false;
+        (void)flush(blocked);
+    }
     {
         std::lock_guard lk(mu_);
         active_ = false;

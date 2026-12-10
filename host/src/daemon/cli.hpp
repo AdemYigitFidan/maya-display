@@ -22,4 +22,7 @@ struct CliOptions {
 // argv[0] is the program name. --help/--version do not require --foreground.
 Result<CliOptions> parse_cli(int argc, const char *const *argv);
 
+// Text printed by --help (every option, one per line).
+std::string cli_help_text();
+
 } // namespace maya

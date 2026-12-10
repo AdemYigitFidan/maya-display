@@ -28,6 +28,9 @@ class StreamServer {
     StreamServer &operator=(const StreamServer &) = delete;
 
     uint16_t port(Channel c) const { return slot(c).port; }
+    // The epoll fd: becomes readable when a connection is pending, so an outer poll() loop can
+    // wait on it together with its own wake-up fds (then call poll_once(0)).
+    int poll_fd() const { return epoll_.get(); }
     // Accepts pending connections (epoll, waits up to timeout_ms; 0 = non-blocking).
     Result<void> poll_once(int timeout_ms);
     // Takes the accepted client; the channel stays occupied until release().

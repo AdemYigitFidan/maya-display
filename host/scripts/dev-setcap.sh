@@ -9,7 +9,7 @@
 # Undo: sudo setcap -r <binary>
 #
 # Usage: dev-setcap.sh <build-dir> [binary...]
-#   default binaries: maya_capture_smoke maya_hw_tests maya_encode_smoke
+#   default binaries: maya_capture_smoke maya_hw_tests maya_encode_smoke maya-hostd
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -20,7 +20,7 @@ fi
 build_dir=$1
 shift
 if [[ $# -eq 0 ]]; then
-  set -- maya_capture_smoke maya_hw_tests maya_encode_smoke
+  set -- maya_capture_smoke maya_hw_tests maya_encode_smoke maya-hostd
 fi
 
 paths=()

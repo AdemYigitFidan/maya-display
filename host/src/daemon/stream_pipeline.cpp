@@ -59,6 +59,7 @@ Result<std::unique_ptr<StreamPipeline>> StreamPipeline::build(StreamEnv &env, co
     sp->w_ = w;
     sp->h_ = h;
     sp->rc_ = make_rc_config(w, h, link);
+    sp->rect_ = rect.value();
     const Size cs = coded_size(w, h);
 
     auto cap = KmsPlaneCapture::create(env.drm, path.value());

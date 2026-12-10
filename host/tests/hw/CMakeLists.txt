@@ -24,7 +24,7 @@ target_link_libraries(maya_encode_smoke PRIVATE maya_encode maya_hw maya_core ma
 add_executable(maya_hw_tests test_hw.cpp test_encode_hw.cpp test_cursor_hw.cpp test_session_hw.cpp hw_sanitizer_options.cpp)
 target_compile_definitions(maya_hw_tests PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
-target_link_libraries(maya_hw_tests PRIVATE maya_transport maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
+target_link_libraries(maya_hw_tests PRIVATE maya_tools_common maya_transport maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_hw_tests DISCOVERY_MODE PRE_TEST
     PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output
                     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")

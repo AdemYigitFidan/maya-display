@@ -1,6 +1,7 @@
 #include "cli.hpp"
 
 #include <cerrno>
+#include <string>
 #include <string_view>
 
 namespace maya {
@@ -62,6 +63,20 @@ Result<CliOptions> parse_cli(int argc, const char *const *argv) {
     if (!o.foreground && !o.help && !o.version)
         return Err(EINVAL, "--foreground is required (daemon mode arrives in S11)");
     return o;
+}
+
+std::string cli_help_text() {
+    return "Usage: maya-hostd --foreground [options]\n"
+           "  --foreground        run in the foreground (required; daemon mode arrives in S11)\n"
+           "  --no-adb            skip adb entirely (device wait and adb reverse); a client must\n"
+           "                      connect to the video/control ports itself (tests, USB-less use)\n"
+           "  --config PATH       config file (default: $XDG_CONFIG_HOME/maya/hostd.conf)\n"
+           "  --connector NAME    DRM connector of the virtual output, e.g. DP-5 (overrides "
+           "config)\n"
+           "  --log-level LEVEL   trace|debug|info|warn|error\n"
+           "  --link usb2|usb3    override the detected USB link class\n"
+           "  --version           print version and exit\n"
+           "  --help, -h          print this help and exit\n";
 }
 
 } // namespace maya
