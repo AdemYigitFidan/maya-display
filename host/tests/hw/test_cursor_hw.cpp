@@ -1,0 +1,144 @@
+// Hardware test (label "hw"): CursorTracker against the real X server with the virtual
+// output enabled. xdotool moves the real pointer, so run it only with the user present.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#include "cursor_tracker.hpp"
+#include "hw_common.hpp"
+#include "randr.hpp"
+
+namespace maya {
+namespace {
+
+using namespace std::chrono_literals;
+
+struct Collector {
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<MayaCursorPos> pos;
+    std::vector<MayaCursorShape> shapes;
+    std::vector<std::vector<uint32_t>> shape_px;
+
+    CursorSink sink() {
+        CursorSink s;
+        s.on_shape = [this](const MayaCursorShape &h, std::span<const uint32_t> px) {
+            std::lock_guard<std::mutex> lk(mu);
+            shapes.push_back(h);
+            shape_px.emplace_back(px.begin(), px.end());
+            cv.notify_all();
+        };
+        s.on_pos = [this](const MayaCursorPos &p) {
+            std::lock_guard<std::mutex> lk(mu);
+            pos.push_back(p);
+            cv.notify_all();
+        };
+        return s;
+    }
+    template <class Pred> bool wait(std::chrono::milliseconds d, Pred pred) {
+        std::unique_lock<std::mutex> lk(mu);
+        return cv.wait_for(lk, d, pred);
+    }
+};
+
+void xdotool_move(int x, int y) {
+    const std::string cmd = "xdotool mousemove " + std::to_string(x) + " " + std::to_string(y);
+    ASSERT_EQ(std::system(cmd.c_str()), 0) << cmd;
+}
+
+class HwCursor : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        auto r = hw::open_all();
+        ASSERT_TRUE(r.ok()) << r.error().message;
+        env = std::move(r).value();
+        ASSERT_TRUE(env->out->enable().ok());
+        std::this_thread::sleep_for(1500ms);
+        auto m = env->out->current_mode();
+        ASSERT_TRUE(m.ok()) << m.error().message;
+        mode = m.value();
+        auto randr = make_xcb_randr(env->req.c);
+        auto outs = randr->list_outputs();
+        ASSERT_TRUE(outs.ok()) << outs.error().message;
+        bool found = false;
+        for (const auto &o : outs.value())
+            if (o.name == env->out->randr_name() && o.connected && o.crtc_active) {
+                rc =
+                    Rect{static_cast<uint32_t>(std::max<int32_t>(o.x, 0)),
+                         static_cast<uint32_t>(std::max<int32_t>(o.y, 0)), mode.width, mode.height};
+                found = true;
+            }
+        ASSERT_TRUE(found) << "virtual output not active in RandR";
+    }
+    std::unique_ptr<hw::Env> env;
+    Mode mode{};
+    Rect rc{};
+};
+
+TEST_F(HwCursor, ShapeAndPosFollowXdotool) {
+    Collector col;
+    auto t = CursorTracker::create(col.sink());
+    ASSERT_TRUE(t.ok()) << t.error().message;
+    auto tracker = std::move(t).value();
+    const Size sz{rc.w, rc.h};
+    tracker->set_geometry(rc, sz, sz);
+    ASSERT_TRUE(tracker->start().ok());
+
+    ASSERT_TRUE(col.wait(2s, [&] { return !col.shapes.empty(); })) << "no initial shape";
+    {
+        std::lock_guard<std::mutex> lk(col.mu);
+        const auto &h = col.shapes.front();
+        const auto &px = col.shape_px.front();
+        ASSERT_EQ(px.size(), static_cast<size_t>(h.w) * h.h);
+        for (uint32_t p : px) {
+            if ((p >> 24) == 0) {
+                EXPECT_EQ(p, 0u);
+            }
+        }
+    }
+
+    xdotool_move(static_cast<int>(rc.x) + 100, static_cast<int>(rc.y) + 100);
+    EXPECT_TRUE(col.wait(200ms, [&] {
+        for (const auto &p : col.pos)
+            if (p.visible == 1 && p.x == 100 && p.y == 100)
+                return true;
+        return false;
+    })) << "no on_pos{visible=1,100,100} within 200 ms";
+
+    xdotool_move(10, 10);
+    EXPECT_TRUE(col.wait(200ms, [&] { return col.pos.back().visible == 0; }))
+        << "no on_pos{visible=0} after leaving the output";
+    tracker->stop();
+}
+
+TEST_F(HwCursor, IdleNoWakeups) {
+    Collector col;
+    auto t = CursorTracker::create(col.sink());
+    ASSERT_TRUE(t.ok()) << t.error().message;
+    auto tracker = std::move(t).value();
+    const Size sz{rc.w, rc.h};
+    tracker->set_geometry(rc, sz, sz);
+    ASSERT_TRUE(tracker->start().ok());
+    ASSERT_TRUE(col.wait(2s, [&] { return !col.pos.empty(); }));
+    std::this_thread::sleep_for(500ms); // let the initial burst settle
+    size_t before;
+    {
+        std::lock_guard<std::mutex> lk(col.mu);
+        before = col.pos.size();
+    }
+    std::this_thread::sleep_for(3s);
+    {
+        std::lock_guard<std::mutex> lk(col.mu);
+        EXPECT_EQ(col.pos.size(), before) << "on_pos fired while the pointer was idle";
+    }
+    tracker->stop();
+}
+
+} // namespace
+} // namespace maya
