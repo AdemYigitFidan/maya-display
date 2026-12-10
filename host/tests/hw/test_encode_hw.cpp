@@ -54,30 +54,6 @@ TEST(HwVa, OpenAndCaps) {
     EXPECT_TRUE(check_encode_requirements(c).ok());
 }
 
-// Starts gen_activity.sh scroll so TearFree flips between its buffers; always stops it.
-class Activity {
-  public:
-    static void run(const char *verb) {
-        const std::string cmd =
-            std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' " + verb + " >/dev/null 2>&1";
-        (void)!std::system(cmd.c_str());
-    }
-    Activity() {
-        run("stop"); // stale xterm from a killed run
-        started_ = true;
-        run("scroll");
-    }
-    Activity(const Activity &) = delete;
-    Activity &operator=(const Activity &) = delete;
-    ~Activity() {
-        if (started_)
-            run("stop");
-    }
-
-  private:
-    bool started_ = false;
-};
-
 // Blocks for one vblank (relative 1) on the given CRTC; EBUSY is retried per vblank_util.
 bool wait_one_vblank(int fd, uint32_t crtc_index) {
     const uint64_t t0 = now_us();
@@ -141,7 +117,9 @@ class HwConvert : public ::testing::Test {
 
 TEST_F(HwConvert, ImportOnceThenCacheHit) {
     ASSERT_NO_FATAL_FAILURE(bring_up());
-    Activity activity; // damage first, so TearFree flips between its buffers
+    hw::Activity activity; // damage first, so TearFree flips between its buffers
+    hw::Activity::stop_stale();
+    ASSERT_TRUE(activity.start("scroll"));
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     std::set<uint32_t> fbs;
     uint32_t hits = 0;

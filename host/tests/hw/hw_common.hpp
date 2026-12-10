@@ -38,6 +38,38 @@ inline int count_fds() {
     return n;
 }
 
+// Starts gen_activity.sh <verb> (scroll, levels, ...); always stops it on destruction.
+// Needs MAYA_GEN_ACTIVITY_PATH (set by tests/hw/CMakeLists.txt for every hw target).
+class Activity {
+  public:
+    // Kills any xterm left by an earlier (killed) run; harmless when none exists.
+    static void stop_stale() {
+        const std::string cmd =
+            std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop >/dev/null 2>&1";
+        (void)!std::system(cmd.c_str());
+    }
+    Activity() = default;
+    Activity(const Activity &) = delete;
+    Activity &operator=(const Activity &) = delete;
+    bool start(const char *verb = "scroll") {
+        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' " + verb;
+        started_ = std::system(cmd.c_str()) == 0;
+        return started_;
+    }
+    void stop() {
+        if (!started_)
+            return;
+        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop";
+        if (std::system(cmd.c_str()) != 0)
+            std::fprintf(stderr, "warning: gen_activity.sh stop failed\n");
+        started_ = false;
+    }
+    ~Activity() { stop(); }
+
+  private:
+    bool started_ = false;
+};
+
 struct XcbConn {
     xcb_connection_t *c = nullptr;
     XcbConn() = default;

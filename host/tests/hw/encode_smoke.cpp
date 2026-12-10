@@ -96,33 +96,6 @@ struct Verdict {
     }
 };
 
-// Starts gen_activity.sh <verb>; always stops it on destruction.
-class Activity {
-  public:
-    static void stop_stale() {
-        const std::string cmd =
-            std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop >/dev/null 2>&1";
-        (void)!std::system(cmd.c_str());
-    }
-    bool start(const char *verb) {
-        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' " + verb;
-        started_ = std::system(cmd.c_str()) == 0;
-        return started_;
-    }
-    void stop() {
-        if (!started_)
-            return;
-        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop";
-        if (std::system(cmd.c_str()) != 0)
-            std::fprintf(stderr, "warning: gen_activity.sh stop failed\n");
-        started_ = false;
-    }
-    ~Activity() { stop(); }
-
-  private:
-    bool started_ = false;
-};
-
 struct ModeSpec {
     uint32_t w = 0, h = 0;
     int seconds = 0;
@@ -377,7 +350,7 @@ SegmentResult run_segment(Env2 &e, const ModeSpec &m, const char *verb, const st
     double cpu0 = 0, t0 = 0;
     bool window_done = false;
     if (settled) {
-        Activity act;
+        hw::Activity act;
         if (!act.start(verb)) {
             v.fail(std::string("gen_activity.sh ") + verb +
                    " failed (DISPLAY/xterm/stale activity)");
@@ -522,7 +495,7 @@ int run(const Options &opt) {
         std::printf("SMOKE FAIL: %s\n", er.error().message.c_str());
         return 1;
     }
-    Activity::stop_stale();
+    hw::Activity::stop_stale();
     auto env = std::move(er).value(); // guard in Env switches the output off on every exit path
 
     if (auto e = env->out->enable(); !e.ok()) {

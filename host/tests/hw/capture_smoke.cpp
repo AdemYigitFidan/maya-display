@@ -44,34 +44,6 @@ struct Verdict {
     }
 };
 
-// Starts gen_activity.sh scroll; always stops it on destruction.
-class Activity {
-  public:
-    // Kills any xterm left by an earlier (killed) run; harmless when none exists.
-    static void stop_stale() {
-        const std::string cmd =
-            std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop >/dev/null 2>&1";
-        (void)!std::system(cmd.c_str());
-    }
-    bool start() {
-        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' scroll";
-        started_ = std::system(cmd.c_str()) == 0;
-        return started_;
-    }
-    void stop() {
-        if (!started_)
-            return;
-        const std::string cmd = std::string("'") + MAYA_GEN_ACTIVITY_PATH + "' stop";
-        if (std::system(cmd.c_str()) != 0)
-            std::fprintf(stderr, "warning: gen_activity.sh stop failed\n");
-        started_ = false;
-    }
-    ~Activity() { stop(); }
-
-  private:
-    bool started_ = false;
-};
-
 LoopStats delta(const LoopStats &a, const LoopStats &b) {
     return LoopStats{b.wakeups_total - a.wakeups_total,
                      b.wakeups_idle - a.wakeups_idle,
@@ -90,7 +62,7 @@ int run(int idle_s, int scroll_s) {
         std::printf("SMOKE FAIL: %s\n", er.error().message.c_str());
         return 1;
     }
-    Activity::stop_stale();
+    hw::Activity::stop_stale();
     auto env = std::move(er).value(); // guard in Env switches the output off on every exit path
 
     if (auto e = env->out->enable(); !e.ok()) {
@@ -194,7 +166,7 @@ int run(int idle_s, int scroll_s) {
 
     // --- Scroll window ---
     {
-        Activity act;
+        hw::Activity act;
         if (!act.start()) {
             v.fail("gen_activity.sh scroll failed (no DISPLAY, xterm missing or a stale activity "
                    "is still running; see stderr above)");
