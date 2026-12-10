@@ -95,6 +95,14 @@ FourCC değerleri: `hvc1` (HEVC), `av01` (AV1), `avc1` (AVC). İlk bayt en düş
 `interval_ms`, `frames_recv`, `frames_decoded`, `frames_rendered`, `frames_dropped`, `decode_us_p50`, `decode_us_p95`, `render_us_p50`, `render_us_p95`, `n_samples` (hepsi u32, offset 0, 4, …, 36), ardından `samples[32]` @40.
 `MayaFrameSample` (32 B): `seq` u32 @0, `pad` u32 @4, `t_recv_us` u64 @8, `t_decoded_us` u64 @16, `t_swap_us` u64 @24. Zaman damgaları tabletin kendi saatindedir. `n_samples` ≤ 32; fazlası yok sayılır.
 
+### `STATS` anlamı
+- `frames_recv`, `frames_decoded`, `frames_rendered`, `frames_dropped` **oturum başından kümülatif** sayaçlardır (aralık başına değil). Aralık değeri için alıcı ardışık iki STATS'ın farkını alır. `interval_ms` iki STATS arasındaki süredir (nominal 1000).
+- `decode_us_p50/p95` ve `render_us_p50/p95` son 64 örnek üzerinde **kayan pencere** yüzdeliğidir (aralığa özgü değil).
+- `samples[]` tabletin gösterdiği (swap) son ≤ 32 kareyi **eskiden yeniye** sıralı taşır. Ardışık STATS'larda pencereler **çakışır**; alıcı `seq` ile tekilleştirir (yalnızca daha önce görülenden yeni `seq`, sarmaya karşı `int32_t` farkıyla). `seq`, `VIDEO_AU` başlığındaki `seq` ile aynıdır; host `seq` → (`t_capture_us`, bayt, QP, tür) eşlemesini kendi tarafında tutar.
+- `t_recv_us`, `t_decoded_us`, `t_swap_us` **tablet saatindedir** (CLOCK_MONOTONIC, µs). Host saatine çevrim `t_host = t_client - offset` (yukarıdaki saat farkı bölümü). Farklar `int64_t` ile alınır; iki farklı saatin işaretsiz değerleri doğrudan çıkarılmaz.
+- Örnekler yalnızca kare ekrana verildiğinde (swap) yazıldığından normalde `t_swap_us != 0`'dır. `t_swap_us == 0` "henüz gösterilmedi" demektir ve alıcı bu örneği atlar.
+- Uçtan uca gecikme (host CSV): `t_swap` (host saatine çevrilmiş) − `t_capture_us` (`VIDEO_AU` başlığı, host saati). `seq` host halka tamponunda bulunamazsa (512 kare sonra silinir) satır üretilmez, `unmatched` sayacı artar.
+
 ## Oturum akışı
 ```
 Tablet                                   Host
