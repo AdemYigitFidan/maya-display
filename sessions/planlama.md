@@ -186,7 +186,7 @@ maya_mirror/
 | Muaf kareler | IDR ≤ 2 MB, iyileştirme karesi ≤ 1 MB |
 | İyileştirme karesi | 150 ms durağanlık sonrası, QP 18–20 |
 | Video yazma parçası | ≤ 64 KB (G7: adb'de etkisiz ama zararsız; tek `writev` + 64 KB sınırı korunur) |
-| Taşıma | **adb reverse TCP (kesin, G7)**. AOA elendi (USB 2'de 9.6 MB/s, `f_accessory` kısıtları). USB 3 tekrarı opsiyonel (kablo varsa S13) |
+| Taşıma | **adb reverse TCP (kesin, G7)**. AOA elendi (USB 2'de 9.6 MB/s, `f_accessory` kısıtları). USB 3 tekrarı opsiyonel (kablo varsa S13; 2026-12-13: kullanıcı USB 3 kablo alıyor → gelirse S13 [6b] yapılır, referans yine USB 2) |
 | Uçuştaki kare | En fazla 1 (K-14) |
 | Android | Cihaz Android 16 / API 36. `minSdk 34`, compile/target 36. Araçlar: AGP 9.5.0 (yerleşik Kotlin), Gradle 9.6.0, NDK 27.3.13750724, CMake 3.31.6, build-tools 36.1.0. Çözücü **`c2.mtk.hevc.decoder.lowlatency`** (yedek `c2.mtk.hevc.decoder`). `KEY_MAX_INPUT_SIZE = 2 MB`. `low-latency=1`, `vdec-lowlatency=1`, `KEY_OPERATING_RATE=Short.MAX_VALUE` (yoksa `KEY_PRIORITY=0`) — asıl etki operating-rate'te (G6). `color-range` FULL. adb yalnızca `~/Android/Sdk/platform-tools/adb` (37.0.1) |
 | Panel | 120 Hz tercih, yoksa 60 Hz (K-18) |

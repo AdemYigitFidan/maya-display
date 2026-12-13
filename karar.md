@@ -425,6 +425,7 @@ Soketler:
 - `control`: `tcp:27184`.
 - Her iki uçta `TCP_NODELAY`. Gönderici soket buffer'ı küçük tutulur (≈2 tepe kare), çünkü kuyruk birikmesi yerine uygulama seviyesinde geri basınç kullanılır (K-14).
 - **Kablo [2026-11-20, kullanıcı kararı]:** **herhangi bir veri kablosu** (USB 2.0 yeterli; referans ölçümler A-C USB 2.0 kabloyla). USB 3.x kablo varsa host bunu algılar ve daha yüksek bit hızı tavanlı USB 3 profilini otomatik kullanır (daha keskin görüntü, özellikle hareketli içerikte). Kurulum belgesi bunu "opsiyonel iyileştirme" olarak anlatır.
+- **USB 3 kablo [2026-12-13, kullanıcı]:** Kullanıcı bir USB-C↔USB-C USB 3 (≥5 Gbps veri) kablo alıyor. **Geliştirme ve tüm KPI'lar USB 2.0 ile devam eder; referans değişmez.** Kablo geldiğinde S13 [6b] USB 3 tekrarı yapılır. Ölçümle USB 3 profili doğrulanır/ayarlanır ve "doğrulanmamış bonus" etiketi kalkar. Hedef: final üründe iki profil de ölçülmüş olsun, kabloya göre otomatik seçim (K-10). Kablo gelmezse eski kural geçerlidir (⏭, v1.0 etkilenmez).
 
 **Gerekçe:**
 - Kullanıcının istediği "USB üzerinden ham soket" semantiğini birebir sağlar.
@@ -824,4 +825,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-26 | K-02, K-03 | Kullanıcı geri bildirimi: native %100 okunması zor, %200 büyük → varsayılan mod S12'de ölçümle yeniden değerlendirilecek. Aynı gün güncelleme: hedef %125–133 → adaylar 2208×1380 ve yeni 2352×1472 (EDID'e eklenecek); 1960×1224 aday değil. Karar henüz değişmedi | Tablette ilk uçtan uca izleme (S09): ≈%150 ara ölçek isteniyor | S11, S12, S13 |
 | 2026-11-26 | K-07, K-14, K-16 | S09 bulguları: c2.mtk `onOutput` içinde `releaseOutputBuffer` kilitleniyor → bırakma decoder iş parçacığında; c2.mtk bozulmayı gizliyor; K-07 GLES yolunda doğrulandı (karar değişmedi) | Cihaz ölçümü (`docs/olcumler/S09-android-istemci.md`) | S10, S13 |
 | 2026-12-03 | K-08 | **VCN saat yükseltme: stable pstate `MIN_SCLK` (yedek `STANDARD`), `PEAK` kullanılmaz.** PEAK 35–40 W çekiyor ve APU ortak güç bütçesi yüzünden CPU'yu aralıklı ≈8× yavaşlatıyor; MIN_SCLK aynı VCN hızını (vclk 2400 MHz) ≈19–21 W'ta veriyor. Gerçek ekranda PEAK native p95 4.37 ms / CPU %6.27, boost yok 8.97 ms / %1.10. Geçiş (11–16 ms ioctl) Governor'ın yardımcı iş parçacığında, 2 s bırakma histerezisiyle | [S07 pstate ölçümü](docs/olcumler/S07-pstate-olcum.md), `docs/olcumler/ekler/s07/` | S07, S08, S13 |
+| 2026-12-13 | K-10, K-12 | **USB 3 kablo geliyor; referans USB 2.0 kalır.** Kullanıcı USB-C↔USB-C USB 3 kablo alıyor. Geliştirme ve KPI ölçümleri USB 2.0 ile sürer. Kablo gelince S13 [6b] USB 3 tekrarı zorunlu yapılır; USB 3 profili ölçülüp ayarlanır, "doğrulanmamış" etiketi kalkar. Final hedef: iki profil de ölçülmüş, kabloya göre otomatik seçim | Kullanıcı | S13, S14 |
 

@@ -83,6 +83,8 @@ Not: KPI'lar native ile birlikte S12'de seçilen varsayılan modda da ölçülü
 - Seçilen değerler karar.md K-10 ve planlama.md §3.4'e işlenir (§13 kaydı).
 
 [6b] **(OPSİYONEL) USB 3 tekrarı.** Referans bağlantı USB 2.0'dır (2026-11-20 kararı). Bu adım yalnızca USB 3 kablo varsa yapılır, yoksa ⏭ ve v1.0 bundan etkilenmez.
+- **2026-12-13 güncellemesi:** Kullanıcı USB-C↔USB-C USB 3 kablo alıyor. Kablo S13'e kadar geldiyse bu adım **yapılır** (atlanmaz). Hedef: iki profil de ölçülmüş ve ayarlanmış olarak teslim. KPI'lar yine USB 2'de ölçülür; USB 3 sonuçları ek rapordur.
+- USB 3'te ayrıca uçtan uca oturum ölçümü (S10 KPI seti: gecikme p50/p95, imleç gecikmesi, kaydırmada QP/keskinlik) USB 2 ile yan yana raporlanır.
 - Önce `speed=5000` doğrulanır.
 - `spikes/S04-transport/host/tbench` adb modu `--test all` (64 KB ve tek yazma). AOA, yalnızca adb ölçütleri USB 3'te de tutmazsa denenir (`f_accessory` bulguları için G7 belgesine bak).
 - Sonuçla USB 3 RC profili (P tavanı 250 KB, IDR 2 MB) doğrulanır veya düzeltilir → karar.md K-10/K-12 + §13.
