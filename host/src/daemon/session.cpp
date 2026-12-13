@@ -1,5 +1,6 @@
 #include "session.hpp"
 
+#include <dirent.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -9,6 +10,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <string>
@@ -205,8 +207,13 @@ int Session::run(const std::atomic<bool> &stop) {
     MAYA_LOG(LogLevel::Info, kMod, "session started (video port %u, control port %u%s)",
              port(Channel::Video), port(Channel::Control), opts_.no_adb ? ", no-adb" : "");
 
+    next_health_us_ = now_us() + kHealthPeriodUs;
     while (fsm_.state() != SState::Stopped) {
         should_stop(stop);
+        if (now_us() >= next_health_us_) {
+            log_health("health");
+            next_health_us_ += kHealthPeriodUs;
+        }
         switch (fsm_.state()) {
         case SState::WaitDevice:
             step_wait_device();
@@ -671,6 +678,11 @@ void Session::teardown_conn() {
     if (c.stream)
         c.stream->stop();
     c.stream.reset();
+    // Let the in-flight frame finish before BYE / detach so the peer sees a complete stream that
+    // ends in BYE (K-14 in spirit). Only a peer that stopped reading may lose it; that is logged.
+    if (c.sender && !c.sender->wait_idle(500))
+        MAYA_LOG(LogLevel::Warn, kMod,
+                 "in-flight video frame abandoned: peer did not drain it within 500 ms");
     if (c.control) {
         if (bye_reason_)
             c.control->send_bye(*bye_reason_);
@@ -684,6 +696,7 @@ void Session::teardown_conn() {
         const VideoSenderStats st = c.sender->stats();
         summary_.frames += st.frames;
         summary_.bytes += st.bytes;
+        summary_.write_errors += st.write_errors;
         summary_.rejected += st.rejected_oversize + st.rejected_busy + st.rejected_no_client;
         write_us_sum_ += static_cast<uint64_t>(st.write_us_avg) * st.frames;
         summary_.max_write_us = std::max(summary_.max_write_us, st.write_us_max);
@@ -715,9 +728,33 @@ void Session::step_teardown() {
     fsm_.on(SEvent::TeardownDone);
 }
 
+// fd count and RSS of this process (read on the Session thread; no extra thread). The hw tests
+// gate fd/RSS stability on these lines, which works under setcap (no /proc/<pid>/fd access).
+void Session::log_health(const char *tag) const {
+    long fds = 0;
+    if (DIR *d = ::opendir("/proc/self/fd")) {
+        while (::readdir(d))
+            ++fds;
+        ::closedir(d);
+        fds -= 3; // ".", ".." and the DIR's own fd
+    }
+    long long rss_kib = -1;
+    if (FILE *f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof line, f))
+            if (std::strncmp(line, "VmRSS:", 6) == 0) {
+                rss_kib = std::atoll(line + 6);
+                break;
+            }
+        std::fclose(f);
+    }
+    MAYA_LOG(LogLevel::Info, kMod, "%s fds=%ld rss_kib=%lld", tag, fds, rss_kib);
+}
+
 void Session::finish() {
     conn_.reset();
     hw_.reset();
+    log_health("exit");
     if (csv_) {
         csv_->close();
         if (csv_->dropped())
@@ -726,10 +763,11 @@ void Session::finish() {
     }
     MAYA_LOG(LogLevel::Info, kMod,
              "summary: frames=%llu bytes=%llu avg_write_us=%u max_write_us=%u rejected=%llu "
-             "clock_offset_us=%lld csv=%s",
+             "write_errors=%llu clock_offset_us=%lld csv=%s",
              static_cast<unsigned long long>(summary_.frames),
              static_cast<unsigned long long>(summary_.bytes), summary_.avg_write_us,
              summary_.max_write_us, static_cast<unsigned long long>(summary_.rejected),
+             static_cast<unsigned long long>(summary_.write_errors),
              static_cast<long long>(summary_.clock_offset_us),
              summary_.csv_path.empty() ? "-" : summary_.csv_path.c_str());
 }

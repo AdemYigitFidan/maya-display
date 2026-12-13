@@ -157,7 +157,8 @@ inline std::string last_line_with(const std::string &text, const std::string &ma
 // Summary line of maya-hostd (Session::finish).
 struct HostdSummary {
     bool found = false;
-    long long frames = 0, bytes = 0, avg_write_us = 0, max_write_us = 0, rejected = 0;
+    long long frames = 0, bytes = 0, avg_write_us = 0, max_write_us = 0, rejected = 0,
+              write_errors = 0;
     long long clock_offset_us = 0;
     std::string csv_path;
 };
@@ -172,6 +173,7 @@ inline HostdSummary parse_hostd_summary(const std::string &log) {
     s.avg_write_us = kv_int(l, "avg_write_us").value_or(-1);
     s.max_write_us = kv_int(l, "max_write_us").value_or(-1);
     s.rejected = kv_int(l, "rejected").value_or(-1);
+    s.write_errors = kv_int(l, "write_errors").value_or(-1);
     s.clock_offset_us = kv_int(l, "clock_offset_us").value_or(0);
     if (auto p = l.find("csv="); p != std::string::npos) {
         s.csv_path = l.substr(p + 4);
@@ -206,6 +208,7 @@ inline RecvSummary parse_recv_summary(const std::string &log) {
 struct CsvRow {
     long long seq = 0;
     long long latency_us = 0;
+    long long t_us = 0; // t_recv_us when the CSV has that column
 };
 
 // Column `lat_col` / `seq_col` of a CSV with a header line. Rows that do not parse are skipped.
@@ -224,12 +227,14 @@ inline std::vector<CsvRow> read_csv(const std::string &path, const std::string &
         return out;
     };
     const auto hdr = split(line);
-    size_t si = hdr.size(), li = hdr.size();
+    size_t si = hdr.size(), li = hdr.size(), ti = hdr.size();
     for (size_t i = 0; i < hdr.size(); ++i) {
         if (hdr[i] == seq_name)
             si = i;
         if (hdr[i] == lat_name)
             li = i;
+        if (hdr[i] == "t_recv_us")
+            ti = i;
     }
     if (si == hdr.size() || li == hdr.size())
         return rows;
@@ -242,7 +247,8 @@ inline std::vector<CsvRow> read_csv(const std::string &path, const std::string &
         const long long lt = std::strtoll(c[li].c_str(), &e2, 10);
         if (e1 == c[si].c_str() || e2 == c[li].c_str())
             continue;
-        rows.push_back({sq, lt});
+        const long long tv = ti < c.size() ? std::strtoll(c[ti].c_str(), nullptr, 10) : 0;
+        rows.push_back({sq, lt, tv});
     }
     return rows;
 }
@@ -261,26 +267,25 @@ inline std::vector<long long> latencies(const std::vector<CsvRow> &rows, size_t 
     return v;
 }
 
-// fd count of another process. nullopt when unreadable: a setcap'd (non-dumpable) hostd hides
-// /proc/<pid>/fd from an unprivileged reader.
-inline std::optional<int> proc_fd_count(pid_t pid) {
-    std::error_code ec;
-    int n = 0;
-    for (auto it = std::filesystem::directory_iterator("/proc/" + std::to_string(pid) + "/fd", ec);
-         !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
-        ++n;
-    if (ec)
-        return std::nullopt;
-    return n;
-}
-
-// VmRSS in KiB from /proc/<pid>/status (world-readable); nullopt on failure.
-inline std::optional<long long> proc_rss_kib(pid_t pid) {
-    std::ifstream f("/proc/" + std::to_string(pid) + "/status");
-    for (std::string l; std::getline(f, l);)
-        if (l.rfind("VmRSS:", 0) == 0)
-            return std::strtoll(l.c_str() + 6, nullptr, 10);
-    return std::nullopt;
+// "health fds=N rss_kib=M" / "exit fds=N rss_kib=M" lines logged by hostd itself every 10 s
+// (and at exit). Parsed from the hostd log: works under setcap, needs no /proc/<pid> access.
+struct Health {
+    long long fds = -1, rss_kib = -1;
+    int t_idx = 0; // sample index (10 s apart)
+};
+inline std::vector<Health> parse_health(const std::string &log) {
+    std::vector<Health> v;
+    std::istringstream is(log);
+    for (std::string l; std::getline(is, l);) {
+        if (l.find(" health fds=") == std::string::npos)
+            continue;
+        Health h;
+        h.fds = kv_int(l, "fds").value_or(-1);
+        h.rss_kib = kv_int(l, "rss_kib").value_or(-1);
+        h.t_idx = static_cast<int>(v.size());
+        v.push_back(h);
+    }
+    return v;
 }
 
 // True when 127.0.0.1:port can be bound (nothing listens there).
@@ -292,15 +297,23 @@ inline bool port_free(uint16_t port) {
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    const int one = 1;
+    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one); // like hostd: ignore TIME_WAIT
     const bool ok = ::bind(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0;
     ::close(fd);
     return ok;
 }
 
-inline uint16_t test_port_base() {
+// Each test has its own default base (soak 28183, backpressure 28283). MAYA_TEST_PORT_BASE
+// overrides it and then `offset` keeps the tests apart.
+inline uint16_t test_port_base(uint16_t dflt, uint16_t offset = 0) {
     const char *e = std::getenv("MAYA_TEST_PORT_BASE");
-    const long v = (e && *e) ? std::strtol(e, nullptr, 10) : 28183;
-    return (v > 1024 && v < 65000) ? static_cast<uint16_t>(v) : uint16_t{28183};
+    if (e && *e) {
+        const long v = std::strtol(e, nullptr, 10);
+        if (v > 1024 && v < 64000)
+            return static_cast<uint16_t>(v + offset);
+    }
+    return dflt;
 }
 
 inline std::string make_temp_dir(const std::string &tag) {

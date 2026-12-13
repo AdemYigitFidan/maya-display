@@ -25,12 +25,6 @@ int soak_seconds() {
     return v >= 20 ? static_cast<int>(v) : 600;
 }
 
-struct Sample {
-    int t_s;
-    std::optional<int> fds;
-    std::optional<long long> rss_kib;
-};
-
 TEST(HostdLocal10Min, Soak) {
     const int soak_s = soak_seconds();
     constexpr int kCycleS = 30;
@@ -45,7 +39,7 @@ TEST(HostdLocal10Min, Soak) {
     hw::Activity activity;
     hw::HostdRun run;
 
-    const uint16_t base = hw::test_port_base();
+    const uint16_t base = hw::test_port_base(28183);
     std::string err;
     ASSERT_TRUE(activity.start("scroll"));
     ASSERT_TRUE(run.start("soak", base, static_cast<uint16_t>(base + 1), 0, 262144, err)) << err;
@@ -54,7 +48,6 @@ TEST(HostdLocal10Min, Soak) {
                                            << hw::read_file(run.hostd_log) << "\nrecv:\n"
                                            << hw::read_file(run.recv_log);
 
-    std::vector<Sample> samples;
     bool active = true;
     for (int t = 0; t < soak_s; ++t) {
         const bool want_active = (t / kCycleS) % 2 == 0;
@@ -64,13 +57,6 @@ TEST(HostdLocal10Min, Soak) {
             else
                 activity.stop();
             active = want_active;
-        }
-        if (t % 10 == 0) {
-            samples.push_back(
-                {t, hw::proc_fd_count(run.hostd.pid()), hw::proc_rss_kib(run.hostd.pid())});
-            const auto &s = samples.back();
-            std::printf("t=%3d s fds=%d rss_kib=%lld\n", t, s.fds.value_or(-1),
-                        s.rss_kib.value_or(-1));
         }
         ASSERT_TRUE(run.hostd.running()) << "hostd died early:\n" << hw::read_file(run.hostd_log);
         ASSERT_TRUE(run.recv.running()) << "testrecv died early:\n" << hw::read_file(run.recv_log);
@@ -96,6 +82,7 @@ TEST(HostdLocal10Min, Soak) {
     const auto hs = hw::parse_hostd_summary(hlog);
     ASSERT_TRUE(hs.found) << hlog;
     EXPECT_EQ(hs.rejected, 0);
+    EXPECT_EQ(hs.write_errors, 0);
     EXPECT_EQ(hlog.find(" ERROR "), std::string::npos) << hlog;
     EXPECT_EQ(hlog.find("write failed"), std::string::npos) << hlog;
 
@@ -109,36 +96,22 @@ TEST(HostdLocal10Min, Soak) {
                 rs.frames);
     EXPECT_LT(p99, 30000);
 
-    // fd / RSS stability after the warm-up window.
+    // fd / RSS stability from hostd's own "health" lines (one per 10 s), after the warm-up.
+    const auto health = hw::parse_health(hlog);
     const int warm_s = std::min(60, soak_s / 2);
-    int fd_min = 1 << 30, fd_max = -1, fd_n = 0;
-    long long rss_first = -1, rss_last = -1;
-    for (const auto &s : samples) {
-        if (s.t_s < warm_s)
-            continue;
-        if (s.fds) {
-            fd_min = std::min(fd_min, *s.fds);
-            fd_max = std::max(fd_max, *s.fds);
-            ++fd_n;
-        }
-        if (s.rss_kib) {
-            if (rss_first < 0)
-                rss_first = *s.rss_kib;
-            rss_last = *s.rss_kib;
-        }
+    const size_t first = static_cast<size_t>(warm_s / 10); // sample i is at ~(i+1)*10 s
+    std::printf("health samples: %zu (warm-up skips %zu)\n", health.size(), first);
+    ASSERT_GE(health.size(), first + 1) << "hostd logged too few health lines:\n" << hlog;
+    long long fd_min = 1 << 30, fd_max = -1;
+    for (size_t i = first; i < health.size(); ++i) {
+        ASSERT_GE(health[i].fds, 0);
+        fd_min = std::min(fd_min, health[i].fds);
+        fd_max = std::max(fd_max, health[i].fds);
+        std::printf("health[%zu] fds=%lld rss_kib=%lld\n", i, health[i].fds, health[i].rss_kib);
     }
-    if (fd_n >= 2) {
-        EXPECT_LE(fd_max - fd_min, 2) << "hostd fd count drifted";
-    } else {
-        // A setcap'd (non-dumpable) hostd hides /proc/<pid>/fd from this process.
-        std::fprintf(stderr,
-                     "WARNING: hostd /proc/<pid>/fd unreadable: fd-stability NOT checked\n");
-        EXPECT_EQ(std::getenv("MAYA_REQUIRE_FD"), nullptr)
-            << "MAYA_REQUIRE_FD set but fd unreadable";
-    }
-    ASSERT_GE(rss_first, 0) << "no VmRSS samples after warm-up";
-    EXPECT_LE(rss_last - rss_first, 8 * 1024)
-        << "hostd RSS grew by " << (rss_last - rss_first) << " KiB after warm-up";
+    EXPECT_LE(fd_max - fd_min, 2) << "hostd fd count drifted";
+    const long long rss_growth = health.back().rss_kib - health[first].rss_kib;
+    EXPECT_LE(rss_growth, 8 * 1024) << "hostd RSS grew by " << rss_growth << " KiB after warm-up";
 
     // Stats CSV written by the host from the tablet's STATS messages.
     std::string csv = hs.csv_path;
@@ -164,7 +137,7 @@ TEST(HostdLocal10Min, Soak) {
     EXPECT_EQ(unordered, 0u);
 
     // Teardown: the virtual output is OFF again (a forced-off connector reads "disconnected").
-    EXPECT_NE(hw::read_status(env->status_path), "connected") << env->status_path;
+    EXPECT_EQ(hw::read_status(env->status_path), "disconnected") << env->status_path;
 }
 
 } // namespace

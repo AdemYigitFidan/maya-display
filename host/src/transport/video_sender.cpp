@@ -4,6 +4,7 @@
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -76,6 +77,18 @@ void VideoSender::detach() {
         off_ = 0;
     }
     wake();
+}
+
+bool VideoSender::wait_idle(int timeout_ms) const {
+    const uint64_t deadline = now_us() + static_cast<uint64_t>(std::max(timeout_ms, 0)) * 1000u;
+    for (;;) {
+        if (state_.load(std::memory_order_acquire) == Empty ||
+            !has_client_.load(std::memory_order_acquire))
+            return true;
+        if (now_us() >= deadline)
+            return false;
+        ::usleep(1000);
+    }
 }
 
 bool VideoSender::try_submit(const EncodedFrame &f, uint64_t t_capture_us, uint32_t seq) {

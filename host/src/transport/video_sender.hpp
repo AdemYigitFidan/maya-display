@@ -48,6 +48,10 @@ class VideoSender {
     // Encode thread only. Copies the frame into the sender's own buffer.
     bool try_submit(const EncodedFrame &f, uint64_t t_capture_us, uint32_t seq);
     VideoSenderStats stats() const;
+    // True once no frame is in flight (the accepted frame was fully written, or there is no
+    // client / the frame was abandoned); false when timeout_ms elapsed first (peer not reading).
+    // Polls every ~1 ms; call from the producer/session thread.
+    bool wait_idle(int timeout_ms) const;
 
   private:
     enum SlotState : int { Empty = 0, Ready = 1 };

@@ -39,7 +39,7 @@ TEST(Backpressure, ThreeThrottleSegments) {
     auto env = std::move(envr).value();
     hw::Activity::stop_stale();
 
-    const uint16_t base = hw::test_port_base();
+    const uint16_t base = hw::test_port_base(28283, 100);
     SegmentResult res[3];
     for (int i = 0; i < 3; ++i) {
         const SegmentSpec &sp = specs[i];
@@ -57,29 +57,12 @@ TEST(Backpressure, ThreeThrottleSegments) {
         std::printf("segment %s artifacts: %s\n", sp.name, run.dir.c_str());
         ASSERT_TRUE(run.wait_streaming(30000)) << hw::read_file(run.hostd_log);
 
-        std::optional<int> fd_first, fd_last;
-        int fd_lo = 1 << 30, fd_hi = -1;
         for (int t = 0; t < kSegmentS; ++t) {
-            if (t >= 5 && t % 5 == 0) {
-                if (auto f = hw::proc_fd_count(run.hostd.pid())) {
-                    if (!fd_first)
-                        fd_first = f;
-                    fd_last = f;
-                    fd_lo = std::min(fd_lo, *f);
-                    fd_hi = std::max(fd_hi, *f);
-                }
-            }
             ASSERT_TRUE(run.hostd.running()) << hw::read_file(run.hostd_log);
             ASSERT_TRUE(run.recv.running()) << hw::read_file(run.recv_log);
             std::this_thread::sleep_for(1s);
         }
         activity.stop();
-        if (fd_first)
-            EXPECT_LE(fd_hi - fd_lo, 2) << "hostd fd count drifted";
-        else
-            std::fprintf(stderr,
-                         "WARNING: hostd /proc/<pid>/fd unreadable: fd-stability NOT checked\n");
-
         const auto exits = run.shutdown();
         ASSERT_TRUE(exits.hostd.has_value()) << "hostd did not exit after SIGTERM";
         ASSERT_TRUE(exits.recv.has_value()) << "testrecv did not exit";
@@ -92,6 +75,20 @@ TEST(Backpressure, ThreeThrottleSegments) {
         ASSERT_TRUE(rs.found) << rlog;
         ASSERT_TRUE(hs.found) << hlog;
         EXPECT_EQ(rs.seq_gaps, 0);
+        EXPECT_EQ(rs.bye, 1) << "testrecv did not see BYE (stream cut mid-frame?)";
+        EXPECT_EQ(hs.write_errors, 0);
+        {
+            // Segment-local fd stability from hostd's own health lines (10 s apart).
+            const auto health = hw::parse_health(hlog);
+            long long lo = 1 << 30, hi = -1;
+            for (const auto &h : health) {
+                lo = std::min(lo, h.fds);
+                hi = std::max(hi, h.fds);
+            }
+            ASSERT_GE(health.size(), 2u) << hlog;
+            EXPECT_LE(hi - lo, 2) << "hostd fd count drifted";
+        }
+        EXPECT_EQ(hw::read_status(env->status_path), "disconnected") << "output left ON";
         EXPECT_EQ(hs.rejected, 0) << "an encoded frame was rejected (K-14)";
         EXPECT_EQ(hlog.find("write failed"), std::string::npos) << hlog;
         EXPECT_EQ(hlog.find(" ERROR "), std::string::npos) << hlog;
@@ -101,7 +98,11 @@ TEST(Backpressure, ThreeThrottleSegments) {
         const size_t third = lat.size() / 3;
         res[i].hostd_frames = hs.frames;
         res[i].recv_p99 = rs.p99;
-        res[i].first_third_p99 = hw::percentile_ll(hw::latencies(lat, 0, third), 0.99);
+        // Skip the first 2 s (startup IDR / warm-up) of the first-third baseline.
+        size_t skip = 0;
+        while (skip < third && lat[skip].t_us < lat[0].t_us + 2000000)
+            ++skip;
+        res[i].first_third_p99 = hw::percentile_ll(hw::latencies(lat, skip, third), 0.99);
         res[i].last_third_p99 =
             hw::percentile_ll(hw::latencies(lat, lat.size() - third, lat.size()), 0.99);
         std::printf("segment %s: hostd_frames=%lld recv_frames=%lld p50=%lld p99=%lld "

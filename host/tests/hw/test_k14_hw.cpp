@@ -88,13 +88,18 @@ TEST_F(HwK14, BusyStopsCaptureWhileFbChangesContinue) {
         << "capture continued while the sender was busy";
     EXPECT_GE(b.fb_changes - a.fb_changes, 60u) << "FB changes must keep being counted";
 
-    // Release after the screen settled: exactly one catch-up capture (checked inside the
-    // refinement delay of 150 ms, so a refinement capture cannot be mistaken for it).
+    // Release after the screen settled: exactly one catch-up capture. The pacer's refinement
+    // capture comes refine_after_us = 150 ms after the last frame, so the catch-up (immediate
+    // on release) is polled for up to 120 ms and counted before the refinement can arrive
+    // (30 ms margin; a loaded desktop can still make this flaky).
     activity.stop();
     std::this_thread::sleep_for(500ms);
     const LoopStats c = sp->loop().stats();
     sp->loop().set_sender_busy(false);
-    std::this_thread::sleep_for(100ms);
+    const auto t0 = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - t0 < 120ms &&
+           sp->loop().stats().frames_captured == c.frames_captured)
+        std::this_thread::sleep_for(2ms);
     const LoopStats d = sp->loop().stats();
     EXPECT_EQ(d.frames_captured - c.frames_captured, 1u) << "expected exactly one catch-up capture";
 }

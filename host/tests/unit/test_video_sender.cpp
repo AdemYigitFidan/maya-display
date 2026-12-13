@@ -300,3 +300,40 @@ TEST(VideoSender, DetachDuringFrameFreesSlot) {
     ASSERT_TRUE(r.next(m));
     EXPECT_EQ(m.hdr.seq, 2u);
 }
+
+TEST(VideoSender, WaitIdleCompletesWhenPeerReads) {
+    VideoSenderOptions o;
+    VideoSender s(std::move(o));
+    EXPECT_TRUE(s.wait_idle(0)); // nothing in flight
+    auto p = make_pair(8192);
+    s.attach(std::move(p.a));
+    auto data = pattern(1500000);
+    ASSERT_TRUE(s.try_submit(frame_of(data), 1, 1));
+    EXPECT_FALSE(s.wait_idle(20)); // the peer has not read yet
+    std::thread reader([&] {
+        Receiver r(p.b.get());
+        Msg m;
+        EXPECT_TRUE(r.next(m));
+    });
+    EXPECT_TRUE(s.wait_idle(5000));
+    reader.join();
+    EXPECT_EQ(s.stats().frames, 1u);
+}
+
+TEST(VideoSender, WaitIdleTimesOutAgainstNonReadingPeer) {
+    VideoSenderOptions o;
+    VideoSender s(std::move(o));
+    auto p = make_pair(8192);
+    s.attach(std::move(p.a));
+    auto data = pattern(1500000);
+    ASSERT_TRUE(s.try_submit(frame_of(data), 1, 1));
+    const auto t0 = std::chrono::steady_clock::now();
+    EXPECT_FALSE(s.wait_idle(100));
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0)
+            .count();
+    EXPECT_GE(ms, 90);
+    EXPECT_LT(ms, 1000);
+    s.detach(); // abandoned frame: idle again
+    EXPECT_TRUE(s.wait_idle(0));
+}

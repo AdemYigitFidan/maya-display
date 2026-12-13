@@ -33,7 +33,7 @@ struct SessionOptions {
 
 // Totals over all client connections of one run(); logged as the exit summary line.
 struct SessionSummary {
-    uint64_t frames = 0, bytes = 0, rejected = 0;
+    uint64_t frames = 0, bytes = 0, rejected = 0, write_errors = 0;
     uint32_t avg_write_us = 0, max_write_us = 0;
     int64_t clock_offset_us = 0; // of the last connection that had a valid clock
     std::string csv_path;
@@ -126,6 +126,7 @@ class Session {
     void request_idr_from_other_thread();
     void teardown_conn();
     void finish();
+    void log_health(const char *tag) const;
 
     SessionOptions opts_;
     SessionFsm fsm_;
@@ -157,6 +158,7 @@ class Session {
     bool fatal_ = false;
     SessionSummary summary_;
     uint64_t write_us_sum_ = 0; // avg_write_us weighted by frames
+    uint64_t next_health_us_ = 0;
 };
 
 } // namespace maya
