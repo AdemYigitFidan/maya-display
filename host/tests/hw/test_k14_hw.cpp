@@ -35,6 +35,7 @@ class HwK14 : public ::testing::Test {
         ASSERT_TRUE(env->out->enable().ok());
         ASSERT_TRUE(env->out->set_tearfree(true).ok());
         std::this_thread::sleep_for(1500ms);
+        ASSERT_TRUE(env->wait_output_enabled(5000)); // activity starts only after this
     }
     void TearDown() override {
         activity.stop();

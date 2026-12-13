@@ -41,12 +41,14 @@ TEST(HostdLocal10Min, Soak) {
 
     const uint16_t base = hw::test_port_base(28183);
     std::string err;
-    ASSERT_TRUE(activity.start("scroll"));
     ASSERT_TRUE(run.start("soak", base, static_cast<uint16_t>(base + 1), 0, 262144, err)) << err;
     std::printf("artifacts: %s\n", run.dir.c_str());
     ASSERT_TRUE(run.wait_streaming(30000)) << "hostd never reached streaming:\n"
                                            << hw::read_file(run.hostd_log) << "\nrecv:\n"
                                            << hw::read_file(run.recv_log);
+    // Only now does the virtual output exist: an xterm started earlier would land on eDP.
+    ASSERT_TRUE(env->wait_output_enabled(10000)) << "virtual output never became active";
+    ASSERT_TRUE(activity.start("scroll"));
 
     bool active = true;
     for (int t = 0; t < soak_s; ++t) {

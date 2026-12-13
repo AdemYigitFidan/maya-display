@@ -197,6 +197,16 @@ class HwSession : public ::testing::Test {
         session = std::move(s).value();
         thread = std::thread([this] { run_rc = session->run(stop); });
     }
+    // Scroll activity only once the session has enabled the virtual output (see
+    // Env::wait_output_enabled). Fails if the output never appears.
+    bool start_activity_when_enabled() {
+        activity.stop();
+        if (!env->wait_output_enabled(5000)) {
+            ADD_FAILURE() << "virtual output never became active";
+            return false;
+        }
+        return activity.start("scroll");
+    }
     void stop_session() {
         if (!thread.joinable())
             return;
@@ -241,13 +251,13 @@ class HwSession : public ::testing::Test {
 };
 
 TEST_F(HwSession, HandshakeConfigIdrStream) {
-    ASSERT_TRUE(activity.start("scroll"));
     start_session();
     ASSERT_NE(session, nullptr);
     auto t = tablet();
     ASSERT_NE(t, nullptr);
     auto cfg = handshake(*t);
     ASSERT_TRUE(cfg.has_value());
+    ASSERT_TRUE(start_activity_when_enabled());
     EXPECT_EQ(cfg->codec_fourcc, MAYA_FOURCC_HEVC);
     EXPECT_EQ(cfg->enc_w, 2944);
     EXPECT_EQ(cfg->enc_h, 1840);
@@ -301,7 +311,6 @@ TEST_F(HwSession, NoHelloTimesOutAndRecovers) {
 }
 
 TEST_F(HwSession, ClientDropReturnsToWait) {
-    ASSERT_TRUE(activity.start("scroll"));
     start_session();
     ASSERT_NE(session, nullptr);
     int baseline = -1;
@@ -311,11 +320,14 @@ TEST_F(HwSession, ClientDropReturnsToWait) {
             auto t = tablet();
             ASSERT_NE(t, nullptr);
             ASSERT_TRUE(handshake(*t).has_value());
+            ASSERT_TRUE(start_activity_when_enabled()); // restarted every cycle: the output went
+                                                        // away in between
             auto au = t->next_video(10000);
             ASSERT_TRUE(au.has_value());
             EXPECT_EQ(au->seq, 0u); // seq restarts per connection
             EXPECT_TRUE(au->flags & MAYA_FLAG_KEYFRAME);
             EXPECT_TRUE(wait_output(true, 2000ms));
+            activity.stop();
             t->close(); // both sockets
         }
         EXPECT_TRUE(wait_output(false, 2000ms)) << "output must be OFF within 2 s of the drop";
@@ -329,12 +341,12 @@ TEST_F(HwSession, ClientDropReturnsToWait) {
 }
 
 TEST_F(HwSession, RequestIdrProducesKeyframe) {
-    ASSERT_TRUE(activity.start("scroll"));
     start_session();
     ASSERT_NE(session, nullptr);
     auto t = tablet();
     ASSERT_NE(t, nullptr);
     ASSERT_TRUE(handshake(*t).has_value());
+    ASSERT_TRUE(start_activity_when_enabled());
     for (int i = 0; i < 30; ++i)
         ASSERT_TRUE(t->next_video(5000).has_value());
     ASSERT_TRUE(t->send_request_idr(MAYA_IDR_REASON_CONFIG_CHANGE));
@@ -350,12 +362,12 @@ TEST_F(HwSession, RequestIdrProducesKeyframe) {
 }
 
 TEST_F(HwSession, StopSignalSendsBye) {
-    ASSERT_TRUE(activity.start("scroll"));
     start_session();
     ASSERT_NE(session, nullptr);
     auto t = tablet();
     ASSERT_NE(t, nullptr);
     ASSERT_TRUE(handshake(*t).has_value());
+    ASSERT_TRUE(start_activity_when_enabled());
     ASSERT_TRUE(t->next_video(10000).has_value());
     stop.store(true);
     session->wake();

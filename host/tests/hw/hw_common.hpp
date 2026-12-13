@@ -6,12 +6,14 @@
 
 #include <xcb/xcb.h>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "config.hpp"
@@ -122,6 +124,24 @@ struct Env {
     std::unique_ptr<VirtualOutput> out;
     std::unique_ptr<OutputGuard> guard;
     std::string status_path;
+
+    // Polls RandR until our output is connected with an active CRTC and a mode (or timeout).
+    // Start gen_activity.sh only AFTER this: while only eDP exists, the xterm placed at +2000+100
+    // lands on eDP and never appears on the virtual output (idle stream, no frames).
+    bool wait_output_enabled(int timeout_ms) {
+        auto randr = make_xcb_randr(req.c);
+        const std::string name = out->randr_name();
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        for (;;) {
+            if (auto outs = randr->list_outputs(); outs.ok())
+                for (const auto &o : outs.value())
+                    if (o.name == name && o.connected && o.crtc_active && o.current_mode)
+                        return true;
+            if (std::chrono::steady_clock::now() >= end)
+                return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
 
     // KMS path (needs an ACTIVE crtc): call only after enable().
     Result<void> resolve_path() {

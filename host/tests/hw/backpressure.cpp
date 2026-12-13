@@ -44,18 +44,19 @@ TEST(Backpressure, ThreeThrottleSegments) {
     for (int i = 0; i < 3; ++i) {
         const SegmentSpec &sp = specs[i];
         SCOPED_TRACE(std::string("segment ") + sp.name);
-        // Activity first (the xterm exists before the output appears), then hostd + testrecv.
-        // Declaration order: children die before the activity is stopped.
+        // hostd + testrecv first; the scroll activity starts only once the virtual output is
+        // enabled (an earlier xterm would land on eDP). Children die before the activity stops.
         hw::Activity activity;
         hw::HostdRun run;
         std::string err;
-        ASSERT_TRUE(activity.start("scroll"));
         ASSERT_TRUE(run.start(std::string("bp_") + sp.name, static_cast<uint16_t>(base + 2 * i),
                               static_cast<uint16_t>(base + 2 * i + 1), sp.throttle_bps, sp.rcvbuf,
                               err))
             << err;
         std::printf("segment %s artifacts: %s\n", sp.name, run.dir.c_str());
         ASSERT_TRUE(run.wait_streaming(30000)) << hw::read_file(run.hostd_log);
+        ASSERT_TRUE(env->wait_output_enabled(10000)) << "virtual output never became active";
+        ASSERT_TRUE(activity.start("scroll"));
 
         for (int t = 0; t < kSegmentS; ++t) {
             ASSERT_TRUE(run.hostd.running()) << hw::read_file(run.hostd_log);
