@@ -155,45 +155,23 @@ struct Env2 {
     const Options &opt;
 };
 
-// Switches the virtual output to w x h via RandR when it is not already there.
+// Switches the virtual output to w x h through VirtualOutput (Mutter) when it is not there yet.
 Result<void> ensure_mode(hw::Env &env, uint32_t w, uint32_t h) {
     auto cur = env.out->current_mode();
     if (cur.ok() && cur.value().width == w && cur.value().height == h)
         return Ok();
-    auto randr = make_xcb_randr(env.req.c);
-    auto outs = randr->list_outputs();
-    if (!outs.ok())
-        return outs.error();
-    for (const auto &o : outs.value()) {
-        if (o.name != env.out->randr_name() || !o.connected)
-            continue;
-        for (const auto &m : o.modes) {
-            if (m.width != w || m.height != h)
-                continue;
-            if (auto r = randr->enable_output(o.name, m.id, o.x, o.y); !r.ok())
-                return r.error();
-            if (auto t = env.out->set_tearfree(true); !t.ok())
-                std::fprintf(stderr, "warning: set_tearfree after mode switch: %s\n",
-                             t.error().message.c_str());
-            nap(1500ms);
-            auto now = env.out->current_mode();
-            if (!now.ok())
-                return now.error();
-            if (now.value().width != w || now.value().height != h)
-                return Err(EIO, "mode switch did not take effect (current " +
-                                    std::to_string(now.value().width) + "x" +
-                                    std::to_string(now.value().height) + ")");
-            return Ok();
-        }
-        return Err(ENOENT, "mode " + std::to_string(w) + "x" + std::to_string(h) +
-                               " is not offered by the output");
-    }
-    return Err(ENOENT, "output not found connected in RandR");
+    if (auto r = env.out->set_mode(w, h); !r.ok())
+        return r;
+    if (auto t = env.out->set_tearfree(true); !t.ok())
+        std::fprintf(stderr, "warning: set_tearfree after mode switch: %s\n",
+                     t.error().message.c_str());
+    nap(1500ms);
+    return Ok();
 }
 
 Result<Rect> output_rect(hw::Env &env, uint32_t w, uint32_t h) {
     auto randr = make_xcb_randr(env.req.c);
-    auto outs = randr->list_outputs();
+    auto outs = randr->list_outputs_current();
     if (!outs.ok())
         return outs.error();
     for (const auto &o : outs.value())

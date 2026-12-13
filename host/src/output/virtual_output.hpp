@@ -66,6 +66,9 @@ class VirtualOutput {
     // `stop` (optional) aborts the cooldown / polling waits with ECANCELED.
     Result<void> enable(const std::atomic<bool> *stop = nullptr);
     Result<void> disable();
+    // Switches the output to w x h: Mutter ApplyMonitorsConfig (same layout, other mode id) or,
+    // only when D-Bus is unavailable, the RandR fallback. Waits until the new mode is current.
+    Result<void> set_mode(uint32_t w, uint32_t h);
     bool connected() const; // reads sysfs status
     Result<std::vector<Mode>> modes();
     Result<Mode> current_mode();
@@ -90,6 +93,8 @@ class VirtualOutput {
     void set_mode_change_callback(std::function<void(const Mode &)> cb);
 
   private:
+    Result<void> enable_impl(const std::atomic<bool> *stop, bool &wrote_on);
+    Result<void> disable_impl(bool force);
     struct Impl;
     explicit VirtualOutput(std::unique_ptr<Impl> impl);
     std::unique_ptr<Impl> impl_;

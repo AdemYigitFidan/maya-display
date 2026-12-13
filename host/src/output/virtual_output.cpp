@@ -90,7 +90,7 @@ struct VirtualOutput::Impl {
     std::mutex mu; // guards last_mode, cb, last_disable_us
     std::optional<Mode> last_mode;
     std::function<void(const Mode &)> cb;
-    std::optional<uint64_t> last_disable_us, last_enable_us; // CLOCK_BOOTTIME us
+    std::optional<uint64_t> last_disable_us, last_enable_us, last_touch_us; // CLOCK_BOOTTIME us
 
     // Sleeps in <= 50 ms steps; false when `stop` was raised.
     static bool sleep_stop_aware(std::chrono::milliseconds total, const std::atomic<bool> *stop) {
@@ -168,14 +168,39 @@ struct VirtualOutput::Impl {
                         "re-enable cooldown after the last disable", stop);
     }
 
+    // Waits until min_enabled has passed since the latest enable/touch stamp (in-instance or
+    // persisted), whether or not the CRTC is active yet: Mutter may still be configuring it.
     Result<void> wait_min_enabled() {
         std::optional<uint64_t> last;
         {
             std::lock_guard<std::mutex> lk(mu);
             last = last_enable_us;
+            if (last_touch_us)
+                last = last ? std::max(*last, *last_touch_us) : *last_touch_us;
         }
+        const uint64_t now = boottime_us();
+        if (auto p = read_stamp(stamp_dir, kStampLastTouch, now))
+            last = last ? std::max(*last, *p) : *p;
         return wait_gap(kStampLastEnable, last, min_enabled,
                         "Mutter is still configuring the output (minimum enabled time)", nullptr);
+    }
+
+    void write_stamp_logged(const char *name, uint64_t t) {
+        if (!write_stamp(stamp_dir, name, t) && !stamp_warned.exchange(true))
+            MAYA_LOG(LogLevel::Warn, kLog,
+                     "cannot persist stamp %s in '%s': the cross-process cooldown guard is "
+                     "inactive (XDG_RUNTIME_DIR unset or not writable)",
+                     name, stamp_dir.c_str());
+    }
+    std::atomic<bool> stamp_warned{false};
+
+    void stamp_touch() {
+        const uint64_t t = boottime_us();
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            last_touch_us = t;
+        }
+        write_stamp_logged(kStampLastTouch, t);
     }
 
     void stamp_enable() {
@@ -184,7 +209,7 @@ struct VirtualOutput::Impl {
             std::lock_guard<std::mutex> lk(mu);
             last_enable_us = t;
         }
-        write_stamp(stamp_dir, kStampLastEnable, t);
+        write_stamp_logged(kStampLastEnable, t);
     }
 
     void stamp_disable() {
@@ -193,7 +218,33 @@ struct VirtualOutput::Impl {
             std::lock_guard<std::mutex> lk(mu);
             last_disable_us = t;
         }
-        write_stamp(stamp_dir, kStampLastDisable, t);
+        write_stamp_logged(kStampLastDisable, t);
+    }
+
+    // Applies a Mutter config built from a FRESH state, up to 3 attempts (a stale serial or a
+    // concurrent change makes Apply fail). `build` returns nullopt when there is nothing to do.
+    // ENOTCONN in the result means D-Bus itself is unavailable.
+    template <class Build> Result<void> mutter_apply(Build build) {
+        Error last{EIO, "no attempt"};
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            auto st = dc->get_current_state();
+            if (!st.ok())
+                return st.error();
+            auto cfg = build(st.value());
+            if (!cfg.ok())
+                return cfg.error();
+            if (!cfg.value())
+                return Ok();
+            auto ap = dc->apply(st.value().serial, *cfg.value());
+            if (ap.ok())
+                return Ok();
+            if (ap.error().code == ENOTCONN)
+                return ap;
+            last = ap.error();
+            MAYA_LOG(LogLevel::Warn, kLog, "Mutter apply rejected (%s); re-reading state (%d/3)",
+                     last.message.c_str(), attempt + 1);
+        }
+        return last;
     }
 
     Result<void> enable_mutter(const std::atomic<bool> *stop) {
@@ -374,6 +425,26 @@ bool VirtualOutput::connected() const {
 }
 
 Result<void> VirtualOutput::enable(const std::atomic<bool> *stop) {
+    bool wrote_on = false;
+    auto r = enable_impl(stop, wrote_on);
+    if (r.ok()) {
+        if (wrote_on)
+            impl_->stamp_enable(); // the CRTC is active now: start the minimum-enabled clock
+        return r;
+    }
+    if (wrote_on) {
+        // Never leave a half-enabled forced output behind: run the normal disable sequence
+        // (min-enabled wait, Mutter off, sysfs off, one probe, cooldown stamp).
+        MAYA_LOG(LogLevel::Warn, kLog, "enable failed (%s); rolling the output back",
+                 r.error().message.c_str());
+        if (auto e = disable_impl(true); !e.ok())
+            MAYA_LOG(LogLevel::Error, kLog, "rollback disable failed: %s",
+                     e.error().message.c_str());
+    }
+    return r;
+}
+
+Result<void> VirtualOutput::enable_impl(const std::atomic<bool> *stop, bool &wrote_on) {
     Impl &d = *impl_;
     auto first = d.randr->list_outputs_current();
     if (!first.ok())
@@ -386,7 +457,8 @@ Result<void> VirtualOutput::enable(const std::atomic<bool> *stop) {
         return c;
     if (auto w = write_sysfs(d.status_path, "on"); !w.ok())
         return w;
-    d.stamp_enable();
+    wrote_on = true;
+    d.stamp_touch();
     if (!d.dc)
         MAYA_LOG(LogLevel::Warn, kLog, "no Mutter DisplayConfig: RandR fallback enable path");
 
@@ -398,7 +470,9 @@ Result<void> VirtualOutput::enable(const std::atomic<bool> *stop) {
     return d.dc ? d.enable_mutter(stop) : d.enable_randr(stop);
 }
 
-Result<void> VirtualOutput::disable() {
+Result<void> VirtualOutput::disable() { return disable_impl(false); }
+
+Result<void> VirtualOutput::disable_impl(bool force) {
     Impl &d = *impl_;
     auto first = d.randr->list_outputs_current();
     if (!first.ok())
@@ -406,31 +480,38 @@ Result<void> VirtualOutput::disable() {
     const OutputInfo *o = find_output(first.value(), d.name);
     bool active = o && o->crtc_active;
     bool conn = o && o->connected;
-    if (!active && !conn)
+    if (!active && !conn && !force)
         return Ok();
-    if (active)
-        if (auto w = d.wait_min_enabled(); !w.ok())
-            return w;
+    // Even when connected but not active (yet): Mutter may still be configuring the output.
+    if (auto w = d.wait_min_enabled(); !w.ok())
+        return w;
     // Desktop/RandR off FIRST, then sysfs off. Never write "detect" (emulated sink stays attached).
     if (active) {
-        bool done = false;
+        bool need_randr = !d.dc;
         if (d.dc) {
-            auto st = d.dc->get_current_state();
-            if (st.ok() && state_has_logical(st.value(), d.name)) {
-                auto cfg = build_disable_config(st.value(), d.name);
-                if (cfg.ok()) {
-                    auto ap = d.dc->apply(st.value().serial, cfg.value());
-                    done = ap.ok();
-                    if (!done)
-                        MAYA_LOG(LogLevel::Warn, kLog, "Mutter disable failed (%s); using RandR",
-                                 ap.error().message.c_str());
+            auto r = d.mutter_apply(
+                [&](const DcState &st) -> Result<std::optional<std::vector<DcApplyLogical>>> {
+                    if (!state_has_logical(st, d.name))
+                        return Ok(std::optional<std::vector<DcApplyLogical>>{});
+                    auto cfg = build_disable_config(st, d.name);
+                    if (!cfg.ok())
+                        return cfg.error();
+                    return Ok(std::optional<std::vector<DcApplyLogical>>(std::move(cfg).value()));
+                });
+            if (!r.ok()) {
+                if (r.error().code == ENOTCONN) {
+                    MAYA_LOG(LogLevel::Warn, kLog, "D-Bus unavailable (%s); RandR off fallback",
+                             r.error().message.c_str());
+                    need_randr = true;
                 } else {
-                    MAYA_LOG(LogLevel::Warn, kLog, "Mutter disable config: %s; using RandR",
-                             cfg.error().message.c_str());
+                    // Mutter is healthy but refused: never modeset behind its back.
+                    MAYA_LOG(LogLevel::Error, kLog,
+                             "Mutter refused to disable %s (%s); continuing to sysfs off",
+                             d.name.c_str(), r.error().message.c_str());
                 }
             }
         }
-        if (!done)
+        if (need_randr)
             if (auto e = d.randr->disable_output(d.name); !e.ok())
                 return e;
         auto w = d.wait_current(d.activate_timeout,
@@ -445,6 +526,58 @@ Result<void> VirtualOutput::disable() {
     if (auto p = d.randr->list_outputs(); !p.ok())
         MAYA_LOG(LogLevel::Warn, kLog, "probe after disable: %s", p.error().message.c_str());
     d.stamp_disable();
+    return Ok();
+}
+
+Result<void> VirtualOutput::set_mode(uint32_t w, uint32_t h) {
+    Impl &d = *impl_;
+    if (auto cur = current_mode(); cur.ok() && cur.value().width == w && cur.value().height == h)
+        return Ok();
+    bool need_randr = !d.dc;
+    if (d.dc) {
+        auto r = d.mutter_apply(
+            [&](const DcState &st) -> Result<std::optional<std::vector<DcApplyLogical>>> {
+                auto cfg = build_set_mode_config(st, d.name, w, h);
+                if (!cfg.ok())
+                    return cfg.error();
+                return Ok(std::optional<std::vector<DcApplyLogical>>(std::move(cfg).value()));
+            });
+        if (!r.ok()) {
+            if (r.error().code != ENOTCONN)
+                return r.error();
+            MAYA_LOG(LogLevel::Warn, kLog, "D-Bus unavailable (%s); RandR set_mode fallback",
+                     r.error().message.c_str());
+            need_randr = true;
+        }
+    }
+    if (need_randr) {
+        auto outs = d.randr->list_outputs_current();
+        if (!outs.ok())
+            return outs.error();
+        const OutputInfo *o = find_output(outs.value(), d.name);
+        if (!o || !o->connected)
+            return Err(ENODEV, "output " + d.name + " is not connected");
+        const Mode *pick = nullptr;
+        for (const auto &m : o->modes)
+            if (m.width == w && m.height == h) {
+                pick = &m;
+                break;
+            }
+        if (!pick)
+            return Err(ENOENT, "mode " + std::to_string(w) + "x" + std::to_string(h) +
+                                   " is not offered by " + d.name);
+        if (auto e = d.randr->enable_output(d.name, pick->id, o->x, o->y); !e.ok())
+            return e;
+    }
+    auto wr = d.wait_current(d.activate_timeout, [&](const OutputInfo *o) {
+        return o && o->crtc_active && o->current_mode && o->current_mode->width == w &&
+               o->current_mode->height == h;
+    });
+    if (!wr.ok())
+        return Err(wr.error().code, "mode switch to " + std::to_string(w) + "x" +
+                                        std::to_string(h) +
+                                        " did not take effect: " + wr.error().message);
+    refresh_mode();
     return Ok();
 }
 

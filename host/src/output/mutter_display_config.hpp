@@ -43,6 +43,8 @@ struct DcApplyLogical {
 };
 
 // Seam over the Mutter D-Bus API so VirtualOutput is unit-testable with a fake.
+// Error codes: ENOTCONN = D-Bus itself is unavailable (bus/connection/no such service); any other
+// code (EIO, ...) means Mutter answered and rejected the call (e.g. stale serial).
 struct IDisplayConfig {
     virtual ~IDisplayConfig() = default;
     virtual Result<DcState> get_current_state() = 0; // read-only, never probes hardware
@@ -59,6 +61,10 @@ bool state_has_logical(const DcState &s, const std::string &connector);
 Result<std::vector<DcApplyLogical>> build_enable_config(const DcState &s,
                                                         const std::string &connector,
                                                         uint32_t wanted_w, uint32_t wanted_h);
+// Same layout as the current state, but `connector` switches to the mode of size w x h
+// (ENOENT when it has none). Used for mode switches through Mutter.
+Result<std::vector<DcApplyLogical>>
+build_set_mode_config(const DcState &s, const std::string &connector, uint32_t w, uint32_t h);
 // Current logical list without `connector` (error when nothing would remain).
 Result<std::vector<DcApplyLogical>> build_disable_config(const DcState &s,
                                                          const std::string &connector);

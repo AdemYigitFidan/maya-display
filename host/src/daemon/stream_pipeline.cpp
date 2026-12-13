@@ -32,7 +32,7 @@ namespace {
 
 Result<Rect> output_rect(StreamEnv &env, uint32_t w, uint32_t h) {
     auto randr = make_xcb_randr(env.req_conn);
-    auto outs = randr->list_outputs();
+    auto outs = randr->list_outputs_current();
     if (!outs.ok())
         return outs.error();
     const std::string name = env.out.randr_name();

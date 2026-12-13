@@ -100,7 +100,7 @@ class HwCursor : public ::testing::Test {
         ASSERT_TRUE(m.ok()) << m.error().message;
         mode = m.value();
         auto randr = make_xcb_randr(env->req.c);
-        auto outs = randr->list_outputs();
+        auto outs = randr->list_outputs_current();
         ASSERT_TRUE(outs.ok()) << outs.error().message;
         bool found = false;
         for (const auto &o : outs.value())

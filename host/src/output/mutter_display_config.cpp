@@ -25,7 +25,9 @@ const DcMode *current_mode_of(const DcMonitor &m) {
 }
 
 // Logical monitors are described by the current mode of their first connector.
-Result<std::vector<DcApplyLogical>> keep_logical(const DcState &s, const std::string &skip) {
+Result<std::vector<DcApplyLogical>> keep_logical(const DcState &s, const std::string &skip,
+                                                 const std::string &override_conn = "",
+                                                 const std::string &override_mode = "") {
     std::vector<DcApplyLogical> out;
     for (const auto &lm : s.logical) {
         DcApplyLogical a;
@@ -41,7 +43,7 @@ Result<std::vector<DcApplyLogical>> keep_logical(const DcState &s, const std::st
             const DcMode *cur = mon ? current_mode_of(*mon) : nullptr;
             if (!cur)
                 return Err(ENODEV, "Mutter monitor " + c + " has no current mode");
-            a.monitors.emplace_back(c, cur->id);
+            a.monitors.emplace_back(c, c == override_conn ? override_mode : cur->id);
         }
         if (!a.monitors.empty())
             out.push_back(std::move(a));
@@ -119,6 +121,20 @@ Result<std::vector<DcApplyLogical>> build_enable_config(const DcState &s,
     return Ok(std::move(cfg));
 }
 
+Result<std::vector<DcApplyLogical>>
+build_set_mode_config(const DcState &s, const std::string &connector, uint32_t w, uint32_t h) {
+    const DcMonitor *mon = find_monitor(s, connector);
+    if (!mon)
+        return Err(ENODEV, "Mutter does not list monitor " + connector);
+    if (!state_has_logical(s, connector))
+        return Err(ENODEV, "monitor " + connector + " is not enabled in Mutter");
+    for (const auto &md : mon->modes)
+        if (md.width == w && md.height == h)
+            return keep_logical(s, "", connector, md.id);
+    return Err(ENOENT, "mode " + std::to_string(w) + "x" + std::to_string(h) +
+                           " is not offered by " + connector);
+}
+
 Result<std::vector<DcApplyLogical>> build_disable_config(const DcState &s,
                                                          const std::string &connector) {
     auto keep = keep_logical(s, connector);
@@ -134,6 +150,8 @@ namespace {
 struct GErr {
     GError *e = nullptr;
     ~GErr() { g_clear_error(&e); }
+    // ENOTCONN: transport/service failure; EIO: Mutter answered with an error (remote error).
+    int code() const { return e && g_dbus_error_is_remote_error(e) ? EIO : ENOTCONN; }
     std::string msg() const { return e && e->message ? e->message : "unknown GIO error"; }
 };
 
@@ -252,7 +270,7 @@ class MutterDisplayConfig : public IDisplayConfig {
                          G_DBUS_CALL_FLAGS_NONE, kCallTimeoutMs, nullptr, &e.e),
                      &g_variant_unref);
         if (!r)
-            return Err(EIO, "Mutter GetCurrentState: " + e.msg());
+            return Err(e.code(), "Mutter GetCurrentState: " + e.msg());
         return parse_state(r.get());
     }
 
@@ -278,7 +296,7 @@ class MutterDisplayConfig : public IDisplayConfig {
                          G_DBUS_CALL_FLAGS_NONE, kCallTimeoutMs, nullptr, &e.e),
                      &g_variant_unref);
         if (!r)
-            return Err(EIO, "Mutter ApplyMonitorsConfig: " + e.msg());
+            return Err(e.code(), "Mutter ApplyMonitorsConfig: " + e.msg());
         return Ok();
     }
 

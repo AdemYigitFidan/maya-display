@@ -516,6 +516,8 @@ struct FakeDc : maya::IDisplayConfig {
     int get_calls = 0, apply_calls = 0;
     int polls_until_listed = 0;
     bool fail_apply = false;
+    int fail_applies = 0; // reject this many applies as stale-serial, bumping the serial
+    bool dbus_down = false;
     bool dp_listed = true;
     FakeState *rs = nullptr; // on apply, make the RandR fake active/inactive
     std::vector<std::vector<DcApplyLogical>> applied;
@@ -531,6 +533,13 @@ struct FakeDc : maya::IDisplayConfig {
     }
     Result<void> apply(uint32_t serial, const std::vector<DcApplyLogical> &l) override {
         ++apply_calls;
+        if (dbus_down)
+            return maya::Err(ENOTCONN, "bus gone");
+        if (fail_applies > 0) {
+            --fail_applies;
+            ++state.serial; // Mutter changed config meanwhile
+            return maya::Err(EIO, "stale serial");
+        }
         if (fail_apply)
             return maya::Err(EIO, "apply failed");
         EXPECT_EQ(serial, state.serial);
@@ -539,8 +548,17 @@ struct FakeDc : maya::IDisplayConfig {
         for (const auto &lm : l)
             for (const auto &mm : lm.monitors)
                 has_dp |= mm.first == "DisplayPort-4";
-        if (rs)
+        if (rs) {
             rs->active = has_dp;
+            for (const auto &lm : l)
+                for (const auto &mm : lm.monitors)
+                    if (mm.first == "DisplayPort-4")
+                        for (const auto &md : state.monitors[1].modes)
+                            if (md.id == mm.second)
+                                rs->current = Mode{md.width == 2944 ? 11u : 10u,
+                                                   static_cast<uint16_t>(md.width),
+                                                   static_cast<uint16_t>(md.height), 60.0, false};
+        }
         return Ok();
     }
 };
@@ -852,4 +870,120 @@ TEST_F(VirtualOutputDc, DisableWaitsForMinimumEnabledTime) {
     uint64_t t0 = maya::now_us();
     ASSERT_TRUE(vo.value().disable().ok());
     EXPECT_GE(maya::now_us() - t0, 100'000u);
+}
+
+namespace {
+void mutter_has_dp(FakeDc &dc) {
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    dc.state.logical.push_back(lm);
+    dc.state.monitors[1].modes[1].current = true;
+}
+} // namespace
+
+TEST_F(VirtualOutputDc, DisableRetriesStaleSerialAndNeverTouchesRandr) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    mutter_has_dp(*dc);
+    int applies0 = dc->apply_calls;
+    dc->fail_applies = 1;
+    ASSERT_TRUE(vo.value().disable().ok());
+    EXPECT_EQ(dc->apply_calls - applies0, 2);
+    EXPECT_TRUE(st.log.empty()) << "RandR must not be used while D-Bus is healthy";
+    EXPECT_EQ(trim(read_file(status)), "off");
+}
+
+TEST_F(VirtualOutputDc, DisableDoesNotFallBackToRandrOnRejectedApply) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    mutter_has_dp(*dc);
+    dc->fail_apply = true;
+    ASSERT_TRUE(vo.value().disable().ok()); // logs ERROR, continues to sysfs off
+    EXPECT_TRUE(st.log.empty());
+    EXPECT_EQ(trim(read_file(status)), "off");
+}
+
+TEST_F(VirtualOutputDc, DisableFallsBackToRandrOnlyWhenDbusIsDown) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    mutter_has_dp(*dc);
+    dc->dbus_down = true;
+    ASSERT_TRUE(vo.value().disable().ok());
+    ASSERT_EQ(st.log.size(), 1u);
+    EXPECT_EQ(st.log[0], "disable:DisplayPort-4");
+}
+
+TEST_F(VirtualOutputDc, SetModeUsesMutterWithSameLayoutAndRetries) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    mutter_has_dp(*dc);
+    st.dp_modes = {m(10, 1024, 768), m(11, 2944, 1840, true)};
+    st.current = m(11, 2944, 1840, true);
+    dc->fail_applies = 1;
+    int a0 = dc->apply_calls;
+    auto r = vo.value().set_mode(1024, 768);
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    EXPECT_EQ(dc->apply_calls - a0, 2);
+    const auto &cfg = dc->applied.back();
+    ASSERT_EQ(cfg.size(), 2u); // layout kept: eDP + DisplayPort-4
+    EXPECT_EQ(cfg[0].monitors[0].second, "1920x1080@144.001");
+    EXPECT_EQ(cfg[1].monitors[0].second, "1024x768@60.000");
+    EXPECT_TRUE(st.log.empty());
+    EXPECT_EQ(vo.value().current_mode().value().width, 1024);
+    EXPECT_FALSE(vo.value().set_mode(640, 480).ok()); // not offered
+}
+
+TEST_F(VirtualOutput, SetModeFallsBackToRandrWithoutDbus) {
+    st.connected = st.active = true;
+    st.dp_modes = {m(10, 640, 480), m(11, 2944, 1840, true)};
+    st.current = m(11, 2944, 1840, true);
+    auto vo = make();
+    ASSERT_TRUE(vo.ok());
+    // The fake RandR does not model mode switches; the call must reach enable_output.
+    auto r = vo.value().set_mode(640, 480);
+    ASSERT_EQ(st.log.size(), 1u);
+    EXPECT_EQ(st.log[0], "enable:DisplayPort-4:10:1920:0");
+    (void)r;
+}
+
+TEST(MutterConfig, SetModeConfigKeepsLayout) {
+    DcState s = edp_only_state();
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    s.logical.push_back(lm);
+    s.monitors[1].modes[1].current = true;
+    auto r = maya::build_set_mode_config(s, "DisplayPort-4", 1024, 768);
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    ASSERT_EQ(r.value().size(), 2u);
+    EXPECT_EQ(r.value()[0].monitors[0].second, "1920x1080@144.001");
+    EXPECT_EQ(r.value()[1].x, 1920);
+    EXPECT_EQ(r.value()[1].monitors[0].second, "1024x768@60.000");
+    EXPECT_EQ(maya::build_set_mode_config(s, "DisplayPort-4", 5, 5).error().code, ENOENT);
+    EXPECT_FALSE(maya::build_set_mode_config(edp_only_state(), "DisplayPort-4", 1024, 768).ok());
+}
+
+TEST_F(VirtualOutputDc, FailedEnableRollsTheOutputBack) {
+    auto vo = make_dc(30ms);
+    ASSERT_TRUE(vo.ok());
+    dc->dp_listed = false; // Mutter never lists it
+    auto r = vo.value().enable();
+    ASSERT_FALSE(r.ok());
+    EXPECT_EQ(r.error().code, ETIMEDOUT);
+    EXPECT_EQ(trim(read_file(status)).substr(0, 3), "off") << "output left on after failed enable";
+}
+
+TEST_F(VirtualOutputDc, RollbackDisableWaitsMinimumEnabledTimeEvenWhenNotActive) {
+    auto vo = make_dc(20ms, 0ms, 150ms);
+    ASSERT_TRUE(vo.ok());
+    dc->dp_listed = false; // enable fails after the connect timeout; the CRTC never became active
+    uint64_t t0 = maya::now_us();
+    EXPECT_FALSE(vo.value().enable().ok());
+    EXPECT_GE(maya::now_us() - t0, 140'000u) << "rollback must respect the touch stamp";
+    EXPECT_EQ(trim(read_file(status)).substr(0, 3), "off");
 }

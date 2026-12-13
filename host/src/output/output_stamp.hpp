@@ -22,6 +22,7 @@ std::optional<uint64_t> read_stamp(const std::string &dir, const std::string &na
                                    uint64_t now_us);
 
 inline constexpr const char *kStampLastDisable = "output-last-disable";
-inline constexpr const char *kStampLastEnable = "output-last-enable";
+inline constexpr const char *kStampLastEnable = "output-last-enable"; // CRTC became active
+inline constexpr const char *kStampLastTouch = "output-last-touch";   // sysfs `on` written
 
 } // namespace maya

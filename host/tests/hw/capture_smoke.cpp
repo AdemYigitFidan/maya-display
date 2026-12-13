@@ -90,7 +90,7 @@ int run(int idle_s, int scroll_s) {
     Rect rect{};
     {
         auto randr = make_xcb_randr(env->req.c);
-        auto outs = randr->list_outputs();
+        auto outs = randr->list_outputs_current();
         if (outs.ok())
             for (const auto &o : outs.value())
                 if (o.name == env->out->randr_name() && o.connected && o.crtc_active)

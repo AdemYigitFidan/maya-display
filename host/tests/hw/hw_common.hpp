@@ -133,7 +133,7 @@ struct Env {
         const std::string name = out->randr_name();
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         for (;;) {
-            if (auto outs = randr->list_outputs(); outs.ok())
+            if (auto outs = randr->list_outputs_current(); outs.ok())
                 for (const auto &o : outs.value())
                     if (o.name == name && o.connected && o.crtc_active && o.current_mode)
                         return true;
@@ -145,7 +145,7 @@ struct Env {
 
     // KMS path (needs an ACTIVE crtc): call only after enable().
     Result<void> resolve_path() {
-        auto p = drm->resolve(connector_name());
+        auto p = drm->resolve_current(connector_name());
         if (!p.ok())
             return p.error();
         path = p.value();

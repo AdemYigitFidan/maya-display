@@ -40,30 +40,17 @@ class HwStream : public ::testing::Test {
         cfg.connector = hw::connector_name();
     }
 
-    // Switches the enabled output to w x h via RandR (no-op when already there).
+    // Switches the enabled output to w x h through VirtualOutput (Mutter ApplyMonitorsConfig).
     Result<void> switch_mode(uint32_t w, uint32_t h) {
         auto cur = env->out->current_mode();
         if (cur.ok() && cur.value().width == w && cur.value().height == h)
             return Ok();
-        auto randr = make_xcb_randr(env->req.c);
-        auto outs = randr->list_outputs();
-        if (!outs.ok())
-            return outs.error();
-        for (const auto &o : outs.value()) {
-            if (o.name != env->out->randr_name() || !o.connected)
-                continue;
-            for (const auto &m : o.modes) {
-                if (m.width != w || m.height != h)
-                    continue;
-                if (auto r = randr->enable_output(o.name, m.id, o.x, o.y); !r.ok())
-                    return r.error();
-                if (auto t = env->out->set_tearfree(true); !t.ok())
-                    return t.error();
-                std::this_thread::sleep_for(1500ms);
-                return Ok();
-            }
-        }
-        return Err(ENOENT, "mode not offered");
+        if (auto r = env->out->set_mode(w, h); !r.ok())
+            return r;
+        if (auto t = env->out->set_tearfree(true); !t.ok())
+            return t.error();
+        std::this_thread::sleep_for(1500ms);
+        return Ok();
     }
 
     StreamEnv stream_env() {
