@@ -35,11 +35,18 @@ class RestartPolicy {
     static constexpr uint64_t kGapUs = 500'000;
     static constexpr uint64_t kStableUs = 10'000'000;
 
-    void on_started(uint64_t now_us) { started_us_ = now_us; }
+    // A successful (re)start arms the stable-run reset for the next death.
+    void on_started(uint64_t now_us) {
+        started_us_ = now_us;
+        armed_ = true;
+    }
     // Time at which the next rebuild should run, or nullopt when the budget is spent.
     std::optional<uint64_t> on_death(uint64_t now_us) {
-        if (now_us - started_us_ >= kStableUs)
+        // The reset applies once per started run: a failed rebuild consumes budget and must not
+        // re-trigger it, or a daemon whose rebuilds always fail would retry forever.
+        if (armed_ && now_us - started_us_ >= kStableUs)
             attempts_ = 0;
+        armed_ = false;
         if (attempts_ >= kMaxAttempts)
             return std::nullopt;
         ++attempts_;
@@ -50,6 +57,7 @@ class RestartPolicy {
   private:
     int attempts_ = 0;
     uint64_t started_us_ = 0;
+    bool armed_ = false;
 };
 
 // An event tagged with the connection generation and the stream id inside that connection; a

@@ -110,6 +110,38 @@ TEST(RestartPolicy, StableRunRefillsBudget) {
     EXPECT_EQ(p.attempts(), 1);
 }
 
+TEST(RestartPolicy, LongRunThenFailingRebuildsGiveUp) {
+    RestartPolicy p;
+    p.on_started(0);
+    const uint64_t t = RestartPolicy::kStableUs + 1000;
+    EXPECT_TRUE(p.on_death(t).has_value());              // run was stable: budget reset, attempt 1
+    EXPECT_TRUE(p.on_death(t + 600'000).has_value());    // rebuild failed
+    EXPECT_TRUE(p.on_death(t + 1'200'000).has_value());  // rebuild failed
+    EXPECT_FALSE(p.on_death(t + 1'800'000).has_value()); // 4th: give up
+}
+
+TEST(RestartPolicy, ShortRunKeepsCounting) {
+    RestartPolicy p;
+    p.on_started(0);
+    EXPECT_TRUE(p.on_death(1000).has_value());
+    p.on_started(2000);
+    EXPECT_TRUE(p.on_death(3000).has_value());
+    p.on_started(4000);
+    EXPECT_TRUE(p.on_death(5000).has_value());
+    p.on_started(6000);
+    EXPECT_FALSE(p.on_death(7000).has_value());
+}
+
+TEST(RestartPolicy, StableDeathRebuildStableDeathResetsOnce) {
+    RestartPolicy p;
+    p.on_started(0);
+    const uint64_t s = RestartPolicy::kStableUs;
+    EXPECT_TRUE(p.on_death(s).has_value());
+    p.on_started(s + 500'000);
+    EXPECT_TRUE(p.on_death(2 * s + 500'000).has_value()); // stable again: reset
+    EXPECT_EQ(p.attempts(), 1);
+}
+
 TEST(SessionEvents, StaleGenerationOrStreamIgnored) {
     EXPECT_TRUE(is_current(3, 2, 3, 2));
     EXPECT_FALSE(is_current(2, 2, 3, 2)); // old connection
