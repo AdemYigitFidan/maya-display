@@ -426,6 +426,11 @@ TEST(HwClockBoost, SysfsReleaseRestoresAuto) {
     ASSERT_TRUE(dev.ok()) << dev.error().message;
     const std::string dir = dev.value().sysfs_card_path() + "/device";
     auto b = ClockBoost::acquire_sysfs(dir);
+    if (!b.ok() && b.error().code == EACCES) {
+        GTEST_SKIP() << "power_dpm_force_performance_level not writable (EACCES); the sysfs DPM "
+                        "path is unused per K-08 and the udev DPM rule is intentionally not "
+                        "installed";
+    }
     ASSERT_TRUE(b.ok()) << b.error().message << "\n" << kBoostHint;
     EXPECT_EQ(slurp_trim(dir + "/power_dpm_force_performance_level"), "manual");
     const std::string table = slurp_trim(dir + "/pp_dpm_vclk");

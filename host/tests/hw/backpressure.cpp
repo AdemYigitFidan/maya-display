@@ -1,8 +1,11 @@
-// Backpressure: three 30 s hostd+testrecv segments (no throttle / 5 MB/s / 1 MB/s receiver) with
-// 'Activity scroll'. K-14: no encoded frame is ever rejected, fps drops, latency does not grow.
-// Needs the virtual output, drm.edid_firmware and a static desktop.
+// Backpressure: three 30 s hostd+testrecv segments (no throttle / 1.25x / 0.25x the segment-A byte
+// rate) with 'Activity scroll'. The throttles derive from the measured A rate because the scroll
+// load is light (~120 KB/s) and fixed MB/s limits never bind. K-14: no encoded frame is ever
+// rejected, fps drops, latency does not grow. Needs the virtual output, drm.edid_firmware and a
+// static desktop.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -25,6 +28,7 @@ struct SegmentSpec {
 
 struct SegmentResult {
     long long hostd_frames = 0;
+    double rate_bps = 0;
     long long recv_p99 = 0;
     long long first_third_p99 = 0, last_third_p99 = 0;
 };
@@ -32,7 +36,8 @@ struct SegmentResult {
 constexpr int kSegmentS = 30;
 
 TEST(Backpressure, ThreeThrottleSegments) {
-    const SegmentSpec specs[3] = {{"A", 0, 262144}, {"B", 5000000, 65536}, {"C", 1000000, 65536}};
+    SegmentSpec specs[3] = {{"A", 0, 262144}, {"B", 0, 65536}, {"C", 0, 65536}};
+    constexpr double kMinActiveBps = 32.0 * 1024, kMinThrottleBps = 16.0 * 1024;
 
     auto envr = hw::open_all();
     ASSERT_TRUE(envr.ok()) << envr.error().message;
@@ -44,6 +49,15 @@ TEST(Backpressure, ThreeThrottleSegments) {
     for (int i = 0; i < 3; ++i) {
         const SegmentSpec &sp = specs[i];
         SCOPED_TRACE(std::string("segment ") + sp.name);
+        if (i > 0) {
+            ASSERT_GT(res[0].rate_bps, 0.0);
+            const double mult = i == 1 ? 1.25 : 0.25;
+            specs[i].throttle_bps =
+                static_cast<uint64_t>(std::max(kMinThrottleBps, mult * res[0].rate_bps));
+            std::printf("segment %s throttle: %llu B/s (%.2f x A rate %.0f B/s)\n", sp.name,
+                        static_cast<unsigned long long>(specs[i].throttle_bps), mult,
+                        res[0].rate_bps);
+        }
         // hostd + testrecv first; the scroll activity starts only once the virtual output is
         // enabled (an earlier xterm would land on eDP). Children die before the activity stops.
         hw::Activity activity;
@@ -99,6 +113,12 @@ TEST(Backpressure, ThreeThrottleSegments) {
         const size_t third = lat.size() / 3;
         res[i].hostd_frames = hs.frames;
         res[i].recv_p99 = rs.p99;
+        res[i].rate_bps = static_cast<double>(rs.bytes) / kSegmentS;
+        if (i == 0) {
+            ASSERT_GE(res[0].rate_bps, kMinActiveBps)
+                << "activity too light: segment A rate " << res[0].rate_bps
+                << " B/s < 32 KiB/s, throttles would not be meaningful";
+        }
         // Skip the first 2 s (startup IDR / warm-up) of the first-third baseline.
         size_t skip = 0;
         while (skip < third && lat[skip].t_us < lat[0].t_us + 2000000)
