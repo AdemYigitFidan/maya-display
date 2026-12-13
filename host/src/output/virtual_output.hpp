@@ -1,15 +1,19 @@
 #pragma once
 #include <xcb/xcb.h>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "config.hpp"
 #include "drm_device.hpp"
+#include "mutter_display_config.hpp"
 #include "randr.hpp"
 #include "result.hpp"
 
@@ -18,10 +22,27 @@ namespace maya {
 // "DP-5" -> "DisplayPort-4" (amdgpu X11 naming); "" when it cannot be mapped.
 std::string randr_name_for(std::string_view drm_name);
 
+// Minimum gap between a disable() and the next enable(). On 2026-12-12 rapid repeated toggling of
+// the forced output (no cooldown) made GNOME Shell assert in its logical-monitor bookkeeping and
+// left a black screen; a single disable only logs 3 harmless assertions (spikes D-G,
+// docs/olcumler/ekler/s08/characterize/). 5 s lets Mutter finish removing the monitor.
+inline constexpr std::chrono::milliseconds kReenableCooldown{5000};
+
+// Microseconds enable() still has to wait; 0 when no disable happened or the gap has passed.
+// Pure, so the arithmetic is unit-testable with an injected clock.
+uint64_t cooldown_remaining_us(std::optional<uint64_t> last_disable_us, uint64_t now_us,
+                               uint64_t gap_us);
+
 struct VirtualOutputDeps {
     std::string connector, status_path;
     std::unique_ptr<IRandr> randr;
+    // Mutter D-Bus client. null = RandR fallback mode (non-GNOME session; also the unit-test
+    // default).
+    std::unique_ptr<IDisplayConfig> display_config;
+    uint32_t wanted_width = 0, wanted_height = 0; // 0 = preferred mode
     std::chrono::milliseconds poll_interval{100}, connect_timeout{3000}, mutter_grace{1500};
+    std::chrono::milliseconds activate_timeout{3000}; // CRTC active after Mutter apply / RandR off
+    std::chrono::milliseconds cooldown = kReenableCooldown;
 };
 
 class VirtualOutput {
@@ -35,7 +56,8 @@ class VirtualOutput {
     VirtualOutput &operator=(const VirtualOutput &) = delete;
     ~VirtualOutput();
 
-    Result<void> enable();
+    // `stop` (optional) aborts the cooldown / polling waits with ECANCELED.
+    Result<void> enable(const std::atomic<bool> *stop = nullptr);
     Result<void> disable();
     bool connected() const; // reads sysfs status
     Result<std::vector<Mode>> modes();

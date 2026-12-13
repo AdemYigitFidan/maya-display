@@ -1,6 +1,6 @@
 # Hardware tests (label "hw"): excluded from the default test presets; run with
 # `ctest --preset debug-hw`.
-# The ctest TIMEOUT (180 s) is above every internal wait so internal timeouts fire first;
+# The ctest TIMEOUT (300 s for maya_hw_tests: EnableDisableFiveCycles pays the 5 s re-enable cooldown, 180 s elsewhere) is above every internal wait so internal timeouts fire first;
 # a ctest timeout / Ctrl-C / ASan abort kills the process without destructors and can strand
 # the virtual output ON. Recovery (use the AMD card's connector, e.g. DP-5 = DisplayPort-4):
 #   xrandr --output DisplayPort-4 --off
@@ -26,7 +26,7 @@ target_compile_definitions(maya_hw_tests PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
 target_link_libraries(maya_hw_tests PRIVATE maya_tools_common maya_transport maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
 gtest_discover_tests(maya_hw_tests DISCOVERY_MODE PRE_TEST
-    PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOCK virtual_output
+    PROPERTIES LABELS hw TIMEOUT 300 RESOURCE_LOCK virtual_output
                     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 
 add_test(NAME capture_smoke COMMAND maya_capture_smoke --idle-seconds 10 --scroll-seconds 10)

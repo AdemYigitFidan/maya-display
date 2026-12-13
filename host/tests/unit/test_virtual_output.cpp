@@ -2,9 +2,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <mutex>
@@ -63,18 +65,28 @@ struct FakeState {
     std::string status_at_disable;
     std::vector<std::pair<std::string, std::string>> props;
     std::string changed_name = "DisplayPort-4";
-    int list_calls = 0;
+    int list_calls = 0, probe_calls = 0, current_calls = 0;
 };
 
 struct FakeRandr : IRandr {
     explicit FakeRandr(FakeState &s) : s_(s) {}
     Result<std::vector<OutputInfo>> list_outputs() override {
+        ++s_.probe_calls;
+        return snapshot();
+    }
+    Result<std::vector<OutputInfo>> list_outputs_current() override {
+        ++s_.current_calls;
+        return snapshot();
+    }
+    Result<std::vector<OutputInfo>> snapshot() {
         ++s_.list_calls;
+        // sysfs-like: write(2) at offset 0 without O_TRUNC leaves a stale tail ("onf"), so match
+        // on the prefix like the real kernel attribute does.
         std::string st = trim(read_file(s_.status_path));
-        if (st == "off") {
+        if (st.rfind("off", 0) == 0) {
             s_.connected = false;
             s_.active = false;
-        } else if (st == "on" && !s_.connected) {
+        } else if (st.rfind("on", 0) == 0 && !s_.connected) {
             if (s_.queries_until_connected-- <= 0) {
                 s_.connected = true;
                 if (s_.mutter_configures)
@@ -140,6 +152,7 @@ struct VirtualOutput : ::testing::Test {
         d.poll_interval = 1ms;
         d.connect_timeout = conn;
         d.mutter_grace = grace;
+        d.cooldown = 0ms;
         return Vo::create(std::move(d));
     }
 };
@@ -456,4 +469,318 @@ TEST(RandrEventWorker, CoalescesBurst) {
     std::lock_guard<std::mutex> lk(mu);
     ASSERT_GE(seen.size(), 1u);
     EXPECT_EQ(seen.back().width, 1472);
+}
+
+// ---- Mutter DisplayConfig lifecycle (S08 Task 11b) ----
+
+namespace {
+
+using maya::DcApplyLogical;
+using maya::DcLogical;
+using maya::DcMode;
+using maya::DcMonitor;
+using maya::DcState;
+
+DcMode dmode(const char *id, uint32_t w, uint32_t h, bool cur = false, bool pref = false) {
+    DcMode d;
+    d.id = id;
+    d.width = w;
+    d.height = h;
+    d.refresh = 60;
+    d.current = cur;
+    d.preferred = pref;
+    return d;
+}
+
+// eDP-1 1920x1080@144 enabled at 0,0 (primary); DisplayPort-4 listed but not in a logical monitor.
+DcState edp_only_state() {
+    DcState s;
+    s.serial = 7;
+    s.monitors.push_back(DcMonitor{"eDP-1",
+                                   {dmode("1920x1080@144.001", 1920, 1080, true, true),
+                                    dmode("1920x1080@60.000", 1920, 1080)}});
+    s.monitors.push_back(DcMonitor{
+        "DisplayPort-4",
+        {dmode("1024x768@60.000", 1024, 768), dmode("2944x1840@59.949", 2944, 1840, false, true)}});
+    DcLogical lm;
+    lm.primary = true;
+    lm.connectors = {"eDP-1"};
+    s.logical.push_back(lm);
+    return s;
+}
+
+struct FakeDc : maya::IDisplayConfig {
+    DcState state;
+    int get_calls = 0, apply_calls = 0;
+    int polls_until_listed = 0;
+    bool fail_apply = false;
+    bool dp_listed = true;
+    FakeState *rs = nullptr; // on apply, make the RandR fake active/inactive
+    std::vector<std::vector<DcApplyLogical>> applied;
+    Result<DcState> get_current_state() override {
+        ++get_calls;
+        DcState s = state;
+        if (!dp_listed || get_calls <= polls_until_listed)
+            s.monitors.erase(
+                std::remove_if(s.monitors.begin(), s.monitors.end(),
+                               [](const DcMonitor &m) { return m.connector == "DisplayPort-4"; }),
+                s.monitors.end());
+        return Ok(std::move(s));
+    }
+    Result<void> apply(uint32_t serial, const std::vector<DcApplyLogical> &l) override {
+        ++apply_calls;
+        if (fail_apply)
+            return maya::Err(EIO, "apply failed");
+        EXPECT_EQ(serial, state.serial);
+        applied.push_back(l);
+        bool has_dp = false;
+        for (const auto &lm : l)
+            for (const auto &mm : lm.monitors)
+                has_dp |= mm.first == "DisplayPort-4";
+        if (rs)
+            rs->active = has_dp;
+        return Ok();
+    }
+};
+
+} // namespace
+
+TEST(MutterConfig, EnableConfigKeepsEdpAndAddsRightOfIt) {
+    auto r = maya::build_enable_config(edp_only_state(), "DisplayPort-4", 2944, 1840);
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    ASSERT_EQ(r.value().size(), 2u);
+    const auto &edp = r.value()[0];
+    EXPECT_EQ(edp.x, 0);
+    EXPECT_TRUE(edp.primary);
+    ASSERT_EQ(edp.monitors.size(), 1u);
+    EXPECT_EQ(edp.monitors[0].first, "eDP-1");
+    EXPECT_EQ(edp.monitors[0].second, "1920x1080@144.001"); // current mode kept
+    const auto &dp = r.value()[1];
+    EXPECT_EQ(dp.x, 1920);
+    EXPECT_EQ(dp.y, 0);
+    EXPECT_FALSE(dp.primary);
+    EXPECT_EQ(dp.scale, 1.0);
+    ASSERT_EQ(dp.monitors.size(), 1u);
+    EXPECT_EQ(dp.monitors[0].second, "2944x1840@59.949");
+}
+
+TEST(MutterConfig, EnableConfigFallsBackToPreferredAndUsesGlobalScaleAndRightmostEdge) {
+    DcState s = edp_only_state();
+    s.logical[0].scale = 2.0; // 1920x1080 at scale 2 -> 960 logical px wide
+    auto r = maya::build_enable_config(s, "DisplayPort-4", 800, 600); // no such mode
+    ASSERT_TRUE(r.ok());
+    EXPECT_EQ(r.value()[1].x, 960);
+    EXPECT_EQ(r.value()[1].scale, 2.0);
+    EXPECT_EQ(r.value()[1].monitors[0].second, "2944x1840@59.949"); // preferred
+    // wanted == 0 -> preferred as well; a non-preferred wanted mode is honoured.
+    auto r2 = maya::build_enable_config(s, "DisplayPort-4", 1024, 768);
+    ASSERT_TRUE(r2.ok());
+    EXPECT_EQ(r2.value()[1].monitors[0].second, "1024x768@60.000");
+}
+
+TEST(MutterConfig, EnableConfigErrors) {
+    EXPECT_FALSE(maya::build_enable_config(edp_only_state(), "DisplayPort-9", 0, 0).ok());
+    DcState none = edp_only_state();
+    none.logical.clear();
+    EXPECT_FALSE(maya::build_enable_config(none, "DisplayPort-4", 0, 0).ok());
+}
+
+TEST(MutterConfig, DisableConfigDropsConnectorAndKeepsTheRest) {
+    DcState s = edp_only_state();
+    s.monitors[1].modes[1].current = true;
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    s.logical.push_back(lm);
+    auto r = maya::build_disable_config(s, "DisplayPort-4");
+    ASSERT_TRUE(r.ok());
+    ASSERT_EQ(r.value().size(), 1u);
+    EXPECT_EQ(r.value()[0].monitors[0].first, "eDP-1");
+    EXPECT_TRUE(r.value()[0].primary);
+    DcState only_dp = s;
+    only_dp.logical.erase(only_dp.logical.begin());
+    EXPECT_FALSE(maya::build_disable_config(only_dp, "DisplayPort-4").ok());
+}
+
+TEST(MutterConfig, StateQueries) {
+    DcState s = edp_only_state();
+    EXPECT_TRUE(maya::state_has_monitor(s, "DisplayPort-4"));
+    EXPECT_FALSE(maya::state_has_logical(s, "DisplayPort-4"));
+    EXPECT_TRUE(maya::state_has_logical(s, "eDP-1"));
+}
+
+TEST(Cooldown, RemainingArithmetic) {
+    using maya::cooldown_remaining_us;
+    EXPECT_EQ(cooldown_remaining_us(std::nullopt, 1000, 5'000'000), 0u);
+    EXPECT_EQ(cooldown_remaining_us(100, 100, 5'000'000), 5'000'000u);
+    EXPECT_EQ(cooldown_remaining_us(100, 2'000'100, 5'000'000), 3'000'000u);
+    EXPECT_EQ(cooldown_remaining_us(100, 5'000'100, 5'000'000), 0u);
+    EXPECT_EQ(cooldown_remaining_us(100, 9'000'000, 5'000'000), 0u);
+    EXPECT_EQ(cooldown_remaining_us(5000, 100, 5'000'000), 5'000'000u); // clock went backwards
+    EXPECT_EQ(maya::kReenableCooldown, 5000ms);
+}
+
+struct VirtualOutputDc : VirtualOutput {
+    FakeDc *dc = nullptr;
+    Result<Vo> make_dc(std::chrono::milliseconds conn = 200ms,
+                       std::chrono::milliseconds cool = 0ms) {
+        VirtualOutputDeps d;
+        d.connector = "DP-5";
+        d.status_path = status;
+        d.randr = std::make_unique<FakeRandr>(st);
+        auto f = std::make_unique<FakeDc>();
+        f->state = edp_only_state();
+        f->rs = &st;
+        dc = f.get();
+        d.display_config = std::move(f);
+        d.poll_interval = 1ms;
+        d.connect_timeout = conn;
+        d.activate_timeout = 50ms;
+        d.cooldown = cool;
+        d.wanted_width = 2944;
+        d.wanted_height = 1840;
+        return Vo::create(std::move(d));
+    }
+};
+
+TEST_F(VirtualOutputDc, EnableProbesOnceAndAppliesMutterConfig) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    dc->polls_until_listed = 3;
+    int p0 = st.probe_calls;
+    auto r = vo.value().enable();
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    EXPECT_EQ(trim(read_file(status)), "on");
+    EXPECT_EQ(st.probe_calls - p0, 1) << "exactly one probing list_outputs per enable";
+    EXPECT_GE(dc->get_calls, 4);
+    ASSERT_EQ(dc->apply_calls, 1);
+    EXPECT_TRUE(st.log.empty()) << "RandR SetCrtcConfig must not be used with Mutter";
+    EXPECT_EQ(dc->applied[0].back().x, 1920);
+}
+
+TEST_F(VirtualOutputDc, EnableAcceptsMutterAutoEnable) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    dc->state.logical.push_back(lm);
+    st.mutter_configures = true;
+    ASSERT_TRUE(vo.value().enable().ok());
+    EXPECT_EQ(dc->apply_calls, 0);
+}
+
+TEST_F(VirtualOutputDc, EnableTimesOutWhenMutterNeverListsIt) {
+    auto vo = make_dc(20ms);
+    ASSERT_TRUE(vo.ok());
+    dc->dp_listed = false;
+    auto r = vo.value().enable();
+    ASSERT_FALSE(r.ok());
+    EXPECT_EQ(r.error().code, ETIMEDOUT);
+}
+
+TEST_F(VirtualOutputDc, EnableReportsApplyFailure) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    dc->fail_apply = true;
+    EXPECT_FALSE(vo.value().enable().ok());
+    EXPECT_EQ(dc->apply_calls, 3); // re-read + retry
+}
+
+TEST_F(VirtualOutputDc, PollingNeverProbes) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    int p0 = st.probe_calls;
+    for (int i = 0; i < 20; ++i) {
+        ASSERT_TRUE(vo.value().current_mode().ok());
+        ASSERT_TRUE(vo.value().modes().ok());
+    }
+    EXPECT_EQ(st.probe_calls, p0);
+}
+
+TEST_F(VirtualOutputDc, DisableUsesMutterThenSysfsOffThenOneProbe) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    // Mutter now has it enabled.
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    dc->state.logical.push_back(lm);
+    dc->state.monitors[1].modes[1].current = true;
+    int p0 = st.probe_calls;
+    ASSERT_TRUE(vo.value().disable().ok());
+    EXPECT_EQ(dc->apply_calls, 2);
+    EXPECT_EQ(dc->applied.back().size(), 1u);
+    EXPECT_TRUE(st.log.empty()) << "no RandR off when Mutter handled it";
+    EXPECT_EQ(trim(read_file(status)), "off");
+    EXPECT_EQ(st.probe_calls - p0, 1);
+}
+
+TEST_F(VirtualOutputDc, EnableWaitsForCooldownAfterDisable) {
+    auto vo = make_dc(200ms, 150ms);
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    dc->state.logical.push_back(lm);
+    dc->state.monitors[1].modes[1].current = true;
+    ASSERT_TRUE(vo.value().disable().ok());
+    dc->state.logical.pop_back();
+    uint64_t t0 = maya::now_us();
+    auto r = vo.value().enable();
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    EXPECT_GE(maya::now_us() - t0, 140'000u);
+}
+
+TEST_F(VirtualOutputDc, CooldownIsStopAware) {
+    auto vo = make_dc(200ms, 5000ms);
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    DcLogical lm;
+    lm.x = 1920;
+    lm.connectors = {"DisplayPort-4"};
+    dc->state.logical.push_back(lm);
+    dc->state.monitors[1].modes[1].current = true;
+    ASSERT_TRUE(vo.value().disable().ok());
+    std::atomic<bool> stop{true};
+    uint64_t t0 = maya::now_us();
+    auto r = vo.value().enable(&stop);
+    ASSERT_FALSE(r.ok());
+    EXPECT_EQ(r.error().code, ECANCELED);
+    EXPECT_LT(maya::now_us() - t0, 500'000u);
+}
+
+TEST_F(VirtualOutput, FallbackEnableProbesExactlyOnce) {
+    st.mutter_configures = true;
+    st.queries_until_connected = 3;
+    auto vo = make();
+    ASSERT_TRUE(vo.ok());
+    int p0 = st.probe_calls;
+    ASSERT_TRUE(vo.value().enable().ok());
+    EXPECT_EQ(st.probe_calls - p0, 1);
+}
+
+// Manual smoke of the GVariant parsing on a real GNOME session: read-only GetCurrentState.
+TEST(MutterConfigSmoke, GetCurrentStateParses) {
+    const char *e = std::getenv("MAYA_DBUS_SMOKE");
+    if (!e || std::string(e) != "1")
+        GTEST_SKIP() << "set MAYA_DBUS_SMOKE=1 to query the live Mutter (read-only)";
+    auto dc = maya::make_mutter_display_config();
+    ASSERT_TRUE(dc.ok()) << dc.error().message;
+    auto st = dc.value()->get_current_state();
+    ASSERT_TRUE(st.ok()) << st.error().message;
+    for (const auto &m : st.value().monitors) {
+        std::fprintf(stderr, "monitor %s: %zu modes\n", m.connector.c_str(), m.modes.size());
+        for (const auto &md : m.modes)
+            if (md.current || md.preferred)
+                std::fprintf(stderr, "  %s %ux%u cur=%d pref=%d\n", md.id.c_str(), md.width,
+                             md.height, md.current, md.preferred);
+    }
+    for (const auto &lm : st.value().logical)
+        std::fprintf(stderr, "logical +%d+%d scale=%.2f primary=%d connectors=%zu\n", lm.x, lm.y,
+                     lm.scale, lm.primary, lm.connectors.size());
+    EXPECT_FALSE(st.value().monitors.empty());
 }

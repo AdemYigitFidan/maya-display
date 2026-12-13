@@ -499,7 +499,7 @@ bool Session::wait_vblank_live(uint64_t timeout_us) {
         }
         ++steps;
         auto mode = hw.out->current_mode();
-        auto path = hw.drm->resolve(opts_.cfg.connector);
+        auto path = hw.drm->resolve_current(opts_.cfg.connector);
         if (!mode.ok() || !path.ok()) {
             settle.reset();
             ::usleep(20'000);
@@ -545,7 +545,7 @@ bool Session::start_stream() {
     Conn &c = *conn_;
     Hw &hw = *hw_;
     hw.gov->on_state_change(PacerState::Active); // eager clock-boost acquire
-    if (auto r = hw.out->enable(); !r.ok()) {
+    if (auto r = hw.out->enable(stop_flag_); !r.ok()) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, ("enable: " + r.error().message).c_str());
         return false;
     }

@@ -15,7 +15,7 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../protocol ${CMAKE_BINARY_DIR}/pro
 
 # --- System libraries: located only, not linked yet ---
 find_package(PkgConfig REQUIRED)
-foreach(mod libdrm libva libva-drm libdrm_amdgpu xcb xcb-randr xcb-xfixes xcb-damage xcb-xinput libudev)
+foreach(mod libdrm libva libva-drm libdrm_amdgpu xcb xcb-randr xcb-xfixes xcb-damage xcb-xinput libudev gio-2.0)
     string(MAKE_C_IDENTIFIER "${mod}" _id)
     pkg_check_modules(MAYA_${_id} REQUIRED IMPORTED_TARGET ${mod})
     message(STATUS "Found ${mod} ${MAYA_${_id}_VERSION}")
@@ -53,6 +53,7 @@ target_include_directories(maya_hw PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/clock)
 target_link_libraries(maya_hw
     PUBLIC maya_core PkgConfig::MAYA_xcb PkgConfig::MAYA_xcb_randr PkgConfig::MAYA_xcb_damage
+         PkgConfig::MAYA_gio_2_0
     PRIVATE maya_warnings)
 
 # --- Encode library (VA-API context, caps, encoder) ---
