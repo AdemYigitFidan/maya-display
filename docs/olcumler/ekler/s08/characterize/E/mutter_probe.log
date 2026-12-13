@@ -1,0 +1,11 @@
+       2 ms  status=on written
+    2024 ms  one xrandr re-probe done
+    2346 ms  Mutter lists DisplayPort-4: 4 modes, serial 13
+    2347 ms  Mutter enabled it by itself (logical monitor present)
+    3348 ms  dpms=On enabled=enabled
+    4849 ms  dpms=On enabled=enabled
+   10353 ms  dpms=On enabled=enabled
+   10407 ms  ApplyMonitorsConfig: eDP only
+   13408 ms  status=off written
+   13428 ms  one xrandr re-probe done (after off)
+   15429 ms  first live vblank at probe t=2105 ms (probe started at ~0)

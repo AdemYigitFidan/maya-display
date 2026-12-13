@@ -147,7 +147,22 @@ Hedef KPI'lar Bölüm 5'te.
   - Alternatif: GRUB drop-in ile `drm.edid_firmware=` + initramfs hook.
   - Kesin seçim S11'de yapılır, paketleme S14'te.
 - **Aç:** `echo on > /sys/class/drm/cardX-DP-5/status`. Kart numarası sabit yazılmaz; `maya-hostd` AMD kartını vendor `0x1002` ile bulur.
-- **Kapat:** önce RandR `--off`, sonra `echo off > …/status`. **`detect` KULLANILMAZ:** amdgpu emüle sink'i tuttuğu için `detect` sonrası konnektör `connected` kalıyor (G1'de 5/5 ölçüldü). `off` ile gerçekten disconnected oluyor, Mutter monitörü kaldırıyor (5/5).
+- **Aç/kapat sırası [GÜNCELLENDİ 2026-12-13, S08 ölçümleri]:**
+  - **Aç:**
+    1. `status=on` yazılır.
+    2. **Tek** RandR yeniden yoklaması (`GetScreenResources`, ~2 s) yapılır. sysfs yazımı X/Mutter'a kendiliğinden bildirilmiyor.
+    3. Mutter'ın monitörü listelemesi D-Bus `GetCurrentState` ile beklenir.
+    4. Mutter monitörü kendisi açmadıysa **`org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig`** (method 1, geçici) ile eDP'nin sağına açılır. Mutter monitörü her zaman kendiliğinden açmıyor; arkasından yapılan RandR değişikliği ise etkisiz kalıp (dpms=Off) Mutter'ın mantıksal monitör durumunu bozuyor.
+    5. Bekleme döngülerinde yalnızca yoklamasız sorgular kullanılır (`GetScreenResourcesCurrent`, `drmModeGetConnectorCurrent`).
+  - **Kapat:**
+    1. Mutter config'inden çıkarılır (D-Bus; Mutter yoksa RandR off).
+    2. CRTC'nin kapanması beklenir.
+    3. `status=off` yazılır.
+    4. Tek yoklama yapılır.
+  - **İki açılış arasında en az 5 s bekleme zorunludur.** Bekleme olmadan art arda aç/kapa yapmak GNOME Shell'in çizimi bırakmasına yol açtı (2026-12-13 olayı).
+  - **vblank:** Modeset sırasında CRTC'nin vblank sayacı sıçrıyor. O sırada verilmiş istek hiç teslim edilmiyor. 100 ms'de gelmeyen istek bırakılıp yeniden verilir (FrameLoop bekçisi ve settle). Bu şekilde vblank, açılıştan ~0,4 s sonra kullanılabilir.
+  - Ayrıntı: [S08 bulguları](docs/olcumler/S08-hw-bulgular.md).
+- **Kapat (G1, ilk sürüm):** önce RandR `--off`, sonra `echo off > …/status`. **`detect` KULLANILMAZ:** amdgpu emüle sink'i tuttuğu için `detect` sonrası konnektör `connected` kalıyor (G1'de 5/5 ölçüldü). `off` ile gerçekten disconnected oluyor, Mutter monitörü kaldırıyor (5/5).
 - **Yedek yol (gerek kalmadı):** `video=DP-N:e` açılış zorlaması + RandR on/off.
 - **Fiziksel port notu:** Laptopta tek USB-C (DP alt-mode) var. DP-1…5'ten en fazla biri fiziksel, hangisi olduğu kesinleştirilemedi. Kullanıcı ileride USB-C'ye gerçek monitör takarsa ve bu DP-5 ise `hostd.conf: connector=` değiştirilir.
 
@@ -394,6 +409,7 @@ Yedekler:
   - `libva` + `libva-drm` (import, VPP, encode, **doğrudan API**)
   - `xcb` + `xcb-randr`, `xcb-xfixes`, `xcb-damage`, `xcb-xinput` (Xlib değil, asenkron ve düşük ek yük)
   - `libudev` (USB tak/çıkar)
+  - `gio-2.0` GDBus (yalnızca Mutter `DisplayConfig` çağrıları, eşzamanlı, ana döngü yok) [2026-12-13, S08]
 - **Süreç:** Tek daemon `maya-hostd`, systemd **user** servisi. İş parçacıkları:
   - X olay iş parçacığı: RandR, XFixes, Damage, XI2
   - Yakala+kodla iş parçacığı: vblank sürümlü, `SCHED_FIFO` veya yüksek nice
@@ -826,4 +842,5 @@ Kararlarda yapılan her değişiklik buraya yazılır: tarih, K-xx, ne değişti
 | 2026-11-26 | K-07, K-14, K-16 | S09 bulguları: c2.mtk `onOutput` içinde `releaseOutputBuffer` kilitleniyor → bırakma decoder iş parçacığında; c2.mtk bozulmayı gizliyor; K-07 GLES yolunda doğrulandı (karar değişmedi) | Cihaz ölçümü (`docs/olcumler/S09-android-istemci.md`) | S10, S13 |
 | 2026-12-03 | K-08 | **VCN saat yükseltme: stable pstate `MIN_SCLK` (yedek `STANDARD`), `PEAK` kullanılmaz.** PEAK 35–40 W çekiyor ve APU ortak güç bütçesi yüzünden CPU'yu aralıklı ≈8× yavaşlatıyor; MIN_SCLK aynı VCN hızını (vclk 2400 MHz) ≈19–21 W'ta veriyor. Gerçek ekranda PEAK native p95 4.37 ms / CPU %6.27, boost yok 8.97 ms / %1.10. Geçiş (11–16 ms ioctl) Governor'ın yardımcı iş parçacığında, 2 s bırakma histerezisiyle | [S07 pstate ölçümü](docs/olcumler/S07-pstate-olcum.md), `docs/olcumler/ekler/s07/` | S07, S08, S13 |
 | 2026-12-13 | K-10, K-12 | **USB 3 kablo geliyor; referans USB 2.0 kalır.** Kullanıcı USB-C↔USB-C USB 3 kablo alıyor. Geliştirme ve KPI ölçümleri USB 2.0 ile sürer. Kablo gelince S13 [6b] USB 3 tekrarı zorunlu yapılır; USB 3 profili ölçülüp ayarlanır, "doğrulanmamış" etiketi kalkar. Final hedef: iki profil de ölçülmüş, kabloya göre otomatik seçim | Kullanıcı | S13, S14 |
+| 2026-12-13 | K-01, K-11 | **Sanal çıkış Mutter DisplayConfig D-Bus ile açılır/kapatılır; tek yoklama; 5 s bekleme; vblank isteği 100 ms'de yenilenir.** Ölçümler: sysfs `on` X'e bildirilmiyor (tek RandR yoklaması gerekli, ~2 s). Mutter monitörü her zaman kendisi açmıyor. Arkadan yapılan RandR değişikliği dpms=Off bırakıyor ve GNOME Shell'i bozuyor (2026-12-13 olayı). Modeset vblank sayacını sıçratıyor, bekleyen istek kayboluyor; yenileme ile vblank ~0,4 s'de canlı. Host'a `gio-2.0` eklendi (kurulu, sistem değişikliği yok) | [S08 bulguları](docs/olcumler/S08-hw-bulgular.md), spike D/E/F2/G | S08, S11, S12 |
 

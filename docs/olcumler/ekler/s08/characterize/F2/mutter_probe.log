@@ -1,0 +1,13 @@
+       2 ms  status=on written
+    2013 ms  one xrandr re-probe done
+    2028 ms  Mutter lists DisplayPort-4: 4 modes, serial 23
+   12163 ms  ApplyMonitorsConfig: eDP 1920x1080@144.001 + DisplayPort-4 2944x1840@59.949 at +1920+0
+   12240 ms  xrandr re-probe storm started (every ~0.5 s + probe time)
+   13241 ms  dpms=On enabled=enabled
+   14741 ms  dpms=On enabled=enabled
+   20243 ms  dpms=On enabled=enabled
+   20244 ms  storm stopped
+   20317 ms  ApplyMonitorsConfig: eDP only
+   23317 ms  status=off written
+   23338 ms  one xrandr re-probe done (after off)
+   25339 ms  first live vblank at probe t=15356 ms (probe started at ~0)

@@ -1,0 +1,4 @@
+variant,round,crtc_ms,first_live_ms,dpms,enabled
+A,1,fallback,-1,Off,disabled
+B,1,fallback,-1,Off,disabled
+C,1,fallback,5713,On,enabled

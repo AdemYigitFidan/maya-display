@@ -1,0 +1,6 @@
+       2 ms  status=on written
+   11138 ms  dpms=Off enabled=disabled
+   12639 ms  dpms=Off enabled=disabled
+   18142 ms  dpms=Off enabled=disabled
+   21145 ms  status=off written
+   23146 ms  first live vblank at probe t=None ms (probe started at ~0)

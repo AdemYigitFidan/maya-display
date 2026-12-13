@@ -85,3 +85,37 @@ health loop: wakeups=549 damage=549 damage_filtered=0 drm_wakeups=0 vblanks=0 fb
    - Settle başarısız olursa gerekirse modu yeniden uygulama.
    - Mutter'ı hızlı aç/kapa döngüsüne sokmama.
 3. **Donanım testleri:** Testler arasında çıkışın oturması için bekleme. RESOURCE_LOCK zaten var. Koşular kullanıcıyla planlanır.
+
+## 6. Kök neden araştırması (2026-12-13, yeniden başlatma sonrası)
+
+Üç alt ajan yalnızca okuyarak araştırma yaptı. Raporları SDD defterinde (git dışı). Özet:
+- **Sistem incelemesi:**
+  - DP-5, Type-C/DP alt-mode bağlantısı değil; boşta duran bir DCN bağlantısı.
+  - IPS, PSR, Replay, ABM ve VRR kapalı ya da yok.
+  - Xorg DDX `drmmode_do_crtc_dpms cannot get last vblank counter` veriyor.
+  - Tek çekirdek WARNING'i Xorg'un DPMS atomic commit'inde (`dcn31_program_compbuf_size`).
+- **Web araştırması:**
+  - `dcn31_program_compbuf_size` REG_WAIT bilinen bir sorun; düzeltmesi RFC aşamasında.
+  - `amdgpu.virtual_display` gerçek çıkışları kapattığı için elendi.
+  - Mutter'ın `logical_monitor` assert'leri hızlı hotplug'da bilinen bir hata.
+- **Yerel geçmiş:** Açma kodu S06'dan beri değişmedi. S01 ve S06 vblank'i açılıştan 2–6 s sonra ölçtüğü için geç başlamayı göremezdi.
+
+Deneyler tek döngülük ve kullanıcı onaylıydı; döngüler arasında en az 13 s bekleme vardı. Araçlar `ekler/s08/tools/`, loglar `ekler/s08/characterize/` altında.
+
+| Deney | Yöntem | Sonuç |
+|---|---|---|
+| A/B/C (`enable_characterize.sh`) | sysfs on, `xrandr --current` ile izleme, `xrandr --auto` yedeği | Mutter 3 s'de açmadı. `xrandr --auto` sonrası dpms=Off, disabled. Yalnızca TearFree yazımı açtı (vblank 5,7 s). İlk turda GNOME assert'i geldi, betik kendini durdurdu |
+| D | sysfs on, Mutter D-Bus izleme 10 s | **Mutter monitörü hiç listelemedi.** sysfs `on` X'e bildirilmiyor |
+| E | D + tek `xrandr` yoklaması | Yoklama **2,0 s** sürdü. Mutter 15 ms'de listeledi ve **kendisi açtı** (0,3 s). İlk blocking bekleme 3 s takıldı, sonra 16,5 ms kararlı. Assert'ler kapatırken geldi |
+| F2 | E + Mutter açmayınca `ApplyMonitorsConfig` + sürekli yoklama fırtınası | Mutter bu kez 10 s'de **kendisi açmadı**. `ApplyMonitorsConfig` 1 s içinde dpms=On yaptı. İlk bekleme 3 s takıldı, sonra fırtınaya rağmen kararlı 16,6 ms. **Yoklama vblank'i öldürmüyor** |
+| G | F2, ama olay modlu istek ve 100 ms'de bırak+yenile (`vbl_probe_ev`) | Apply 12 168 ms. 2 istek kayboldu. Sayaç 268 437 360 → 352 323 440'a sıçradı. **12 580 ms'den itibaren kesintisiz** (Apply'dan 0,41 s sonra). 94 teslim, 2 bırakma |
+
+**Kök neden (kanıtlı):** Modeset (Mutter apply, TearFree) CRTC'nin vblank sayacını sıçratıyor. Öncesinde ya da sırasında verilmiş bir istek ulaşılamaz bir sayıyı hedefliyor: olay modunda hiç teslim edilmiyor, blocking modda 3 s zaman aşımına giriyor. Daha önceki hatalar bununla açıklanıyor:
+- **FrameLoop'un tek kayıp olayı:** 38cad2c'den önce kurtarma yoktu.
+- **Settle'ın 10 s'de başarısız olması:** `VblankWaiter` bekleyen isteği hiç yenilemiyordu.
+
+**Kararlar** (karar.md K-01/K-11, §13 2026-12-13):
+- Sanal çıkış Mutter DisplayConfig D-Bus üzerinden açılır/kapatılır; host'a GIO eklendi.
+- Tek yoklama yapılır, bekleme döngüleri yoklamasız sorgu kullanır.
+- İki açılış arasında 5 s bekleme zorunlu.
+- Settle'a da 100 ms yenileme eklenir.
