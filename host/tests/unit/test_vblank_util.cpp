@@ -108,3 +108,29 @@ TEST(VblankSettle, DeadWaitBreaksTheStreakAndResetStartsOver) {
     EXPECT_FALSE(s.feed(8, 100));
     EXPECT_TRUE(s.feed(9, 100));
 }
+
+TEST(VblankWaiterArm, DecisionTable) {
+    using D = maya::VblankArmDecision;
+    const uint64_t to = VblankWatchdog::kTimeoutUs;
+    EXPECT_EQ(maya::decide_waiter_arm(false, 0, 1, 0, 100), D::Arm);
+    EXPECT_EQ(maya::decide_waiter_arm(true, 1, 1, 1000, 1000 + to - 1), D::Keep);
+    EXPECT_EQ(maya::decide_waiter_arm(true, 1, 1, 1000, 1000 + to), D::Rearm); // lost: re-arm
+    EXPECT_EQ(maya::decide_waiter_arm(true, 1, 2, 1000, 1001), D::Rearm);      // CRTC moved
+    EXPECT_EQ(maya::decide_waiter_arm(true, 1, 1, 5000, 100), D::Keep);        // clock skew
+}
+
+TEST(VblankSettle, SpikeGCounterJumpSequence) {
+    VblankSettle s;
+    // Pre-modeset request abandoned and re-armed; deliveries then run 3-4 ms apart, the counter
+    // having jumped (268437360 -> 352323440) across the modeset.
+    EXPECT_FALSE(s.feed(352323440u, 400));
+    EXPECT_FALSE(s.feed(352323441u, 400)); // advance: live #1
+    EXPECT_TRUE(s.feed(352323442u, 400));  // live #2
+}
+
+TEST(VblankSettle, FrozenCounterAfterJumpStaysUnsettled) {
+    VblankSettle s;
+    EXPECT_FALSE(s.feed(268437360u, 450));
+    for (int i = 0; i < 10; ++i)
+        EXPECT_FALSE(s.feed(268437360u, 450));
+}

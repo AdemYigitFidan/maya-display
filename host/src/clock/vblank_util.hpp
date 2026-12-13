@@ -46,9 +46,18 @@ class VblankWatchdog {
     unsigned consecutive_ = 0;
 };
 
+// What VblankWaiter::wait() does with its pending request before polling. A modeset makes the
+// CRTC's vblank counter jump, so a request armed before it targets an unreachable sequence and is
+// never delivered: after VblankWatchdog::kTimeoutUs pending it is abandoned and re-armed (same
+// threshold as the FrameLoop watchdog; do not duplicate the number).
+enum class VblankArmDecision { Keep, Arm, Rearm };
+VblankArmDecision decide_waiter_arm(bool pending, uint32_t pending_index, uint32_t crtc_index,
+                                    uint64_t armed_us, uint64_t now_us);
+
 // Settle predicate for "the resolved CRTC delivers real vblanks": fed with the result of each
 // relative-1 vblank wait. A wait is live when it took at least kMinElapsedUs or the sequence
-// advanced against the previous wait. kNeeded consecutive live waits settle; anything else resets.
+// advanced against the previous wait (a counter jump across a modeset counts as an advance).
+// kNeeded consecutive live waits settle; anything else resets.
 class VblankSettle {
   public:
     static constexpr uint64_t kMinElapsedUs = 2000;

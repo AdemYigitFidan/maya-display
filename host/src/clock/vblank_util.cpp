@@ -27,6 +27,17 @@ std::optional<uint64_t> vblank_retry_delay_us(int err, uint64_t elapsed_us) {
     return std::nullopt;
 }
 
+VblankArmDecision decide_waiter_arm(bool pending, uint32_t pending_index, uint32_t crtc_index,
+                                    uint64_t armed_us, uint64_t now_us) {
+    if (!pending)
+        return VblankArmDecision::Arm;
+    if (pending_index != crtc_index)
+        return VblankArmDecision::Rearm;
+    if (now_us >= armed_us && now_us - armed_us >= VblankWatchdog::kTimeoutUs)
+        return VblankArmDecision::Rearm;
+    return VblankArmDecision::Keep;
+}
+
 namespace {
 std::atomic<uint64_t> g_waiter_token{1};
 struct WaiterEvent {
@@ -52,8 +63,10 @@ Result<VblankWaiter> VblankWaiter::open(const std::string &card_node_path) {
 }
 
 Result<std::optional<VblankSample>> VblankWaiter::wait(uint32_t crtc_index, int timeout_ms) {
-    if (!pending_ || pending_index_ != crtc_index) {
-        if (pending_) { // CRTC changed: drop the old request by reopening the private fd
+    const auto decision =
+        decide_waiter_arm(pending_, pending_index_, crtc_index, armed_us_, now_us());
+    if (decision != VblankArmDecision::Keep) {
+        if (pending_) { // CRTC changed or request lost: drop it by reopening the private fd
             fd_.reset(::open(path_.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK));
             if (!fd_)
                 return Err(errno, "reopen " + path_ + ": " + std::strerror(errno));

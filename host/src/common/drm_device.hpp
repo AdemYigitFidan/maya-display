@@ -56,6 +56,8 @@ class DrmDevice {
     std::string card_node_path() const { return "/dev/dri/" + card_; } // "/dev/dri/cardX"
     std::string connector_name() const { return connector_; }
     Result<KmsPath> resolve(std::string_view connector_name) const;
+    // Same, but drmModeGetConnectorCurrent: never re-probes (DDC/AUX) the connector. Use in polls.
+    Result<KmsPath> resolve_current(std::string_view connector_name) const;
 
   private:
     DrmDevice(UniqueFd fd, std::string card, std::string render, std::string connector)

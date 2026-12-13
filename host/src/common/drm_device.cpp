@@ -73,7 +73,8 @@ template <class T> using DrmPtr = std::unique_ptr<T, DrmFree<T>>;
 // Real libdrm-backed implementation of IKmsResources.
 class DrmKmsResources : public IKmsResources {
   public:
-    explicit DrmKmsResources(int fd) : fd_(fd) {}
+    // probe=false uses drmModeGetConnectorCurrent (no DDC/AUX re-read).
+    explicit DrmKmsResources(int fd, bool probe = true) : fd_(fd), probe_(probe) {}
 
     std::vector<KmsConnector> connectors() const override {
         std::vector<KmsConnector> out;
@@ -81,7 +82,9 @@ class DrmKmsResources : public IKmsResources {
         if (!res)
             return out;
         for (int i = 0; i < res->count_connectors; i++) {
-            DrmPtr<drmModeConnector> c(drmModeGetConnector(fd_, res->connectors[i]));
+            DrmPtr<drmModeConnector> c(probe_
+                                           ? drmModeGetConnector(fd_, res->connectors[i])
+                                           : drmModeGetConnectorCurrent(fd_, res->connectors[i]));
             if (!c)
                 continue;
             const char *type = drmModeGetConnectorTypeName(c->connector_type);
@@ -136,6 +139,7 @@ class DrmKmsResources : public IKmsResources {
     }
 
     int fd_;
+    bool probe_;
 };
 
 } // namespace
@@ -227,6 +231,10 @@ std::string DrmDevice::render_node_path() const { return render_; }
 
 Result<KmsPath> DrmDevice::resolve(std::string_view connector_name) const {
     return resolve_kms_path(DrmKmsResources(fd_.get()), connector_name);
+}
+
+Result<KmsPath> DrmDevice::resolve_current(std::string_view connector_name) const {
+    return resolve_kms_path(DrmKmsResources(fd_.get(), false), connector_name);
 }
 
 } // namespace maya
