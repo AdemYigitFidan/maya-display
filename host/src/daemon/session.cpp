@@ -212,6 +212,7 @@ int Session::run(const std::atomic<bool> &stop) {
         should_stop(stop);
         if (now_us() >= next_health_us_) {
             log_health("health");
+            log_stream_stats("health");
             next_health_us_ += kHealthPeriodUs;
         }
         switch (fsm_.state()) {
@@ -547,8 +548,10 @@ bool Session::rebuild_stream(const Mode &m) {
         std::lock_guard lk(loop_mu_);
         active_loop_ = nullptr;
     }
-    if (c.stream)
+    if (c.stream) {
         c.stream->stop();
+        log_stream_stats("rebuild");
+    }
     c.stream.reset();
     c.restart_at_us.reset(); // a pending death-restart is superseded by this rebuild
     if (evaluate_hello(c.hello, m.width, m.height) != HelloVerdict::Ok) {
@@ -675,8 +678,10 @@ void Session::teardown_conn() {
         std::lock_guard lk(loop_mu_);
         active_loop_ = nullptr;
     }
-    if (c.stream)
+    if (c.stream) {
         c.stream->stop();
+        log_stream_stats("exit");
+    }
     c.stream.reset();
     // Let the in-flight frame finish before BYE / detach so the peer sees a complete stream that
     // ends in BYE (K-14 in spirit). Only a peer that stopped reading may lose it; that is logged.
@@ -749,6 +754,35 @@ void Session::log_health(const char *tag) const {
         std::fclose(f);
     }
     MAYA_LOG(LogLevel::Info, kMod, "%s fds=%ld rss_kib=%lld", tag, fds, rss_kib);
+}
+
+// Loop and pipeline counters of the current stream (Session thread; every field is an atomic or
+// a snapshot, so this is safe while the capture thread runs).
+void Session::log_stream_stats(const char *tag) {
+    if (!conn_ || !conn_->stream) {
+        MAYA_LOG(LogLevel::Info, kMod, "%s stream: none", tag);
+        return;
+    }
+    StreamPipeline &sp = *conn_->stream;
+    const LoopStats s = sp.loop().stats();
+    const EncodePipeline &ep = sp.pipeline();
+    using U = unsigned long long;
+    MAYA_LOG(LogLevel::Info, kMod,
+             "%s loop: wakeups=%llu idle_wakeups=%llu damage=%llu damage_filtered=%llu "
+             "drm_wakeups=%llu vblanks=%llu fb_changes=%llu fb_unique=%llu captured=%llu "
+             "capture_errors=%llu arms=%llu arm_skips=%llu retries=%llu timer_fires=%llu "
+             "arm_failures=%llu stale_vblanks=%llu | pacer=%s busy=%d dirty=%d pending_idr=%d "
+             "want_vblank=%d vblank_pending=%d | encoded=%llu encode_errors=%llu",
+             tag, static_cast<U>(s.wakeups_total), static_cast<U>(s.wakeups_idle),
+             static_cast<U>(s.damage_events), static_cast<U>(s.damage_filtered),
+             static_cast<U>(s.drm_wakeups), static_cast<U>(s.vblanks), static_cast<U>(s.fb_changes),
+             static_cast<U>(s.fb_unique), static_cast<U>(s.frames_captured),
+             static_cast<U>(s.capture_errors), static_cast<U>(s.vblank_arms),
+             static_cast<U>(s.vblank_arm_skips), static_cast<U>(s.vblank_retries),
+             static_cast<U>(s.retry_timer_fires), static_cast<U>(s.vblank_arm_failures),
+             static_cast<U>(s.vblank_stale), s.pacer_active ? "Active" : "Idle", s.sender_busy,
+             s.pacer_dirty, s.pacer_pending_idr, s.want_vblank, s.vblank_pending,
+             static_cast<U>(ep.frames_encoded()), static_cast<U>(ep.encode_errors()));
 }
 
 void Session::finish() {

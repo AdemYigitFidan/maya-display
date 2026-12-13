@@ -60,6 +60,9 @@ class EncodePipeline {
     void request_idr() { pending_idr_.store(true, std::memory_order_relaxed); }
     const FrameRecord &last_record() const { return last_; }
     PipelineStats stats() const { return stats_; }
+    // Thread-safe counters for the health line (relaxed atomics, no allocation).
+    uint64_t frames_encoded() const { return frames_enc_.load(std::memory_order_relaxed); }
+    uint64_t encode_errors() const { return errors_.load(std::memory_order_relaxed); }
 
   private:
     IFrameConverter &conv_;
@@ -72,6 +75,7 @@ class EncodePipeline {
     std::function<void()> on_error_;
     FrameRecord last_{};
     PipelineStats stats_{};
+    std::atomic<uint64_t> frames_enc_{0}, errors_{0};
 };
 
 } // namespace maya

@@ -16,6 +16,7 @@ EncodePipeline::EncodePipeline(IFrameConverter &conv, IEncoder &enc, const RcCon
 Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind, bool force_idr) {
     if (frame.src.w != width_ || frame.src.h != height_) {
         ++stats_.errors;
+        errors_.fetch_add(1, std::memory_order_relaxed);
         if (force_idr)
             pending_idr_.store(true, std::memory_order_relaxed); // FrameLoop ignores our result
         if (on_error_)
@@ -27,6 +28,7 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     auto surf = conv_.to_nv12(frame);
     if (!surf.ok()) {
         ++stats_.errors;
+        errors_.fetch_add(1, std::memory_order_relaxed);
         if (force_idr)
             pending_idr_.store(true, std::memory_order_relaxed);
         if (on_error_)
@@ -46,6 +48,7 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     auto res = enc_.encode(surf.value(), fp);
     if (!res.ok()) {
         ++stats_.errors;
+        errors_.fetch_add(1, std::memory_order_relaxed);
         enc_.request_idr();
         pending_idr_.store(true, std::memory_order_relaxed);
         if (on_error_)
@@ -59,6 +62,7 @@ Result<void> EncodePipeline::on_frame(const CapturedFrame &frame, FrameKind kind
     rc_.on_encoded(kind, ef.keyframe, bytes, ef.qp, frame.t_vblank_us);
 
     ++stats_.frames;
+    frames_enc_.fetch_add(1, std::memory_order_relaxed);
     stats_.bytes += bytes;
     stats_.qp_min_seen = std::min(stats_.qp_min_seen, ef.qp);
     stats_.qp_max_seen = std::max(stats_.qp_max_seen, ef.qp);

@@ -27,6 +27,21 @@ struct LoopStats {
     uint64_t frames_captured = 0;
     uint64_t damage_events = 0; // XDamage events intersecting output_rect
     uint64_t capture_errors = 0;
+    // Diagnostics (health line). Counters are cumulative; the bools are a snapshot.
+    uint64_t damage_filtered = 0;     // XDamage events outside output_rect (ignored)
+    uint64_t drm_wakeups = 0;         // handle_drm() calls (DRM fd readable)
+    uint64_t vblank_arms = 0;         // drmWaitVBlank requests accepted by the kernel
+    uint64_t vblank_arm_skips = 0;    // arm_vblank() while a request was already in flight
+    uint64_t vblank_retries = 0;      // EBUSY -> retry timer scheduled
+    uint64_t vblank_arm_failures = 0; // drmWaitVBlank hard failures (the loop exits)
+    uint64_t vblank_stale = 0;        // vblank events dropped because want_vblank_ was false
+    uint64_t retry_timer_fires = 0;   // retry timer expiries
+    bool pacer_active = false;        // pacer state == Active
+    bool sender_busy = false;         // pacer's busy flag (K-14 backpressure)
+    bool pacer_dirty = false;         // a change is queued behind the busy sender
+    bool pacer_pending_idr = false;   // an IDR request is waiting for a capture slot
+    bool want_vblank = false;         // loop wants vblank events delivered
+    bool vblank_pending = false;      // a drmWaitVBlank event request is in flight
 };
 
 struct FrameLoopCallbacks {
@@ -103,7 +118,10 @@ class FrameLoop {
     void apply_realtime();
 
     Result<void> arm_vblank();
+    Result<void> arm_vblank_impl();
     void disarm_vblank();
+    void publish_flags();
+    void probe_vblank();
     Result<void> handle_drm();
     Result<void> handle_vblank(uint64_t t_us);
     Result<void> handle_xcb();
@@ -148,15 +166,27 @@ class FrameLoop {
     std::optional<PacerAction> deferred_;
     unsigned empty_drm_wakes_ = 0;
     bool drm_event_seen_ = false;
-    LogThrottle capture_throttle_, peek_throttle_;
+    LogThrottle capture_throttle_, peek_throttle_, arm_dbg_throttle_;
 
     // Cross-thread.
     std::atomic<bool> stop_{false}, busy_{false}, busy_dirty_{false}, idr_{false};
     std::atomic<PacerState> state_{PacerState::Idle};
     struct Counters {
         std::atomic<uint64_t> wakeups_total{0}, wakeups_idle{0}, vblanks{0}, fb_changes{0},
-            fb_unique{0}, frames_captured{0}, damage_events{0}, capture_errors{0};
+            fb_unique{0}, frames_captured{0}, damage_events{0}, capture_errors{0},
+            damage_filtered{0}, drm_wakeups{0}, vblank_arms{0}, vblank_arm_skips{0},
+            vblank_retries{0}, vblank_arm_failures{0}, vblank_stale{0}, retry_timer_fires{0};
     } c_;
+    // Loop-thread snapshot bits for stats() (written by publish_flags()).
+    enum FlagBit : uint32_t {
+        kFlagActive = 1,
+        kFlagBusy = 2,
+        kFlagDirty = 4,
+        kFlagPendingIdr = 8,
+        kFlagWantVblank = 16,
+        kFlagVblankPending = 32
+    };
+    std::atomic<uint32_t> flags_{0};
 
     std::thread thread_;
     bool started_ = false;

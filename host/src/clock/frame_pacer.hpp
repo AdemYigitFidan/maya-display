@@ -33,6 +33,9 @@ class FramePacer {
     // IDR request / dirty flag so the frame is retried (re-activates from Idle).
     PacerAction on_capture_failed(FrameKind kind, bool force_idr, uint64_t t_us);
     PacerState state() const { return state_; }
+    bool busy() const { return busy_; }
+    bool dirty() const { return dirty_; }
+    bool pending_idr() const { return pending_idr_; }
 
   private:
     PacerAction make_capture(FrameKind kind);

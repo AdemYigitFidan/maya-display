@@ -203,6 +203,21 @@ LoopStats FrameLoop::stats() const {
     s.frames_captured = c_.frames_captured.load(std::memory_order_relaxed);
     s.damage_events = c_.damage_events.load(std::memory_order_relaxed);
     s.capture_errors = c_.capture_errors.load(std::memory_order_relaxed);
+    s.damage_filtered = c_.damage_filtered.load(std::memory_order_relaxed);
+    s.drm_wakeups = c_.drm_wakeups.load(std::memory_order_relaxed);
+    s.vblank_arms = c_.vblank_arms.load(std::memory_order_relaxed);
+    s.vblank_arm_skips = c_.vblank_arm_skips.load(std::memory_order_relaxed);
+    s.vblank_retries = c_.vblank_retries.load(std::memory_order_relaxed);
+    s.vblank_arm_failures = c_.vblank_arm_failures.load(std::memory_order_relaxed);
+    s.vblank_stale = c_.vblank_stale.load(std::memory_order_relaxed);
+    s.retry_timer_fires = c_.retry_timer_fires.load(std::memory_order_relaxed);
+    const uint32_t f = flags_.load(std::memory_order_relaxed);
+    s.pacer_active = f & kFlagActive;
+    s.sender_busy = f & kFlagBusy;
+    s.pacer_dirty = f & kFlagDirty;
+    s.pacer_pending_idr = f & kFlagPendingIdr;
+    s.want_vblank = f & kFlagWantVblank;
+    s.vblank_pending = f & kFlagVblankPending;
     return s;
 }
 
@@ -227,8 +242,43 @@ void FrameLoop::apply_realtime() {
              "could not raise capture thread priority (FIFO rc=%d); running at default", rc);
 }
 
+void FrameLoop::publish_flags() {
+    uint32_t f = 0;
+    if (pacer_.state() == PacerState::Active)
+        f |= kFlagActive;
+    if (pacer_.busy())
+        f |= kFlagBusy;
+    if (pacer_.dirty())
+        f |= kFlagDirty;
+    if (pacer_.pending_idr())
+        f |= kFlagPendingIdr;
+    if (want_vblank_)
+        f |= kFlagWantVblank;
+    if (vblank_pending_)
+        f |= kFlagVblankPending;
+    flags_.store(f, std::memory_order_relaxed);
+}
+
+// One-shot diagnostic on the loop thread (cold path): does the resolved pipe deliver vblanks at
+// all? A blocking relative-1 wait returns after ~1 frame on a live pipe; a dead/wrong pipe
+// errors out or times out (kernel EBUSY after ~1 s).
+void FrameLoop::probe_vblank() {
+    drmVBlank vbl{};
+    vbl.request.type =
+        static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE | vblank_type_flags(path_.crtc_index));
+    vbl.request.sequence = 1;
+    const uint64_t t0 = now_us();
+    int rc = drmWaitVBlank(dev_.fd(), &vbl);
+    const int e = (rc == -1) ? errno : -rc;
+    MAYA_LOG(LogLevel::Info, "frame_loop",
+             "vblank probe: crtc_id=%u crtc_index=%u rc=%d errno=%d seq=%u elapsed_us=%llu",
+             path_.crtc_id, path_.crtc_index, rc, rc == 0 ? 0 : e,
+             rc == 0 ? vbl.reply.sequence : 0u, static_cast<unsigned long long>(now_us() - t0));
+}
+
 void FrameLoop::thread_main() {
     apply_realtime();
+    probe_vblank();
     exit_status_ = run();
     if (!exit_status_) {
         MAYA_LOG(LogLevel::Error, "frame_loop", "loop exited: %s (%d)",
@@ -239,8 +289,20 @@ void FrameLoop::thread_main() {
 }
 
 Result<void> FrameLoop::arm_vblank() {
-    if (vblank_pending_)
+    auto r = arm_vblank_impl();
+    publish_flags();
+    return r;
+}
+
+Result<void> FrameLoop::arm_vblank_impl() {
+    if (vblank_pending_) {
+        c_.vblank_arm_skips.fetch_add(1, std::memory_order_relaxed);
+        if (arm_dbg_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
+            MAYA_LOG(LogLevel::Debug, "frame_loop",
+                     "arm_vblank skipped: request already in flight (%llu more suppressed)",
+                     static_cast<unsigned long long>(arm_dbg_throttle_.suppressed()));
         return Ok(); // one in-flight request at a time
+    }
     uint64_t now = now_us();
     if (retry_start_us_ == 0)
         retry_start_us_ = now;
@@ -253,15 +315,22 @@ Result<void> FrameLoop::arm_vblank() {
     if (rc == 0) {
         vblank_pending_ = true;
         retry_start_us_ = 0;
+        c_.vblank_arms.fetch_add(1, std::memory_order_relaxed);
         return Ok();
     }
     int e = (rc == -1) ? errno : -rc;
     auto delay = vblank_retry_delay_us(e, now - retry_start_us_);
     if (!delay) {
+        c_.vblank_arm_failures.fetch_add(1, std::memory_order_relaxed);
+        MAYA_LOG(LogLevel::Debug, "frame_loop", "drmWaitVBlank failed: %s (%d) crtc_index=%u",
+                 std::strerror(e), e, path_.crtc_index);
         return Err(e == EBUSY ? ETIMEDOUT : e, std::string("drmWaitVBlank failed: ") +
                                                    std::strerror(e) +
                                                    (e == EBUSY ? " (still busy after 2 s)" : ""));
     }
+    c_.vblank_retries.fetch_add(1, std::memory_order_relaxed);
+    MAYA_LOG(LogLevel::Debug, "frame_loop", "drmWaitVBlank EBUSY; retry in %llu us",
+             static_cast<unsigned long long>(*delay));
     itimerspec its{};
     its.it_value.tv_sec = static_cast<time_t>(*delay / 1'000'000);
     its.it_value.tv_nsec = static_cast<long>((*delay % 1'000'000) * 1000);
@@ -279,6 +348,7 @@ void FrameLoop::disarm_vblank() {
     retry_start_us_ = 0;
     itimerspec off{};
     (void)::timerfd_settime(timer_fd_.get(), 0, &off, nullptr);
+    publish_flags();
 }
 
 void FrameLoop::log_failure(LogThrottle &th, const char *what, const Error &e) {
@@ -297,6 +367,7 @@ void FrameLoop::note_success(LogThrottle &th, const char *what) {
 void FrameLoop::note_state() {
     PacerState s = pacer_.state();
     state_.store(s, std::memory_order_relaxed);
+    publish_flags();
     if (s != last_state_) {
         last_state_ = s;
         if (cbs_.on_state_change)
@@ -374,6 +445,7 @@ void FrameLoop::vblank_cb(int, unsigned, unsigned sec, unsigned usec, void *user
 }
 
 Result<void> FrameLoop::handle_drm() {
+    c_.drm_wakeups.fetch_add(1, std::memory_order_relaxed);
     drmEventContext ctx{};
     ctx.version = 2;
     ctx.vblank_handler = &FrameLoop::vblank_cb;
@@ -395,8 +467,11 @@ Result<void> FrameLoop::handle_drm() {
         return Ok();
     }
     vblank_pending_ = false;
-    if (!want_vblank_)
+    publish_flags();
+    if (!want_vblank_) {
+        c_.vblank_stale.fetch_add(1, std::memory_order_relaxed);
         return Ok(); // stale event after disarm
+    }
     return handle_vblank(got_vblank_t_);
 }
 
@@ -452,6 +527,8 @@ Result<void> FrameLoop::handle_xcb() {
                 if (want_vblank_)
                     if (auto r = arm_vblank(); !r)
                         return r;
+            } else {
+                c_.damage_filtered.fetch_add(1, std::memory_order_relaxed);
             }
         } else if (type == randr_event_ || type == randr_event_ + 1) {
             // Events about other outputs must not invalidate the capture cache.
@@ -496,6 +573,7 @@ Result<void> FrameLoop::handle_wakeup_fd() {
 Result<void> FrameLoop::handle_retry_timer() {
     uint64_t v;
     (void)!::read(timer_fd_.get(), &v, sizeof v);
+    c_.retry_timer_fires.fetch_add(1, std::memory_order_relaxed);
     if (!want_vblank_)
         return Ok();
     return arm_vblank();

@@ -127,6 +127,7 @@ class Session {
     void teardown_conn();
     void finish();
     void log_health(const char *tag) const;
+    void log_stream_stats(const char *tag);
 
     SessionOptions opts_;
     SessionFsm fsm_;

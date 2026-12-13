@@ -7,6 +7,7 @@
 
 #include "hevc_encoder.hpp"
 #include "hevc_headers.hpp"
+#include "log.hpp"
 #include "va_dmabuf_converter.hpp"
 
 namespace maya {
@@ -54,6 +55,13 @@ Result<std::unique_ptr<StreamPipeline>> StreamPipeline::build(StreamEnv &env, co
     auto rect = output_rect(env, w, h);
     if (!rect.ok())
         return rect.error();
+
+    MAYA_LOG(LogLevel::Info, "stream",
+             "resolved KMS path: connector_id=%u crtc_id=%u crtc_index=%u plane_id=%u; output rect "
+             "%u,%u %ux%u",
+             path.value().connector_id, path.value().crtc_id, path.value().crtc_index,
+             path.value().primary_plane_id, rect.value().x, rect.value().y, rect.value().w,
+             rect.value().h);
 
     std::unique_ptr<StreamPipeline> sp(new StreamPipeline());
     sp->w_ = w;
