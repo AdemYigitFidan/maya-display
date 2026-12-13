@@ -12,6 +12,7 @@
 
 #include "clock.hpp"
 #include "log.hpp"
+#include "output_stamp.hpp"
 
 namespace maya {
 
@@ -83,12 +84,13 @@ struct VirtualOutput::Impl {
     std::unique_ptr<IDisplayConfig> dc; // null: RandR fallback
     uint32_t wanted_w = 0, wanted_h = 0;
     std::chrono::milliseconds poll_interval, connect_timeout, mutter_grace, activate_timeout,
-        cooldown;
+        cooldown, min_enabled;
+    std::string stamp_dir;
 
     std::mutex mu; // guards last_mode, cb, last_disable_us
     std::optional<Mode> last_mode;
     std::function<void(const Mode &)> cb;
-    std::optional<uint64_t> last_disable_us;
+    std::optional<uint64_t> last_disable_us, last_enable_us; // CLOCK_BOOTTIME us
 
     // Sleeps in <= 50 ms steps; false when `stop` was raised.
     static bool sleep_stop_aware(std::chrono::milliseconds total, const std::atomic<bool> *stop) {
@@ -136,22 +138,62 @@ struct VirtualOutput::Impl {
         return std::nullopt;
     }
 
+    // Waits until `gap` has passed since the newer of the in-instance and the persisted stamp.
+    Result<void> wait_gap(const char *stamp_name, std::optional<uint64_t> in_instance,
+                          std::chrono::milliseconds gap, const char *what,
+                          const std::atomic<bool> *stop) {
+        const uint64_t now = boottime_us();
+        std::optional<uint64_t> last = in_instance;
+        if (auto p = read_stamp(stamp_dir, stamp_name, now))
+            last = last ? std::max(*last, *p) : *p;
+        const uint64_t gap_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(gap).count());
+        const uint64_t rem = cooldown_remaining_us(last, now, gap_us);
+        if (rem == 0)
+            return Ok();
+        MAYA_LOG(LogLevel::Info, kLog, "%s: waiting %llu ms", what,
+                 static_cast<unsigned long long>(rem / 1000));
+        if (!sleep_stop_aware(std::chrono::milliseconds(rem / 1000 + 1), stop))
+            return Err(ECANCELED, std::string("cancelled during: ") + what);
+        return Ok();
+    }
+
     Result<void> wait_cooldown(const std::atomic<bool> *stop) {
         std::optional<uint64_t> last;
         {
             std::lock_guard<std::mutex> lk(mu);
             last = last_disable_us;
         }
-        const uint64_t gap = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(cooldown).count());
-        const uint64_t rem = cooldown_remaining_us(last, now_us(), gap);
-        if (rem == 0)
-            return Ok();
-        MAYA_LOG(LogLevel::Info, kLog, "re-enable cooldown: waiting %llu ms after the last disable",
-                 static_cast<unsigned long long>(rem / 1000));
-        if (!sleep_stop_aware(std::chrono::milliseconds(rem / 1000 + 1), stop))
-            return Err(ECANCELED, "cancelled during the re-enable cooldown");
-        return Ok();
+        return wait_gap(kStampLastDisable, last, cooldown,
+                        "re-enable cooldown after the last disable", stop);
+    }
+
+    Result<void> wait_min_enabled() {
+        std::optional<uint64_t> last;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            last = last_enable_us;
+        }
+        return wait_gap(kStampLastEnable, last, min_enabled,
+                        "Mutter is still configuring the output (minimum enabled time)", nullptr);
+    }
+
+    void stamp_enable() {
+        const uint64_t t = boottime_us();
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            last_enable_us = t;
+        }
+        write_stamp(stamp_dir, kStampLastEnable, t);
+    }
+
+    void stamp_disable() {
+        const uint64_t t = boottime_us();
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            last_disable_us = t;
+        }
+        write_stamp(stamp_dir, kStampLastDisable, t);
     }
 
     Result<void> enable_mutter(const std::atomic<bool> *stop) {
@@ -271,6 +313,7 @@ Result<VirtualOutput> VirtualOutput::create(const Config &cfg, DrmDevice &drm,
     deps.connector = cfg.connector.empty() ? drm.connector_name() : cfg.connector;
     deps.status_path = drm.sysfs_card_path() + "-" + deps.connector + "/status";
     deps.randr = make_xcb_randr(conn);
+    deps.stamp_dir = default_stamp_dir();
     auto dc = make_mutter_display_config();
     if (dc.ok())
         deps.display_config = std::move(dc).value();
@@ -297,6 +340,8 @@ Result<VirtualOutput> VirtualOutput::create(VirtualOutputDeps deps) {
     impl->mutter_grace = deps.mutter_grace;
     impl->activate_timeout = deps.activate_timeout;
     impl->cooldown = deps.cooldown;
+    impl->min_enabled = deps.min_enabled;
+    impl->stamp_dir = std::move(deps.stamp_dir);
     impl->dc = std::move(deps.display_config);
     impl->wanted_w = deps.wanted_width;
     impl->wanted_h = deps.wanted_height;
@@ -341,6 +386,7 @@ Result<void> VirtualOutput::enable(const std::atomic<bool> *stop) {
         return c;
     if (auto w = write_sysfs(d.status_path, "on"); !w.ok())
         return w;
+    d.stamp_enable();
     if (!d.dc)
         MAYA_LOG(LogLevel::Warn, kLog, "no Mutter DisplayConfig: RandR fallback enable path");
 
@@ -362,6 +408,9 @@ Result<void> VirtualOutput::disable() {
     bool conn = o && o->connected;
     if (!active && !conn)
         return Ok();
+    if (active)
+        if (auto w = d.wait_min_enabled(); !w.ok())
+            return w;
     // Desktop/RandR off FIRST, then sysfs off. Never write "detect" (emulated sink stays attached).
     if (active) {
         bool done = false;
@@ -395,10 +444,7 @@ Result<void> VirtualOutput::disable() {
     // One probing call so Mutter/X notice the removal.
     if (auto p = d.randr->list_outputs(); !p.ok())
         MAYA_LOG(LogLevel::Warn, kLog, "probe after disable: %s", p.error().message.c_str());
-    {
-        std::lock_guard<std::mutex> lk(d.mu);
-        d.last_disable_us = now_us();
-    }
+    d.stamp_disable();
     return Ok();
 }
 

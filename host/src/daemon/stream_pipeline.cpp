@@ -49,7 +49,7 @@ Result<std::unique_ptr<StreamPipeline>> StreamPipeline::build(StreamEnv &env, co
                                                               LinkClass link, StreamHooks hooks) {
     const uint32_t w = mode.width, h = mode.height;
     // Re-resolve every time: the CRTC/plane can differ after each enable().
-    auto path = env.drm.resolve(env.cfg.connector);
+    auto path = env.drm.resolve_current(env.cfg.connector);
     if (!path.ok())
         return path.error();
     auto rect = output_rect(env, w, h);

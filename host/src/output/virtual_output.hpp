@@ -33,6 +33,9 @@ inline constexpr std::chrono::milliseconds kReenableCooldown{5000};
 uint64_t cooldown_remaining_us(std::optional<uint64_t> last_disable_us, uint64_t now_us,
                                uint64_t gap_us);
 
+// Minimum time the output stays enabled before disable() may run: Mutter is still configuring it.
+inline constexpr std::chrono::milliseconds kMinEnabledTime{2000};
+
 struct VirtualOutputDeps {
     std::string connector, status_path;
     std::unique_ptr<IRandr> randr;
@@ -43,6 +46,10 @@ struct VirtualOutputDeps {
     std::chrono::milliseconds poll_interval{100}, connect_timeout{3000}, mutter_grace{1500};
     std::chrono::milliseconds activate_timeout{3000}; // CRTC active after Mutter apply / RandR off
     std::chrono::milliseconds cooldown = kReenableCooldown;
+    std::chrono::milliseconds min_enabled = kMinEnabledTime;
+    // Directory for the cross-process enable/disable stamps (see output_stamp.hpp); empty = no
+    // persistence. create(cfg, ...) fills in $XDG_RUNTIME_DIR/maya-mirror.
+    std::string stamp_dir;
 };
 
 class VirtualOutput {

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "clock.hpp"
+#include "output_stamp.hpp"
 #include "randr_event_worker.hpp"
 #include "virtual_output.hpp"
 
@@ -153,6 +154,7 @@ struct VirtualOutput : ::testing::Test {
         d.connect_timeout = conn;
         d.mutter_grace = grace;
         d.cooldown = 0ms;
+        d.min_enabled = 0ms;
         return Vo::create(std::move(d));
     }
 };
@@ -622,8 +624,8 @@ TEST(Cooldown, RemainingArithmetic) {
 
 struct VirtualOutputDc : VirtualOutput {
     FakeDc *dc = nullptr;
-    Result<Vo> make_dc(std::chrono::milliseconds conn = 200ms,
-                       std::chrono::milliseconds cool = 0ms) {
+    Result<Vo> make_dc(std::chrono::milliseconds conn = 200ms, std::chrono::milliseconds cool = 0ms,
+                       std::chrono::milliseconds min_up = 0ms, std::string stamps = "") {
         VirtualOutputDeps d;
         d.connector = "DP-5";
         d.status_path = status;
@@ -637,6 +639,8 @@ struct VirtualOutputDc : VirtualOutput {
         d.connect_timeout = conn;
         d.activate_timeout = 50ms;
         d.cooldown = cool;
+        d.min_enabled = min_up;
+        d.stamp_dir = stamps;
         d.wanted_width = 2944;
         d.wanted_height = 1840;
         return Vo::create(std::move(d));
@@ -783,4 +787,69 @@ TEST(MutterConfigSmoke, GetCurrentStateParses) {
         std::fprintf(stderr, "logical +%d+%d scale=%.2f primary=%d connectors=%zu\n", lm.x, lm.y,
                      lm.scale, lm.primary, lm.connectors.size());
     EXPECT_FALSE(st.value().monitors.empty());
+}
+
+TEST(OutputStamp, RoundTripGarbageAndFuture) {
+    char tmpl[] = "/tmp/maya_stamp_XXXXXX";
+    ASSERT_NE(mkdtemp(tmpl), nullptr);
+    const std::string base = tmpl, dir = base + "/maya-mirror";
+
+    EXPECT_FALSE(maya::read_stamp(dir, "s", 100).has_value()); // missing dir/file
+    ASSERT_TRUE(maya::write_stamp(dir, "s", 42));
+    struct stat sb {};
+    ASSERT_EQ(::stat(dir.c_str(), &sb), 0);
+    EXPECT_EQ(sb.st_mode & 0777, 0700u);
+    EXPECT_EQ(maya::read_stamp(dir, "s", 100), std::optional<uint64_t>(42));
+    ASSERT_TRUE(maya::write_stamp(dir, "s", 43)); // atomic replace, no stray temp files
+    EXPECT_EQ(maya::read_stamp(dir, "s", 100), std::optional<uint64_t>(43));
+    EXPECT_FALSE(maya::read_stamp(dir, "s", 40).has_value()); // from the future: pre-reboot value
+    write_file(dir + "/g", "not a number\n");
+    EXPECT_FALSE(maya::read_stamp(dir, "g", 100).has_value());
+    write_file(dir + "/g", "-5\n");
+    EXPECT_FALSE(maya::read_stamp(dir, "g", 100).has_value());
+    write_file(dir + "/g", "");
+    EXPECT_FALSE(maya::read_stamp(dir, "g", 100).has_value());
+    EXPECT_FALSE(maya::write_stamp("", "s", 1));
+    ::unlink((dir + "/s").c_str());
+    ::unlink((dir + "/g").c_str());
+    ::rmdir(dir.c_str());
+    ::rmdir(base.c_str());
+}
+
+TEST_F(VirtualOutputDc, CooldownAppliesAcrossInstancesViaStamp) {
+    char tmpl[] = "/tmp/maya_stamp_XXXXXX";
+    ASSERT_NE(mkdtemp(tmpl), nullptr);
+    const std::string base = tmpl, dir = base + "/maya-mirror";
+    {
+        auto a = make_dc(200ms, 150ms, 0ms, dir);
+        ASSERT_TRUE(a.ok());
+        ASSERT_TRUE(a.value().enable().ok());
+        DcLogical lm;
+        lm.x = 1920;
+        lm.connectors = {"DisplayPort-4"};
+        dc->state.logical.push_back(lm);
+        dc->state.monitors[1].modes[1].current = true;
+        ASSERT_TRUE(a.value().disable().ok());
+    }
+    st = FakeState{};
+    st.status_path = status;
+    write_file(status, "");
+    auto b = make_dc(200ms, 150ms, 0ms, dir); // a NEW instance, as in a new ctest process
+    ASSERT_TRUE(b.ok());
+    uint64_t t0 = maya::now_us();
+    ASSERT_TRUE(b.value().enable().ok());
+    EXPECT_GE(maya::now_us() - t0, 140'000u);
+    ::unlink((dir + "/output-last-disable").c_str());
+    ::unlink((dir + "/output-last-enable").c_str());
+    ::rmdir(dir.c_str());
+    ::rmdir(base.c_str());
+}
+
+TEST_F(VirtualOutputDc, DisableWaitsForMinimumEnabledTime) {
+    auto vo = make_dc(200ms, 0ms, 150ms);
+    ASSERT_TRUE(vo.ok());
+    ASSERT_TRUE(vo.value().enable().ok());
+    uint64_t t0 = maya::now_us();
+    ASSERT_TRUE(vo.value().disable().ok());
+    EXPECT_GE(maya::now_us() - t0, 100'000u);
 }
