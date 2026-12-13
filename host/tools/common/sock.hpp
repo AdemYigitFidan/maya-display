@@ -14,8 +14,9 @@ namespace maya::tools {
 Result<UniqueFd> listen_tcp(uint16_t port);
 // Waits up to timeout_ms for one connection.
 Result<UniqueFd> accept_one(int lfd, int timeout_ms);
-// Connects to 127.0.0.1:port, retrying every 100 ms until timeout_ms elapses.
-Result<UniqueFd> connect_tcp(uint16_t port, int timeout_ms);
+// Connects to 127.0.0.1:port, retrying every 100 ms until timeout_ms elapses. rcvbuf > 0 sets
+// SO_RCVBUF on the socket before connect() (it must precede the handshake to affect the window).
+Result<UniqueFd> connect_tcp(uint16_t port, int timeout_ms, int rcvbuf = 0);
 bool set_nodelay(int fd);
 // Writes everything, handling EINTR and partial writes. False on error / peer closed, or when
 // `stop` is set and the write was interrupted (EINTR) or timed out (SO_SNDTIMEO -> EAGAIN).

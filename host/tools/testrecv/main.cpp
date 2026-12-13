@@ -48,12 +48,17 @@ struct Options {
     uint16_t control_port = MAYA_PORT_CONTROL;
     int connect_timeout_ms = 10000;
     int64_t expect_frames = -1;
+    int rcvbuf = 0;      // SO_RCVBUF for the video socket (0: kernel default)
+    std::string lat_csv; // per-AU "seq,t_recv_us,latency_us" (empty: off)
 };
 
 void usage(FILE *f) {
     std::fprintf(f, "usage: maya-testrecv --out F [--throttle-bps N] [--video-port P]\n"
                     "                     [--control-port P] [--connect-timeout-ms 10000]\n"
-                    "                     [--expect-frames N]\n"
+                    "                     [--expect-frames N] [--rcvbuf BYTES] [--lat-csv FILE]\n"
+                    "--throttle-bps N: limit the video read rate to N bytes per second.\n"
+                    "--rcvbuf BYTES:   SO_RCVBUF of the video socket, set before connect().\n"
+                    "--lat-csv FILE:   write seq,t_recv_us,latency_us for every received AU.\n"
                     "Exit: 0 ok, 1 error, 2 usage, 3 --expect-frames mismatch.\n");
 }
 
@@ -69,13 +74,15 @@ bool parse_uint(const char *s, uint64_t max, uint64_t &out) {
 
 // 0 ok, 2 usage error, 3 help.
 int parse_args(int argc, char **argv, Options &o) {
-    enum { kOut = 256, kThrottle, kVPort, kCPort, kTimeout, kExpect, kHelp };
+    enum { kOut = 256, kThrottle, kVPort, kCPort, kTimeout, kExpect, kRcvbuf, kLatCsv, kHelp };
     static const option longopts[] = {{"out", 1, nullptr, kOut},
                                       {"throttle-bps", 1, nullptr, kThrottle},
                                       {"video-port", 1, nullptr, kVPort},
                                       {"control-port", 1, nullptr, kCPort},
                                       {"connect-timeout-ms", 1, nullptr, kTimeout},
                                       {"expect-frames", 1, nullptr, kExpect},
+                                      {"rcvbuf", 1, nullptr, kRcvbuf},
+                                      {"lat-csv", 1, nullptr, kLatCsv},
                                       {"help", 0, nullptr, kHelp},
                                       {nullptr, 0, nullptr, 0}};
     int c;
@@ -113,6 +120,16 @@ int parse_args(int argc, char **argv, Options &o) {
                 return 2;
             }
             o.expect_frames = static_cast<int64_t>(v);
+            break;
+        case kRcvbuf:
+            if (!parse_uint(optarg, 1u << 30, v) || v == 0) {
+                std::fprintf(stderr, "maya-testrecv: bad --rcvbuf '%s'\n", optarg);
+                return 2;
+            }
+            o.rcvbuf = static_cast<int>(v);
+            break;
+        case kLatCsv:
+            o.lat_csv = optarg;
             break;
         case kHelp:
             usage(stdout);
@@ -253,7 +270,7 @@ int main(int argc, char **argv) {
     }
 
     // Video first, then control (protocol order).
-    auto vfd = connect_tcp(o.video_port, o.connect_timeout_ms);
+    auto vfd = connect_tcp(o.video_port, o.connect_timeout_ms, o.rcvbuf);
     if (!vfd.ok()) {
         std::fprintf(stderr, "maya-testrecv: video connect: %s\n", vfd.error().message.c_str());
         return 1;
@@ -360,6 +377,14 @@ int main(int argc, char **argv) {
     uint32_t expect_seq = 0;
     std::vector<uint64_t> lat;
     lat.reserve(4096);
+    struct LatRow {
+        uint32_t seq;
+        uint64_t t_recv_us;
+        int64_t latency_us;
+    };
+    std::vector<LatRow> lat_rows; // only filled with --lat-csv
+    if (!o.lat_csv.empty())
+        lat_rows.reserve(65536);
     bool error = false;
     // Token bucket (bytes). Burst = 1/20 s worth, at least one read quantum.
     constexpr std::size_t kThrottleQuantum = 16384;
@@ -427,6 +452,10 @@ int main(int argc, char **argv) {
             ++frames;
             bytes += m.payload.size();
             lat.push_back(t_recv - m.hdr.t_capture_us);
+            if (!o.lat_csv.empty())
+                lat_rows.push_back(
+                    {m.hdr.seq, t_recv,
+                     static_cast<int64_t>(t_recv) - static_cast<int64_t>(m.hdr.t_capture_us)});
             MayaFrameSample fs{};
             fs.seq = m.hdr.seq;
             fs.t_recv_us = t_recv;
@@ -462,6 +491,23 @@ int main(int argc, char **argv) {
     if (std::fclose(out) != 0) {
         std::fprintf(stderr, "maya-testrecv: close '%s' failed\n", o.out.c_str());
         error = true;
+    }
+
+    if (!o.lat_csv.empty()) {
+        FILE *lf = std::fopen(o.lat_csv.c_str(), "w");
+        if (!lf) {
+            std::fprintf(stderr, "maya-testrecv: cannot open '%s': %s\n", o.lat_csv.c_str(),
+                         std::strerror(errno));
+            error = true;
+        } else {
+            std::fputs("seq,t_recv_us,latency_us\n", lf);
+            for (const auto &r : lat_rows)
+                std::fprintf(lf, "%u,%" PRIu64 ",%" PRId64 "\n", r.seq, r.t_recv_us, r.latency_us);
+            if (std::fclose(lf) != 0) {
+                std::fprintf(stderr, "maya-testrecv: write '%s' failed\n", o.lat_csv.c_str());
+                error = true;
+            }
+        }
     }
 
     std::printf("testrecv: frames=%" PRIu64 " bytes=%" PRIu64 " seq_gaps=%" PRIu64

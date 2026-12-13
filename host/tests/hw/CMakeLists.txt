@@ -21,7 +21,7 @@ target_compile_definitions(maya_encode_smoke PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
 target_link_libraries(maya_encode_smoke PRIVATE maya_encode maya_hw maya_core maya_proto maya_warnings)
 
-add_executable(maya_hw_tests test_hw.cpp test_encode_hw.cpp test_cursor_hw.cpp test_session_hw.cpp hw_sanitizer_options.cpp)
+add_executable(maya_hw_tests test_hw.cpp test_encode_hw.cpp test_cursor_hw.cpp test_session_hw.cpp test_k14_hw.cpp hw_sanitizer_options.cpp)
 target_compile_definitions(maya_hw_tests PRIVATE
     MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh")
 target_link_libraries(maya_hw_tests PRIVATE maya_tools_common maya_transport maya_encode maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
@@ -35,4 +35,24 @@ set_tests_properties(capture_smoke PROPERTIES LABELS hw TIMEOUT 180 RESOURCE_LOC
 
 add_test(NAME encode_smoke COMMAND maya_encode_smoke)
 set_tests_properties(encode_smoke PROPERTIES LABELS hw TIMEOUT 240 RESOURCE_LOCK virtual_output
+                    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+
+# Subprocess hw tests: they run maya-hostd and maya-testrecv as real processes (hostd_proc.hpp).
+# MAYA_SOAK_S shortens the soak (default 600; 60 for a quick run). Ports: MAYA_TEST_PORT_BASE
+# (default 28183, never the production 27183/27184).
+foreach(t hostd_local_10min backpressure)
+    add_executable(maya_${t} ${t}.cpp hw_sanitizer_options.cpp)
+    target_compile_definitions(maya_${t} PRIVATE
+        MAYA_GEN_ACTIVITY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/gen_activity.sh"
+        MAYA_HOSTD_PATH="$<TARGET_FILE:maya-hostd>"
+        MAYA_TESTRECV_PATH="$<TARGET_FILE:maya-testrecv>")
+    target_link_libraries(maya_${t} PRIVATE maya_hw maya_core maya_proto maya_warnings GTest::gtest_main)
+    add_dependencies(maya_${t} maya-hostd maya-testrecv)
+endforeach()
+
+add_test(NAME HostdLocal10Min COMMAND maya_hostd_local_10min)
+set_tests_properties(HostdLocal10Min PROPERTIES LABELS hw TIMEOUT 900 RESOURCE_LOCK virtual_output
+                    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+add_test(NAME Backpressure COMMAND maya_backpressure)
+set_tests_properties(Backpressure PROPERTIES LABELS hw TIMEOUT 300 RESOURCE_LOCK virtual_output
                     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")

@@ -95,7 +95,7 @@ Result<UniqueFd> accept_one(int lfd, int timeout_ms) {
     return Ok(UniqueFd(c));
 }
 
-Result<UniqueFd> connect_tcp(uint16_t port, int timeout_ms) {
+Result<UniqueFd> connect_tcp(uint16_t port, int timeout_ms, int rcvbuf) {
     const uint64_t deadline = now_us() + static_cast<uint64_t>(std::max(timeout_ms, 0)) * 1000u;
     int last_errno = ETIMEDOUT;
     for (;;) {
@@ -104,6 +104,8 @@ Result<UniqueFd> connect_tcp(uint16_t port, int timeout_ms) {
             const int e = errno;
             return Err(e, errno_str("socket", e));
         }
+        if (rcvbuf > 0)
+            ::setsockopt(fd.get(), SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
         sockaddr_in a = loopback(port);
         int r = ::connect(fd.get(), reinterpret_cast<sockaddr *>(&a), sizeof a);
         int err = r < 0 ? errno : 0;
