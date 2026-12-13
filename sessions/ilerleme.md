@@ -15,7 +15,7 @@
 | S05 | Protokol + host iskeleti | ✅ | 2026-11-20 | 6/6 | maya-proto v1, host iskeleti, testsend/testrecv. 68/68 test (debug ASan/UBSan + release) |
 | S06 | Host: sanal çıkış + yakalama + kare saati | ✅ | 2026-11-26 | 5/5 | hw 7/7: boşta 0 uyanış, kaydırma 59.91 FB/s, fb_unique 2, sızıntı yok. 138 birim test |
 | S07 | Host: renk + kodlama + hız kontrolü | ✅ | 2026-12-03 | 5/5 | native p95 3.78 ms (MIN_SCLK), 1472×920 1.34 ms, CPU %1.26. verify_stream 5/5. 217 birim test. K-08 PEAK→MIN_SCLK |
-| S08 | Host: taşıma + kontrol + imleç | ⏳ | | | |
+| S08 | Host: taşıma + kontrol + imleç | 🔄 | 2026-12-13 | 10/12 görev | T1–T10 ✅ (353 birim test). T11 hw: ilk uçtan uca akış 532 kare/9 s p50 3.4 ms; **açık:** DP-5 vblank aralıklı başlamıyor + GNOME olayı ([bulgular](../docs/olcumler/S08-hw-bulgular.md)). T12 ⏳ |
 | S09 | Android istemci çekirdeği | ✅ | 2026-11-26 | 11/11 | 60 s: 60.5 fps, drop 0, render_us p95 ≤7.7 ms, decode 10.9/13.9 ms, 120 Hz. G8 GLES ✅ (K-07 full), G10 ✅, recovery enjeksiyonla ✅. c2.mtk `onOutput` içinde release kilitleniyor → işçide. Testler 72+72+4 |
 | S10 | Uçtan uca entegrasyon + KPI-r1 | ⏳ | | | |
 | S11 | Yaşam döngüsü otomasyonu | ⏳ | | | |
@@ -77,6 +77,40 @@
 **Bir sonraki oturuma notlar:**
 -
 -->
+
+### S08 — Host: taşıma + kontrol + imleç + daemon — 2026-12-13 — 🔄 (devam ediyor)
+
+**Plan:** `docs/superpowers/plans/2026-12-03-s08-tasima-kontrol-imlec.md` (12 görev). SDD defteri: `.superpowers/sdd/2026-12-03-s08-tasima-kontrol-imlec/progress.md` (git dışı).
+
+**Biten görevler (kodlandı + incelendi + düzeltildi):**
+- T1 AdbClient (sahte adb sunucusu testleri), T2 StreamServer, T3 VideoSender (K-14, 64 KiB parça, tek kare yuvası).
+- T4 ClockSync/FrameMetaRing/CSV, T5 ControlChannel (NTP ping, sınırlı giden kuyruk).
+- T6 imleç (XFixes/XI2). **R2 kararı:** CURSOR_POS mantıksal çıkış pikseli (Android `cursor_rect` ile uyumlu).
+- T7 bağlantı algılama/SessionFsm/IdrRetryGate/CLI, T8 FrameLoop döngüye çevrildi + RandrEventWorker.
+- T9 StreamPipeline + R8 hata kancası, T10 Session + `maya-hostd`:
+  - LoopDied → sınırlı yeniden kurma;
+  - olaylar tek tek işlenir;
+  - temiz kapanış: yoldaki kare ≤500 ms boşaltılır → BYE;
+  - `health` satırı.
+- T11 hw testleri yazıldı: 10 dk soak, backpressure, HwK14.
+
+**Donanım koşusu (2026-12-13):**
+- Geçenler: HwLoop, HwStream ×2 ve HwSession'ın 4 testi (en az bir koşuda); HwK14'ün 3 testi (run 2).
+- Gerçek hata bulundu: oturum ilk IDR'den sonra durdu. Kayıp vblank olayı (`arms=1 vblanks=0`) ve kurtarma yolu yoktu → bekçi + settle (38cad2c, 3abbc17).
+- **İlk uçtan uca yerel akış:** 532 kare / 9 s, seq_gaps 0, gecikme p50 3.4 / p99 4.6 ms.
+- **Açık sorun:** DP-5 CRTC'si açıldıktan sonra vblank bazen 67 ms'de, bazen ~3.4 s'de geliyor, bazen 10 s'de hiç gelmiyor. Bağımsız `vbl_probe` ile ölçüldü. MIN_SCLK ve RandR yoklaması etken değil.
+- **Olay (22:07):** Tekrarlı açma/kapamadan sonra GNOME Shell masaüstünü çizmeyi bıraktı (Mutter logical monitor assert'leri). Kullanıcı VT geçişiyle (Ctrl+Alt+F3 → F1) kurtardı. Veri kaybı yok.
+- Ayrıntılar ve ham sayılar: [S08-hw-bulgular.md](../docs/olcumler/S08-hw-bulgular.md).
+
+**Kalan işler:**
+1. Enable/disable karakterizasyon spike'ı. Yalnızca kullanıcı onayıyla, art arda açılışlar arasında bekleme bırakılarak.
+2. Çıkış yaşam döngüsü güvenliği: backoff, yeniden deneme sınırı, gerekirse mod yeniden uygulama. Mutter hızlı aç/kapa döngüsüne sokulmaz.
+3. T11 hw koşusunun tamamı: HostdLocal10Min, Backpressure, HwCursor.
+4. T12: tablet ile gerçek akış.
+5. Son toplu inceleme ve küçük bulgu dalgası (defterde DEFERRED maddeleri).
+6. ilerleme ve karar kapanışı.
+
+**Kural (kullanıcı geri bildirimi, 2026-12-13):** Ekranı etkileyen donanım testleri ve deneyler kullanıcıya önceden söylenip onay alınarak çalıştırılır. Bir sorun anında kullanıcıya söylemeden komut çalıştırılmaz.
 
 ### S07 — Host: renk + kodlama + hız kontrolü — 2026-12-03 — ✅
 **Yapılanlar:**

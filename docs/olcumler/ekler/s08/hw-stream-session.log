@@ -1,0 +1,165 @@
+Test project /home/vertex/dev/project/maya_mirror/host/build/relwithdebinfo
+    Start 352: HwLoop.DeferredCaptureIteratesNotRecurses
+1/9 Test #352: HwLoop.DeferredCaptureIteratesNotRecurses ...   Passed    2.59 sec
+    Start 366: HwStream.BuildDestroyCyclesNoLeak
+2/9 Test #366: HwStream.BuildDestroyCyclesNoLeak ...........   Passed   12.75 sec
+    Start 367: HwStream.TearFreeOnAfterEnable
+3/9 Test #367: HwStream.TearFreeOnAfterEnable ..............   Passed    2.58 sec
+    Start 368: HwSession.HandshakeConfigIdrStream
+4/9 Test #368: HwSession.HandshakeConfigIdrStream ..........***Failed    5.62 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwSession.HandshakeConfigIdrStream
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwSession
+[ RUN      ] HwSession.HandshakeConfigIdrStream
+started xterm pid 106808
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:41:26.237 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:41:26.237 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:41:26.237 INFO session: session started (video port 37503, control port 45837, no-adb)
+2026-12-13T21:41:26.237 INFO server: video client accepted
+2026-12-13T21:41:26.237 INFO server: control client accepted
+2026-12-13T21:41:26.237 INFO session: video channel connected
+2026-12-13T21:41:26.237 INFO session: control channel connected
+2026-12-13T21:41:26.237 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:41:26.237 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.fake.hevc'
+2026-12-13T21:41:26.245 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:41:26.387 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T21:41:26.387 INFO session: streaming 2944x1840 (usb2)
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:266: Failure
+Value of: au.has_value()
+  Actual: false
+Expected: true
+frame 1
+
+2026-12-13T21:41:31.404 INFO session: client disconnected
+2026-12-13T21:41:31.477 INFO session: exit fds=12 rss_kib=69224
+2026-12-13T21:41:31.477 INFO session: summary: frames=1 bytes=1362 avg_write_us=66 max_write_us=66 rejected=0 write_errors=0 clock_offset_us=5 csv=/tmp/maya_session_hw_stats/stats-20261213-214126.csv
+stopped
+[  FAILED  ] HwSession.HandshakeConfigIdrStream (5609 ms)
+[----------] 1 test from HwSession (5609 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (5609 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwSession.HandshakeConfigIdrStream
+
+ 1 FAILED TEST
+
+    Start 369: HwSession.BadVersionGetsByeVersion
+5/9 Test #369: HwSession.BadVersionGetsByeVersion ..........   Passed    0.06 sec
+    Start 370: HwSession.NoHelloTimesOutAndRecovers
+6/9 Test #370: HwSession.NoHelloTimesOutAndRecovers ........   Passed    5.29 sec
+    Start 371: HwSession.ClientDropReturnsToWait
+7/9 Test #371: HwSession.ClientDropReturnsToWait ...........***Failed   10.61 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwSession.ClientDropReturnsToWait
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwSession
+[ RUN      ] HwSession.ClientDropReturnsToWait
+started xterm pid 106938
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:41:37.210 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:41:37.210 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:41:37.210 INFO session: session started (video port 46605, control port 42193, no-adb)
+2026-12-13T21:41:37.210 INFO server: video client accepted
+2026-12-13T21:41:37.210 INFO server: control client accepted
+2026-12-13T21:41:37.210 INFO session: video channel connected
+2026-12-13T21:41:37.210 INFO session: control channel connected
+2026-12-13T21:41:37.210 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:41:37.210 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.fake.hevc'
+2026-12-13T21:41:37.219 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:41:37.366 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T21:41:37.366 INFO session: streaming 2944x1840 (usb2)
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:315: Failure
+Value of: au.has_value()
+  Actual: false
+Expected: true
+Google Test trace:
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:309: cycle 0
+
+2026-12-13T21:41:47.375 INFO session: client disconnected
+2026-12-13T21:41:47.376 INFO session: health fds=28 rss_kib=67744
+2026-12-13T21:41:47.452 INFO session: exit fds=12 rss_kib=64004
+2026-12-13T21:41:47.452 INFO session: summary: frames=0 bytes=0 avg_write_us=0 max_write_us=0 rejected=0 write_errors=0 clock_offset_us=11 csv=/tmp/maya_session_hw_stats/stats-20261213-214137.csv
+stopped
+[  FAILED  ] HwSession.ClientDropReturnsToWait (10605 ms)
+[----------] 1 test from HwSession (10605 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (10605 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwSession.ClientDropReturnsToWait
+
+ 1 FAILED TEST
+
+    Start 372: HwSession.RequestIdrProducesKeyframe
+8/9 Test #372: HwSession.RequestIdrProducesKeyframe ........***Failed    5.62 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwSession.RequestIdrProducesKeyframe
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwSession
+[ RUN      ] HwSession.RequestIdrProducesKeyframe
+started xterm pid 107017
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:41:47.828 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:41:47.828 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:41:47.828 INFO session: session started (video port 45523, control port 36831, no-adb)
+2026-12-13T21:41:47.828 INFO server: video client accepted
+2026-12-13T21:41:47.828 INFO server: control client accepted
+2026-12-13T21:41:47.828 INFO session: video channel connected
+2026-12-13T21:41:47.828 INFO session: control channel connected
+2026-12-13T21:41:47.828 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:41:47.829 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.fake.hevc'
+2026-12-13T21:41:47.837 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:41:47.981 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T21:41:47.981 INFO session: streaming 2944x1840 (usb2)
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:339: Failure
+Value of: t->next_video(5000).has_value()
+  Actual: false
+Expected: true
+
+2026-12-13T21:41:52.999 INFO session: client disconnected
+2026-12-13T21:41:53.071 INFO session: exit fds=12 rss_kib=69236
+2026-12-13T21:41:53.071 INFO session: summary: frames=1 bytes=1362 avg_write_us=58 max_write_us=58 rejected=0 write_errors=0 clock_offset_us=5 csv=/tmp/maya_session_hw_stats/stats-20261213-214147.csv
+stopped
+[  FAILED  ] HwSession.RequestIdrProducesKeyframe (5614 ms)
+[----------] 1 test from HwSession (5614 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (5614 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwSession.RequestIdrProducesKeyframe
+
+ 1 FAILED TEST
+
+    Start 373: HwSession.StopSignalSendsBye
+9/9 Test #373: HwSession.StopSignalSendsBye ................   Passed    0.64 sec
+
+67% tests passed, 3 tests failed out of 9
+
+Label Time Summary:
+hw    =  45.76 sec*proc (9 tests)
+
+Total Test time (real) =  45.77 sec
+
+The following tests FAILED:
+	368 - HwSession.HandshakeConfigIdrStream (Failed)
+	371 - HwSession.ClientDropReturnsToWait (Failed)
+	372 - HwSession.RequestIdrProducesKeyframe (Failed)
+Errors while running CTest

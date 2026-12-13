@@ -1,0 +1,38 @@
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:54:46.895 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:54:46.895 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:54:46.896 INFO session: session started (video port 29183, control port 29184, no-adb)
+2026-12-13T21:54:47.367 INFO server: video client accepted
+2026-12-13T21:54:47.367 INFO session: video channel connected
+2026-12-13T21:54:47.367 INFO server: control client accepted
+2026-12-13T21:54:47.367 INFO session: control channel connected
+2026-12-13T21:54:47.368 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:54:47.368 INFO session: HELLO ok: panel 2944x1840, decoder 'maya-testrecv'
+2026-12-13T21:54:47.379 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:54:47.379 DEBUG boost: active: boost on (stable_pstate) in 11363 us
+2026-12-13T21:54:47.527 INFO stream: resolved KMS path: connector_id=411 crtc_id=368 crtc_index=1 plane_id=149; output rect 1920,0 2944x1840
+2026-12-13T21:54:47.530 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T21:54:47.530 INFO session: streaming 2944x1840 (usb2)
+2026-12-13T21:54:47.530 INFO frame_loop: vblank probe: crtc_id=368 crtc_index=1 rc=0 errno=0 seq=1124079288 elapsed_us=449
+2026-12-13T21:54:47.530 DEBUG frame_loop: arm_vblank skipped: request already in flight (0 more suppressed)
+2026-12-13T21:54:48.533 DEBUG frame_loop: arm_vblank skipped: request already in flight (45 more suppressed)
+2026-12-13T21:54:49.536 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:50.539 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:51.541 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:52.544 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:53.547 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:54.550 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:55.552 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:56.555 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:56.939 INFO session: health fds=25 rss_kib=67308
+2026-12-13T21:54:56.939 INFO session: health loop: wakeups=549 idle_wakeups=0 damage=549 damage_filtered=0 drm_wakeups=0 vblanks=0 fb_changes=0 fb_unique=0 captured=0 capture_errors=0 arms=1 arm_skips=549 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=0 | pacer=Active busy=0 dirty=0 pending_idr=1 want_vblank=1 vblank_pending=1 | encoded=0 encode_errors=0
+2026-12-13T21:54:57.558 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:58.561 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:54:59.563 DEBUG frame_loop: arm_vblank skipped: request already in flight (59 more suppressed)
+2026-12-13T21:55:00.597 DEBUG frame_loop: arm_vblank skipped: request already in flight (44 more suppressed)
+2026-12-13T21:55:01.339 INFO session: exit loop: wakeups=779 idle_wakeups=0 damage=778 damage_filtered=0 drm_wakeups=0 vblanks=0 fb_changes=0 fb_unique=0 captured=0 capture_errors=0 arms=1 arm_skips=778 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=0 | pacer=Active busy=0 dirty=0 pending_idr=1 want_vblank=1 vblank_pending=1 | encoded=0 encode_errors=0
+2026-12-13T21:55:01.389 INFO session: exit fds=8 rss_kib=63684
+2026-12-13T21:55:01.389 INFO session: summary: frames=0 bytes=0 avg_write_us=0 max_write_us=0 rejected=0 write_errors=0 clock_offset_us=11 csv=/home/vertex/.local/state/maya/stats-20261213-215446.csv

@@ -1,0 +1,153 @@
+Test project /home/vertex/dev/project/maya_mirror/host/build/relwithdebinfo
+      Start 368: HwSession.HandshakeConfigIdrStream
+ 1/10 Test #368: HwSession.HandshakeConfigIdrStream .............***Failed   10.61 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwSession.HandshakeConfigIdrStream
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwSession
+[ RUN      ] HwSession.HandshakeConfigIdrStream
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:44:27.275 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:44:27.275 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:44:27.276 INFO session: session started (video port 33937, control port 38823, no-adb)
+2026-12-13T21:44:27.276 INFO server: video client accepted
+2026-12-13T21:44:27.276 INFO server: control client accepted
+2026-12-13T21:44:27.276 INFO session: video channel connected
+2026-12-13T21:44:27.276 INFO session: control channel connected
+2026-12-13T21:44:27.276 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:44:27.276 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.fake.hevc'
+2026-12-13T21:44:27.285 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:44:27.420 INFO session: streaming 2944x1840 (usb2)
+2026-12-13T21:44:27.420 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+started xterm pid 109444
+2026-12-13T21:44:37.430 INFO session: health fds=31 rss_kib=72740
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:269: Failure
+Value of: au.has_value()
+  Actual: false
+Expected: true
+
+2026-12-13T21:44:37.740 INFO session: client disconnected
+2026-12-13T21:44:37.813 INFO session: exit fds=12 rss_kib=63996
+2026-12-13T21:44:37.813 INFO session: summary: frames=0 bytes=0 avg_write_us=0 max_write_us=0 rejected=0 write_errors=0 clock_offset_us=2 csv=/tmp/maya_session_hw_stats/stats-20261213-214427.csv
+stopped
+[  FAILED  ] HwSession.HandshakeConfigIdrStream (10598 ms)
+[----------] 1 test from HwSession (10598 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (10598 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwSession.HandshakeConfigIdrStream
+
+ 1 FAILED TEST
+
+      Start 369: HwSession.BadVersionGetsByeVersion
+ 2/10 Test #369: HwSession.BadVersionGetsByeVersion .............   Passed    0.05 sec
+      Start 370: HwSession.NoHelloTimesOutAndRecovers
+ 3/10 Test #370: HwSession.NoHelloTimesOutAndRecovers ...........   Passed    5.29 sec
+      Start 371: HwSession.ClientDropReturnsToWait
+ 4/10 Test #371: HwSession.ClientDropReturnsToWait ..............   Passed    1.89 sec
+      Start 372: HwSession.RequestIdrProducesKeyframe
+ 5/10 Test #372: HwSession.RequestIdrProducesKeyframe ...........***Failed    5.63 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwSession.RequestIdrProducesKeyframe
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwSession
+[ RUN      ] HwSession.RequestIdrProducesKeyframe
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:44:45.120 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:44:45.120 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T21:44:45.120 INFO session: session started (video port 33265, control port 32821, no-adb)
+2026-12-13T21:44:45.121 INFO server: video client accepted
+2026-12-13T21:44:45.121 INFO server: control client accepted
+2026-12-13T21:44:45.121 INFO session: video channel connected
+2026-12-13T21:44:45.121 INFO session: control channel connected
+2026-12-13T21:44:45.121 INFO session: both channels connected; waiting for HELLO
+2026-12-13T21:44:45.121 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.fake.hevc'
+2026-12-13T21:44:45.129 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T21:44:45.263 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T21:44:45.263 INFO session: streaming 2944x1840 (usb2)
+started xterm pid 109684
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_session_hw.cpp:351: Failure
+Value of: t->next_video(5000).has_value()
+  Actual: false
+Expected: true
+
+2026-12-13T21:44:50.614 INFO session: client disconnected
+2026-12-13T21:44:50.683 INFO session: exit fds=12 rss_kib=64024
+2026-12-13T21:44:50.683 INFO session: summary: frames=0 bytes=0 avg_write_us=0 max_write_us=0 rejected=0 write_errors=0 clock_offset_us=9 csv=/tmp/maya_session_hw_stats/stats-20261213-214445.csv
+stopped
+[  FAILED  ] HwSession.RequestIdrProducesKeyframe (5624 ms)
+[----------] 1 test from HwSession (5624 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (5624 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwSession.RequestIdrProducesKeyframe
+
+ 1 FAILED TEST
+
+      Start 373: HwSession.StopSignalSendsBye
+ 6/10 Test #373: HwSession.StopSignalSendsBye ...................   Passed    0.66 sec
+      Start 374: HwK14.BusyStopsCaptureWhileFbChangesContinue
+ 7/10 Test #374: HwK14.BusyStopsCaptureWhileFbChangesContinue ...   Passed    5.89 sec
+      Start 375: HwK14.IdrRequestYieldsKeyframe
+ 8/10 Test #375: HwK14.IdrRequestYieldsKeyframe .................   Passed    3.16 sec
+      Start 376: HwK14.RefinementAfterScrollStops
+ 9/10 Test #376: HwK14.RefinementAfterScrollStops ...............***Failed    4.18 sec
+Running main() from ./googletest/src/gtest_main.cc
+Note: Google Test filter = HwK14.RefinementAfterScrollStops
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from HwK14
+[ RUN      ] HwK14.RefinementAfterScrollStops
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T21:45:00.480 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T21:45:00.480 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+started xterm pid 109879
+2026-12-13T21:45:02.441 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+stopped
+/home/vertex/dev/project/maya_mirror/host/tests/hw/test_k14_hw.cpp:140: Failure
+Value of: got
+  Actual: false
+Expected: true
+no refinement frame within 600 ms of the activity stopping
+
+[  FAILED  ] HwK14.RefinementAfterScrollStops (4173 ms)
+[----------] 1 test from HwK14 (4173 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (4173 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] HwK14.RefinementAfterScrollStops
+
+ 1 FAILED TEST
+
+      Start 377: HwK14.NoEncodedFrameDropped
+10/10 Test #377: HwK14.NoEncodedFrameDropped ....................   Passed    7.59 sec
+
+70% tests passed, 3 tests failed out of 10
+
+Label Time Summary:
+hw    =  44.96 sec*proc (10 tests)
+
+Total Test time (real) =  44.97 sec
+
+The following tests FAILED:
+	368 - HwSession.HandshakeConfigIdrStream (Failed)
+	372 - HwSession.RequestIdrProducesKeyframe (Failed)
+	376 - HwK14.RefinementAfterScrollStops (Failed)
+Errors while running CTest
