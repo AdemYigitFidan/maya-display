@@ -487,9 +487,16 @@ bool Session::wait_vblank_live(uint64_t timeout_us) {
     std::optional<VblankWaiter> waiter;
     uint32_t last_index = ~0u;
     unsigned steps = 0;
+    bool noticed = false;
     while (now_us() - t0 < timeout_us) {
         if (stop_flag_ && stop_flag_->load(std::memory_order_relaxed))
             return false;
+        if (!noticed && now_us() - t0 >= kVblankSettleNoticeUs) {
+            noticed = true;
+            MAYA_LOG(LogLevel::Info, kMod,
+                     "waiting for virtual output vblank (up to %llu s after enable())",
+                     static_cast<unsigned long long>(timeout_us / 1'000'000));
+        }
         ++steps;
         auto mode = hw.out->current_mode();
         auto path = hw.drm->resolve(opts_.cfg.connector);
@@ -551,7 +558,7 @@ bool Session::start_stream() {
     if (!wait_vblank_live(kVblankSettleTimeoutUs)) {
         if (!(stop_flag_ && stop_flag_->load(std::memory_order_relaxed)))
             fail_stream(MAYA_BYE_REASON_INTERNAL,
-                        "virtual output CRTC did not deliver vblanks within 3 s of enable()");
+                        "virtual output CRTC did not deliver vblanks within 10 s of enable()");
         return false;
     }
     auto m = hw.out->current_mode();

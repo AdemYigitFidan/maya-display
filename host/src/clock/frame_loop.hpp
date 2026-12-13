@@ -124,7 +124,6 @@ class FrameLoop {
     Result<void> arm_vblank_impl();
     void disarm_vblank();
     void publish_flags();
-    void probe_vblank();
     Result<void> handle_drm();
     Result<void> handle_vblank(uint64_t t_us);
     Result<void> handle_xcb();

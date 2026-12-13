@@ -274,37 +274,8 @@ void FrameLoop::publish_flags() {
     flags_.store(f, std::memory_order_relaxed);
 }
 
-// One-shot diagnostic on the loop thread (cold path): does the resolved pipe deliver vblanks at
-// all? A blocking relative-1 wait returns after ~1 frame on a live pipe; a dead/wrong pipe
-// errors out or times out (kernel EBUSY after ~1 s).
-void FrameLoop::probe_vblank() {
-    uint32_t seq[2] = {0, 0};
-    uint64_t el[2] = {0, 0};
-    int rcs[2] = {-1, -1}, errs[2] = {0, 0};
-    for (int i = 0; i < 2; ++i) {
-        drmVBlank vbl{};
-        vbl.request.type = static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE |
-                                                         vblank_type_flags(path_.crtc_index));
-        vbl.request.sequence = 1;
-        const uint64_t t0 = now_us();
-        rcs[i] = drmWaitVBlank(dev_.fd(), &vbl);
-        errs[i] = rcs[i] == 0 ? 0 : (rcs[i] == -1 ? errno : -rcs[i]);
-        seq[i] = rcs[i] == 0 ? vbl.reply.sequence : 0u;
-        el[i] = now_us() - t0;
-        if (rcs[i] != 0)
-            break;
-    }
-    MAYA_LOG(LogLevel::Info, "frame_loop",
-             "vblank probe: crtc_id=%u crtc_index=%u | #1 rc=%d errno=%d seq=%u elapsed_us=%llu | "
-             "#2 rc=%d errno=%d seq=%u elapsed_us=%llu seq_delta=%u",
-             path_.crtc_id, path_.crtc_index, rcs[0], errs[0], seq[0],
-             static_cast<unsigned long long>(el[0]), rcs[1], errs[1], seq[1],
-             static_cast<unsigned long long>(el[1]), seq[1] - seq[0]);
-}
-
 void FrameLoop::thread_main() {
     apply_realtime();
-    probe_vblank();
     exit_status_ = run();
     if (!exit_status_) {
         MAYA_LOG(LogLevel::Error, "frame_loop", "loop exited: %s (%d)",
