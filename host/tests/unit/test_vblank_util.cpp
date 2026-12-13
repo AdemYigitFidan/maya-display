@@ -32,3 +32,79 @@ TEST(VblankRetry, OtherErrorsAreFatal) {
     EXPECT_EQ(vblank_retry_delay_us(EINVAL, 0), std::nullopt);
     EXPECT_EQ(vblank_retry_delay_us(ENODEV, 0), std::nullopt);
 }
+
+TEST(VblankWatchdog, NoActionBeforeTimeoutOrWhenNotPending) {
+    VblankWatchdog w;
+    EXPECT_EQ(w.check(1'000'000), VblankWatchdog::Action::None); // nothing pending
+    w.on_armed(1'000'000);
+    EXPECT_EQ(w.check(1'000'000 + VblankWatchdog::kTimeoutUs - 1), VblankWatchdog::Action::None);
+    EXPECT_EQ(w.check(1'000'000 + VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::Rearm);
+    EXPECT_EQ(w.check(9'000'000), VblankWatchdog::Action::None); // cleared until re-armed
+}
+
+TEST(VblankWatchdog, EventResetsConsecutiveTimeouts) {
+    VblankWatchdog w;
+    uint64_t t = 0;
+    for (unsigned i = 0; i + 1 < VblankWatchdog::kMaxConsecutive; ++i) {
+        w.on_armed(t);
+        t += VblankWatchdog::kTimeoutUs;
+        ASSERT_EQ(w.check(t), VblankWatchdog::Action::Rearm);
+    }
+    w.on_armed(t);
+    w.on_event(); // a delivered vblank: the streak starts over
+    EXPECT_EQ(w.consecutive(), 0u);
+    EXPECT_FALSE(w.pending());
+    w.on_armed(t);
+    EXPECT_EQ(w.check(t + VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::Rearm);
+}
+
+TEST(VblankWatchdog, TenConsecutiveTimeoutsFail) {
+    VblankWatchdog w;
+    uint64_t t = 0;
+    for (unsigned i = 1; i < VblankWatchdog::kMaxConsecutive; ++i) {
+        w.on_armed(t);
+        t += VblankWatchdog::kTimeoutUs;
+        ASSERT_EQ(w.check(t), VblankWatchdog::Action::Rearm) << i;
+    }
+    w.on_armed(t);
+    t += VblankWatchdog::kTimeoutUs;
+    EXPECT_EQ(w.check(t), VblankWatchdog::Action::Fail);
+}
+
+TEST(VblankWatchdog, AbandonedRequestDoesNotTimeOut) {
+    VblankWatchdog w;
+    w.on_armed(0);
+    w.on_abandoned();
+    EXPECT_EQ(w.check(10 * VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::None);
+    EXPECT_EQ(w.consecutive(), 0u);
+}
+
+TEST(VblankSettle, InstantWaitsWithSameSeqNeverSettle) {
+    VblankSettle s; // a dead pipe: returns at once with a frozen counter
+    for (int i = 0; i < 20; ++i)
+        EXPECT_FALSE(s.feed(1124079288u, 449));
+}
+
+TEST(VblankSettle, TwoConsecutiveLiveWaitsSettle) {
+    VblankSettle s;
+    EXPECT_FALSE(s.feed(100, 449)); // baseline, instant: not live
+    EXPECT_FALSE(s.feed(101, 449)); // seq advanced: live #1
+    EXPECT_TRUE(s.feed(102, 449));  // live #2
+}
+
+TEST(VblankSettle, SlowWaitIsLiveWithoutPreviousSample) {
+    VblankSettle s;
+    EXPECT_FALSE(s.feed(5, VblankSettle::kMinElapsedUs));
+    EXPECT_TRUE(s.feed(5, VblankSettle::kMinElapsedUs));
+}
+
+TEST(VblankSettle, DeadWaitBreaksTheStreakAndResetStartsOver) {
+    VblankSettle s;
+    EXPECT_FALSE(s.feed(1, 5000));
+    EXPECT_FALSE(s.feed(1, 100)); // same seq, instant: streak broken
+    EXPECT_FALSE(s.feed(1, 5000));
+    s.reset();
+    EXPECT_FALSE(s.feed(7, 100)); // no baseline after reset
+    EXPECT_FALSE(s.feed(8, 100));
+    EXPECT_TRUE(s.feed(9, 100));
+}

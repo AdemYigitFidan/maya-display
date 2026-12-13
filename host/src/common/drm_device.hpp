@@ -53,6 +53,7 @@ class DrmDevice {
     int fd() const { return fd_.get(); }
     std::string sysfs_card_path() const;  // "/sys/class/drm/cardX"
     std::string render_node_path() const; // "/dev/dri/renderDN", empty if none
+    std::string card_node_path() const { return "/dev/dri/" + card_; } // "/dev/dri/cardX"
     std::string connector_name() const { return connector_; }
     Result<KmsPath> resolve(std::string_view connector_name) const;
 

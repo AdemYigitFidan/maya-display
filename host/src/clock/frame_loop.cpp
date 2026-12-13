@@ -12,9 +12,11 @@
 #include <xcb/randr.h>
 #include <xf86drm.h>
 
+#include <atomic>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "clock.hpp"
 #include "log.hpp"
@@ -23,7 +25,15 @@
 namespace maya {
 
 namespace {
-constexpr uint64_t kTagXcb = 1, kTagDrm = 2, kTagWake = 3, kTagTimer = 4;
+constexpr uint64_t kTagXcb = 1, kTagDrm = 2, kTagWake = 3, kTagTimer = 4, kTagWatchdog = 5;
+constexpr uint64_t kWatchdogTickUs = VblankWatchdog::kTimeoutUs;
+
+// Unique, never-reused request tokens (passed as the drmWaitVBlank signal). The kernel returns the
+// token with the event: only the live one counts, and a token is never dereferenced, so an event
+// of an abandoned request or of a destroyed older FrameLoop cannot touch freed memory.
+std::atomic<uint64_t> g_next_token{1};
+// FrameLoop currently inside drmHandleEvent on this thread.
+thread_local FrameLoop *g_cur_loop = nullptr;
 
 struct FreeDeleter {
     void operator()(void *p) const { std::free(p); }
@@ -105,7 +115,8 @@ Result<void> FrameLoop::init() {
     epoll_.reset(::epoll_create1(EPOLL_CLOEXEC));
     wake_fd_.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
     timer_fd_.reset(::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
-    if (!epoll_ || !wake_fd_ || !timer_fd_) {
+    wd_fd_.reset(::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
+    if (!epoll_ || !wake_fd_ || !timer_fd_ || !wd_fd_) {
         int e = errno;
         return Err(e, std::string("epoll/eventfd/timerfd creation failed: ") + std::strerror(e));
     }
@@ -116,6 +127,8 @@ Result<void> FrameLoop::init() {
     if (auto r = add_epoll(epoll_.get(), wake_fd_.get(), kTagWake); !r)
         return r;
     if (auto r = add_epoll(epoll_.get(), timer_fd_.get(), kTagTimer); !r)
+        return r;
+    if (auto r = add_epoll(epoll_.get(), wd_fd_.get(), kTagWatchdog); !r)
         return r;
     return Ok();
 }
@@ -203,6 +216,8 @@ LoopStats FrameLoop::stats() const {
     s.frames_captured = c_.frames_captured.load(std::memory_order_relaxed);
     s.damage_events = c_.damage_events.load(std::memory_order_relaxed);
     s.capture_errors = c_.capture_errors.load(std::memory_order_relaxed);
+    s.vblank_timeouts = c_.vblank_timeouts.load(std::memory_order_relaxed);
+    s.randr_events = c_.randr_events.load(std::memory_order_relaxed);
     s.damage_filtered = c_.damage_filtered.load(std::memory_order_relaxed);
     s.drm_wakeups = c_.drm_wakeups.load(std::memory_order_relaxed);
     s.vblank_arms = c_.vblank_arms.load(std::memory_order_relaxed);
@@ -263,17 +278,28 @@ void FrameLoop::publish_flags() {
 // all? A blocking relative-1 wait returns after ~1 frame on a live pipe; a dead/wrong pipe
 // errors out or times out (kernel EBUSY after ~1 s).
 void FrameLoop::probe_vblank() {
-    drmVBlank vbl{};
-    vbl.request.type =
-        static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE | vblank_type_flags(path_.crtc_index));
-    vbl.request.sequence = 1;
-    const uint64_t t0 = now_us();
-    int rc = drmWaitVBlank(dev_.fd(), &vbl);
-    const int e = (rc == -1) ? errno : -rc;
+    uint32_t seq[2] = {0, 0};
+    uint64_t el[2] = {0, 0};
+    int rcs[2] = {-1, -1}, errs[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
+        drmVBlank vbl{};
+        vbl.request.type = static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE |
+                                                         vblank_type_flags(path_.crtc_index));
+        vbl.request.sequence = 1;
+        const uint64_t t0 = now_us();
+        rcs[i] = drmWaitVBlank(dev_.fd(), &vbl);
+        errs[i] = rcs[i] == 0 ? 0 : (rcs[i] == -1 ? errno : -rcs[i]);
+        seq[i] = rcs[i] == 0 ? vbl.reply.sequence : 0u;
+        el[i] = now_us() - t0;
+        if (rcs[i] != 0)
+            break;
+    }
     MAYA_LOG(LogLevel::Info, "frame_loop",
-             "vblank probe: crtc_id=%u crtc_index=%u rc=%d errno=%d seq=%u elapsed_us=%llu",
-             path_.crtc_id, path_.crtc_index, rc, rc == 0 ? 0 : e,
-             rc == 0 ? vbl.reply.sequence : 0u, static_cast<unsigned long long>(now_us() - t0));
+             "vblank probe: crtc_id=%u crtc_index=%u | #1 rc=%d errno=%d seq=%u elapsed_us=%llu | "
+             "#2 rc=%d errno=%d seq=%u elapsed_us=%llu seq_delta=%u",
+             path_.crtc_id, path_.crtc_index, rcs[0], errs[0], seq[0],
+             static_cast<unsigned long long>(el[0]), rcs[1], errs[1], seq[1],
+             static_cast<unsigned long long>(el[1]), seq[1] - seq[0]);
 }
 
 void FrameLoop::thread_main() {
@@ -301,6 +327,7 @@ Result<void> FrameLoop::arm_vblank_impl() {
             MAYA_LOG(LogLevel::Debug, "frame_loop",
                      "arm_vblank skipped: request already in flight (%llu more suppressed)",
                      static_cast<unsigned long long>(arm_dbg_throttle_.suppressed()));
+        ensure_watchdog_timer();
         return Ok(); // one in-flight request at a time
     }
     uint64_t now = now_us();
@@ -310,10 +337,14 @@ Result<void> FrameLoop::arm_vblank_impl() {
     vbl.request.type = static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE | DRM_VBLANK_EVENT |
                                                      vblank_type_flags(path_.crtc_index));
     vbl.request.sequence = 1;
-    vbl.request.signal = reinterpret_cast<unsigned long>(this);
+    const uint64_t token = g_next_token.fetch_add(1, std::memory_order_relaxed);
+    vbl.request.signal = static_cast<unsigned long>(token);
     int rc = drmWaitVBlank(dev_.fd(), &vbl);
     if (rc == 0) {
         vblank_pending_ = true;
+        live_token_ = token;
+        wd_.on_armed(now);
+        ensure_watchdog_timer();
         retry_start_us_ = 0;
         c_.vblank_arms.fetch_add(1, std::memory_order_relaxed);
         return Ok();
@@ -341,6 +372,17 @@ Result<void> FrameLoop::arm_vblank_impl() {
     return Ok();
 }
 
+void FrameLoop::ensure_watchdog_timer() {
+    if (wd_running_)
+        return;
+    itimerspec its{};
+    its.it_value.tv_sec = static_cast<time_t>(kWatchdogTickUs / 1'000'000);
+    its.it_value.tv_nsec = static_cast<long>((kWatchdogTickUs % 1'000'000) * 1000);
+    its.it_interval = its.it_value;
+    if (::timerfd_settime(wd_fd_.get(), 0, &its, nullptr) == 0)
+        wd_running_ = true;
+}
+
 void FrameLoop::disarm_vblank() {
     // An in-flight kernel request cannot be cancelled; want_vblank_=false makes
     // the loop drop its event. Only the retry timer is cancelled here.
@@ -348,6 +390,10 @@ void FrameLoop::disarm_vblank() {
     retry_start_us_ = 0;
     itimerspec off{};
     (void)::timerfd_settime(timer_fd_.get(), 0, &off, nullptr);
+    if (wd_running_) {
+        (void)::timerfd_settime(wd_fd_.get(), 0, &off, nullptr);
+        wd_running_ = false;
+    }
     publish_flags();
 }
 
@@ -432,13 +478,21 @@ void FrameLoop::track_fb(uint32_t fb) {
     }
 }
 
-void FrameLoop::page_flip_cb(int, unsigned, unsigned, unsigned, void *user) {
-    static_cast<FrameLoop *>(user)->drm_event_seen_ = true;
+void FrameLoop::page_flip_cb(int, unsigned, unsigned, unsigned, void *) {
+    if (g_cur_loop)
+        g_cur_loop->drm_event_seen_ = true;
 }
 
 void FrameLoop::vblank_cb(int, unsigned, unsigned sec, unsigned usec, void *user) {
-    auto *self = static_cast<FrameLoop *>(user);
+    FrameLoop *self = g_cur_loop;
+    if (!self)
+        return;
     self->drm_event_seen_ = true;
+    if (self->live_token_ == 0 || reinterpret_cast<uintptr_t>(user) != self->live_token_) {
+        ++self->stale_seen_; // abandoned request (watchdog/RandR re-arm) or an older loop's event
+        return;
+    }
+    self->live_token_ = 0;
     self->got_vblank_ = true;
     self->got_vblank_t_ =
         self->drm_monotonic_ ? static_cast<uint64_t>(sec) * 1'000'000u + usec : now_us();
@@ -454,7 +508,13 @@ Result<void> FrameLoop::handle_drm() {
     ctx.page_flip_handler = &FrameLoop::page_flip_cb;
     got_vblank_ = false;
     drm_event_seen_ = false;
-    if (drmHandleEvent(dev_.fd(), &ctx) < 0) {
+    stale_seen_ = 0;
+    g_cur_loop = this;
+    const int hr = drmHandleEvent(dev_.fd(), &ctx);
+    g_cur_loop = nullptr;
+    if (stale_seen_)
+        c_.vblank_stale.fetch_add(stale_seen_, std::memory_order_relaxed);
+    if (hr < 0) {
         int e = errno;
         if (e != EAGAIN && e != EINTR)
             return Err(e, std::string("drmHandleEvent failed: ") + std::strerror(e));
@@ -467,6 +527,7 @@ Result<void> FrameLoop::handle_drm() {
         return Ok();
     }
     vblank_pending_ = false;
+    wd_.on_event();
     publish_flags();
     if (!want_vblank_) {
         c_.vblank_stale.fetch_add(1, std::memory_order_relaxed);
@@ -536,6 +597,21 @@ Result<void> FrameLoop::handle_xcb() {
                 continue;
             capture_.invalidate();
             last_captured_fb_ = 0;
+            c_.randr_events.fetch_add(1, std::memory_order_relaxed);
+            // A modeset/DPMS change may have dropped the pending vblank event: abandon it and
+            // arm a fresh one (a late event of the old request is counted as stale).
+            const bool rearm = want_vblank_ && vblank_pending_;
+            MAYA_LOG(LogLevel::Info, "frame_loop",
+                     "relevant RandR event (type %u): capture invalidated, crtc_index=%u%s",
+                     static_cast<unsigned>(type), path_.crtc_index,
+                     rearm ? ", pending vblank abandoned and re-armed" : "");
+            if (rearm) {
+                vblank_pending_ = false;
+                live_token_ = 0;
+                wd_.on_abandoned();
+                if (auto r = arm_vblank(); !r)
+                    return r;
+            }
             if (cbs_.on_randr_event)
                 cbs_.on_randr_event(*ev);
         }
@@ -576,6 +652,34 @@ Result<void> FrameLoop::handle_retry_timer() {
     c_.retry_timer_fires.fetch_add(1, std::memory_order_relaxed);
     if (!want_vblank_)
         return Ok();
+    return arm_vblank();
+}
+
+Result<void> FrameLoop::handle_watchdog_timer() {
+    uint64_t v;
+    (void)!::read(wd_fd_.get(), &v, sizeof v);
+    if (!want_vblank_ || !vblank_pending_)
+        return Ok();
+    switch (wd_.check(now_us())) {
+    case VblankWatchdog::Action::None:
+        return Ok();
+    case VblankWatchdog::Action::Fail:
+        c_.vblank_timeouts.fetch_add(1, std::memory_order_relaxed);
+        return Err(ETIMEDOUT, "vblank events not delivered (" +
+                                  std::to_string(VblankWatchdog::kMaxConsecutive) +
+                                  " consecutive timeouts)");
+    case VblankWatchdog::Action::Rearm:
+        break;
+    }
+    c_.vblank_timeouts.fetch_add(1, std::memory_order_relaxed);
+    if (wd_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
+        MAYA_LOG(LogLevel::Warn, "frame_loop",
+                 "vblank event pending > %llu ms: treating it as lost and re-arming "
+                 "(consecutive=%u, %llu more suppressed)",
+                 static_cast<unsigned long long>(VblankWatchdog::kTimeoutUs / 1000),
+                 wd_.consecutive(), static_cast<unsigned long long>(wd_throttle_.suppressed()));
+    vblank_pending_ = false;
+    live_token_ = 0;
     return arm_vblank();
 }
 
@@ -620,6 +724,9 @@ Result<void> FrameLoop::run() {
                     break;
                 case kTagTimer:
                     r = handle_retry_timer();
+                    break;
+                case kTagWatchdog:
+                    r = handle_watchdog_timer();
                     break;
                 default:
                     break;

@@ -117,6 +117,7 @@ class Session {
     void take_clients();
     void begin_handshake();
     bool start_stream();
+    bool wait_vblank_live(uint64_t timeout_us);
     bool rebuild_stream(const Mode &m);
     Result<void> build_stream(const Mode &m);
     void on_encoded(const EncodedFrame &f, uint64_t t_capture_us, uint8_t qp, uint32_t bytes);
@@ -160,6 +161,7 @@ class Session {
     SessionSummary summary_;
     uint64_t write_us_sum_ = 0; // avg_write_us weighted by frames
     uint64_t next_health_us_ = 0;
+    const std::atomic<bool> *stop_flag_ = nullptr; // run()'s stop flag (settle wait polls it)
 };
 
 } // namespace maya

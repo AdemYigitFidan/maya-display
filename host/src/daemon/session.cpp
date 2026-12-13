@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -27,6 +28,7 @@
 #include "session_wiring.hpp"
 #include "stream_pipeline.hpp"
 #include "va_context.hpp"
+#include "vblank_util.hpp"
 #include "video_sender.hpp"
 #include "virtual_output.hpp"
 
@@ -207,6 +209,7 @@ int Session::run(const std::atomic<bool> &stop) {
     MAYA_LOG(LogLevel::Info, kMod, "session started (video port %u, control port %u%s)",
              port(Channel::Video), port(Channel::Control), opts_.no_adb ? ", no-adb" : "");
 
+    stop_flag_ = &stop;
     next_health_us_ = now_us() + kHealthPeriodUs;
     while (fsm_.state() != SState::Stopped) {
         should_stop(stop);
@@ -474,6 +477,63 @@ Result<void> Session::build_stream(const Mode &m) {
     return Ok();
 }
 
+// Polls in <= 50 ms steps (stop-aware): RandR reports an active mode, the connector resolves to a
+// CRTC, and kNeeded consecutive vblank waits on that CRTC look live (VblankSettle). The CRTC is
+// re-resolved every step because it can move while Mutter configures the output.
+bool Session::wait_vblank_live(uint64_t timeout_us) {
+    Hw &hw = *hw_;
+    const uint64_t t0 = now_us();
+    VblankSettle settle;
+    std::optional<VblankWaiter> waiter;
+    uint32_t last_index = ~0u;
+    unsigned steps = 0;
+    while (now_us() - t0 < timeout_us) {
+        if (stop_flag_ && stop_flag_->load(std::memory_order_relaxed))
+            return false;
+        ++steps;
+        auto mode = hw.out->current_mode();
+        auto path = hw.drm->resolve(opts_.cfg.connector);
+        if (!mode.ok() || !path.ok()) {
+            settle.reset();
+            ::usleep(20'000);
+            continue;
+        }
+        if (!waiter) {
+            auto w = VblankWaiter::open(hw.drm->card_node_path());
+            if (!w.ok()) {
+                MAYA_LOG(LogLevel::Warn, kMod, "vblank settle: %s", w.error().message.c_str());
+                ::usleep(20'000);
+                continue;
+            }
+            waiter.emplace(std::move(w).value());
+        }
+        if (path.value().crtc_index != last_index) {
+            settle.reset();
+            last_index = path.value().crtc_index;
+        }
+        auto s = waiter->wait(path.value().crtc_index, 50);
+        if (!s.ok()) {
+            settle.reset();
+            ::usleep(20'000);
+            continue;
+        }
+        if (!s.value()) {
+            settle.reset();
+            continue;
+        }
+        if (settle.feed(s.value()->seq, s.value()->elapsed_us)) {
+            MAYA_LOG(LogLevel::Info, kMod,
+                     "output vblank live: crtc_index=%u after %llu ms (%u steps, last seq=%u "
+                     "elapsed_us=%llu)",
+                     path.value().crtc_index,
+                     static_cast<unsigned long long>((now_us() - t0) / 1000), steps, s.value()->seq,
+                     static_cast<unsigned long long>(s.value()->elapsed_us));
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Session::start_stream() {
     Conn &c = *conn_;
     Hw &hw = *hw_;
@@ -486,6 +546,14 @@ bool Session::start_stream() {
     if (auto r = hw.out->set_tearfree(true); !r.ok())
         MAYA_LOG(LogLevel::Warn, kMod, "TearFree could not be enabled: %s",
                  r.error().message.c_str());
+    // Mutter is still applying its monitor config for a while after enable(): wait until the
+    // output has an active mode AND its KMS CRTC delivers real vblanks before building on it.
+    if (!wait_vblank_live(kVblankSettleTimeoutUs)) {
+        if (!(stop_flag_ && stop_flag_->load(std::memory_order_relaxed)))
+            fail_stream(MAYA_BYE_REASON_INTERNAL,
+                        "virtual output CRTC did not deliver vblanks within 3 s of enable()");
+        return false;
+    }
     auto m = hw.out->current_mode();
     if (!m.ok()) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, ("current_mode: " + m.error().message).c_str());
@@ -771,7 +839,8 @@ void Session::log_stream_stats(const char *tag) {
              "%s loop: wakeups=%llu idle_wakeups=%llu damage=%llu damage_filtered=%llu "
              "drm_wakeups=%llu vblanks=%llu fb_changes=%llu fb_unique=%llu captured=%llu "
              "capture_errors=%llu arms=%llu arm_skips=%llu retries=%llu timer_fires=%llu "
-             "arm_failures=%llu stale_vblanks=%llu | pacer=%s busy=%d dirty=%d pending_idr=%d "
+             "arm_failures=%llu stale_vblanks=%llu vblank_timeouts=%llu randr_events=%llu | "
+             "pacer=%s busy=%d dirty=%d pending_idr=%d "
              "want_vblank=%d vblank_pending=%d | encoded=%llu encode_errors=%llu",
              tag, static_cast<U>(s.wakeups_total), static_cast<U>(s.wakeups_idle),
              static_cast<U>(s.damage_events), static_cast<U>(s.damage_filtered),
@@ -780,7 +849,8 @@ void Session::log_stream_stats(const char *tag) {
              static_cast<U>(s.capture_errors), static_cast<U>(s.vblank_arms),
              static_cast<U>(s.vblank_arm_skips), static_cast<U>(s.vblank_retries),
              static_cast<U>(s.retry_timer_fires), static_cast<U>(s.vblank_arm_failures),
-             static_cast<U>(s.vblank_stale), s.pacer_active ? "Active" : "Idle", s.sender_busy,
+             static_cast<U>(s.vblank_stale), static_cast<U>(s.vblank_timeouts),
+             static_cast<U>(s.randr_events), s.pacer_active ? "Active" : "Idle", s.sender_busy,
              s.pacer_dirty, s.pacer_pending_idr, s.want_vblank, s.vblank_pending,
              static_cast<U>(ep.frames_encoded()), static_cast<U>(ep.encode_errors()));
 }

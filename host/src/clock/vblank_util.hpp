@@ -1,6 +1,10 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <string>
+
+#include "result.hpp"
+#include "unique_fd.hpp"
 
 namespace maya {
 
@@ -11,5 +15,89 @@ unsigned vblank_type_flags(uint32_t crtc_index);
 // EBUSY is retried every 50 ms for up to 2 s after the first attempt; any other
 // error (or a timeout) is fatal (nullopt).
 std::optional<uint64_t> vblank_retry_delay_us(int err, uint64_t elapsed_us);
+
+// Pure decision logic for the lost-vblank watchdog (FrameLoop). A vblank EVENT request that stays
+// pending for kTimeoutUs is declared lost (the kernel may drop pending events across modesets or
+// DPMS): the caller re-arms. kMaxConsecutive timeouts without one delivered event are fatal.
+class VblankWatchdog {
+  public:
+    enum class Action { None, Rearm, Fail };
+    static constexpr uint64_t kTimeoutUs = 100'000;
+    static constexpr unsigned kMaxConsecutive = 10;
+
+    void on_armed(uint64_t now_us) { pending_since_ = now_us; }
+    void on_event() {
+        pending_since_.reset();
+        consecutive_ = 0;
+    }
+    // A pending request that is abandoned without a timeout (e.g. re-armed after a RandR change).
+    void on_abandoned() { pending_since_.reset(); }
+    Action check(uint64_t now_us) {
+        if (!pending_since_ || now_us < *pending_since_ || now_us - *pending_since_ < kTimeoutUs)
+            return Action::None;
+        pending_since_.reset();
+        return ++consecutive_ >= kMaxConsecutive ? Action::Fail : Action::Rearm;
+    }
+    unsigned consecutive() const { return consecutive_; }
+    bool pending() const { return pending_since_.has_value(); }
+
+  private:
+    std::optional<uint64_t> pending_since_;
+    unsigned consecutive_ = 0;
+};
+
+// Settle predicate for "the resolved CRTC delivers real vblanks": fed with the result of each
+// relative-1 vblank wait. A wait is live when it took at least kMinElapsedUs or the sequence
+// advanced against the previous wait. kNeeded consecutive live waits settle; anything else resets.
+class VblankSettle {
+  public:
+    static constexpr uint64_t kMinElapsedUs = 2000;
+    static constexpr unsigned kNeeded = 2;
+
+    bool feed(uint32_t seq, uint64_t elapsed_us) {
+        const bool live = elapsed_us >= kMinElapsedUs || (has_prev_ && seq != prev_seq_);
+        prev_seq_ = seq;
+        has_prev_ = true;
+        live_ = live ? live_ + 1 : 0;
+        return live_ >= kNeeded;
+    }
+    // The wait failed or timed out, or the CRTC changed: start over.
+    void reset() {
+        live_ = 0;
+        has_prev_ = false;
+    }
+
+  private:
+    bool has_prev_ = false;
+    uint32_t prev_seq_ = 0;
+    unsigned live_ = 0;
+};
+
+struct VblankSample {
+    uint32_t seq = 0;
+    uint64_t elapsed_us = 0;
+};
+
+// Event-based vblank wait on a PRIVATE DRM fd (its own drm_file: pending events never reach the
+// FrameLoop's fd, and closing it cancels them). wait() polls for at most timeout_ms.
+class VblankWaiter {
+  public:
+    static Result<VblankWaiter> open(const std::string &card_node_path);
+    VblankWaiter(VblankWaiter &&) noexcept = default;
+    VblankWaiter &operator=(VblankWaiter &&) noexcept = default;
+    // Arms a relative-1 request when none is in flight (or the CRTC index changed), then waits.
+    // nullopt = no event within timeout_ms (the request stays pending for the next call).
+    Result<std::optional<VblankSample>> wait(uint32_t crtc_index, int timeout_ms);
+
+  private:
+    explicit VblankWaiter(UniqueFd fd, std::string path)
+        : fd_(std::move(fd)), path_(std::move(path)) {}
+    UniqueFd fd_;
+    std::string path_;
+    bool pending_ = false;
+    uint32_t pending_index_ = 0;
+    uint64_t token_ = 0;
+    uint64_t armed_us_ = 0;
+};
 
 } // namespace maya

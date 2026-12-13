@@ -14,6 +14,7 @@
 #include "log_throttle.hpp"
 #include "result.hpp"
 #include "unique_fd.hpp"
+#include "vblank_util.hpp"
 
 namespace maya {
 
@@ -35,6 +36,8 @@ struct LoopStats {
     uint64_t vblank_retries = 0;      // EBUSY -> retry timer scheduled
     uint64_t vblank_arm_failures = 0; // drmWaitVBlank hard failures (the loop exits)
     uint64_t vblank_stale = 0;        // vblank events dropped because want_vblank_ was false
+    uint64_t vblank_timeouts = 0;     // pending vblank event declared lost by the watchdog
+    uint64_t randr_events = 0;        // relevant RandR events (capture invalidated)
     uint64_t retry_timer_fires = 0;   // retry timer expiries
     bool pacer_active = false;        // pacer state == Active
     bool sender_busy = false;         // pacer's busy flag (K-14 backpressure)
@@ -127,6 +130,8 @@ class FrameLoop {
     Result<void> handle_xcb();
     Result<void> handle_wakeup_fd();
     Result<void> handle_retry_timer();
+    Result<void> handle_watchdog_timer();
+    void ensure_watchdog_timer();
     Result<void> apply(const PacerAction &a, uint64_t t_us);
     void note_state();
     void apply_sync(const PacerAction &a);
@@ -145,7 +150,7 @@ class FrameLoop {
     FrameLoopCallbacks cbs_;
     FramePacer pacer_;
 
-    UniqueFd epoll_, wake_fd_, timer_fd_;
+    UniqueFd epoll_, wake_fd_, timer_fd_, wd_fd_;
     uint32_t damage_ = 0; // xcb_damage_damage_t
     uint8_t damage_event_ = 0, randr_event_ = 0;
     bool drm_monotonic_ = false;
@@ -153,6 +158,10 @@ class FrameLoop {
     // Loop-thread state.
     bool want_vblank_ = false;    // pacer wants vblank events delivered
     bool vblank_pending_ = false; // a drmWaitVBlank event request is in flight
+    uint64_t live_token_ = 0;     // signal token of the request we still wait for (0 = none)
+    unsigned stale_seen_ = 0;     // events of abandoned requests seen by the current handle_drm
+    bool wd_running_ = false;     // watchdog timerfd is ticking
+    VblankWatchdog wd_;
     uint64_t retry_start_us_ = 0; // first EBUSY of the current retry sequence (0 = none)
     bool got_vblank_ = false;
     uint64_t got_vblank_t_ = 0;
@@ -166,7 +175,7 @@ class FrameLoop {
     std::optional<PacerAction> deferred_;
     unsigned empty_drm_wakes_ = 0;
     bool drm_event_seen_ = false;
-    LogThrottle capture_throttle_, peek_throttle_, arm_dbg_throttle_;
+    LogThrottle capture_throttle_, peek_throttle_, arm_dbg_throttle_, wd_throttle_;
 
     // Cross-thread.
     std::atomic<bool> stop_{false}, busy_{false}, busy_dirty_{false}, idr_{false};
@@ -174,8 +183,9 @@ class FrameLoop {
     struct Counters {
         std::atomic<uint64_t> wakeups_total{0}, wakeups_idle{0}, vblanks{0}, fb_changes{0},
             fb_unique{0}, frames_captured{0}, damage_events{0}, capture_errors{0},
-            damage_filtered{0}, drm_wakeups{0}, vblank_arms{0}, vblank_arm_skips{0},
-            vblank_retries{0}, vblank_arm_failures{0}, vblank_stale{0}, retry_timer_fires{0};
+            vblank_timeouts{0}, randr_events{0}, damage_filtered{0}, drm_wakeups{0}, vblank_arms{0},
+            vblank_arm_skips{0}, vblank_retries{0}, vblank_arm_failures{0}, vblank_stale{0},
+            retry_timer_fires{0};
     } c_;
     // Loop-thread snapshot bits for stats() (written by publish_flags()).
     enum FlagBit : uint32_t {
