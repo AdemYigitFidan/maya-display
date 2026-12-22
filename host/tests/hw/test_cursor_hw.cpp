@@ -1,6 +1,7 @@
 // Hardware test (label "hw"): CursorTracker against the real X server with the virtual
 // output enabled. xdotool moves the real pointer, so run it only with the user present.
 #include <gtest/gtest.h>
+#include <xcb/xcb.h>
 
 #include <algorithm>
 #include <chrono>
@@ -88,6 +89,46 @@ void xdotool_move(int x, int y) {
     ASSERT_EQ(std::system(cmd.c_str()), 0) << cmd;
 }
 
+// A second X client holding an active pointer grab, as GNOME Shell does in the overview.
+// The grab uses a fixed cursor, so pointer motion cannot raise XFixes cursor notifications
+// (those would make the tracker report a position even without raw motion events).
+class ForeignPointerGrab {
+  public:
+    ForeignPointerGrab() : conn_(xcb_connect(nullptr, nullptr)) {
+        if (xcb_connection_has_error(conn_))
+            return;
+        const xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(conn_)).data->root;
+        const xcb_font_t font = xcb_generate_id(conn_);
+        xcb_open_font(conn_, font, 6, "cursor");
+        const xcb_cursor_t cursor = xcb_generate_id(conn_);
+        constexpr uint16_t kCrosshair = 34; // XC_crosshair
+        xcb_create_glyph_cursor(conn_, cursor, font, font, kCrosshair, kCrosshair + 1, 0, 0, 0,
+                                0xFFFF, 0xFFFF, 0xFFFF);
+        xcb_grab_pointer_reply_t *r = xcb_grab_pointer_reply(
+            conn_,
+            xcb_grab_pointer(conn_, 0, root, XCB_EVENT_MASK_BUTTON_PRESS, XCB_GRAB_MODE_ASYNC,
+                             XCB_GRAB_MODE_ASYNC, XCB_WINDOW_NONE, cursor, XCB_CURRENT_TIME),
+            nullptr);
+        held_ = r && r->status == XCB_GRAB_STATUS_SUCCESS;
+        std::free(r);
+    }
+    ForeignPointerGrab(const ForeignPointerGrab &) = delete;
+    ForeignPointerGrab &operator=(const ForeignPointerGrab &) = delete;
+    // Disconnecting also releases the font and cursor.
+    ~ForeignPointerGrab() {
+        if (held_) {
+            xcb_ungrab_pointer(conn_, XCB_CURRENT_TIME);
+            xcb_flush(conn_);
+        }
+        xcb_disconnect(conn_);
+    }
+    bool held() const { return held_; }
+
+  private:
+    xcb_connection_t *conn_;
+    bool held_ = false;
+};
+
 class HwCursor : public ::testing::Test {
   protected:
     void SetUp() override {
@@ -152,6 +193,37 @@ TEST_F(HwCursor, ShapeAndPosFollowXdotool) {
     EXPECT_TRUE(col.wait(200ms, [&] { return !col.pos.empty() && col.pos.back().visible == 0; }))
         << "no on_pos{visible=0} after leaving the output";
     tracker->stop();
+}
+
+TEST_F(HwCursor, PosFollowsWhileAnotherClientGrabsPointer) {
+    PointerRestore restore;
+    Collector col;
+    auto t = CursorTracker::create(col.sink());
+    ASSERT_TRUE(t.ok()) << t.error().message;
+    auto tracker = std::move(t).value();
+    tracker->set_geometry(rc, Size{rc.w, rc.h});
+    ASSERT_TRUE(tracker->start().ok());
+
+    const auto seen = [&col](int x, int y) {
+        for (const auto &p : col.pos)
+            if (p.visible == 1 && p.x == x && p.y == y)
+                return true;
+        return false;
+    };
+    xdotool_move(static_cast<int>(rc.x) + 100, static_cast<int>(rc.y) + 100);
+    ASSERT_TRUE(col.wait(1s, [&] { return seen(100, 100); }));
+
+    // Declared after restore, so the grab is released before the pointer is moved back.
+    ForeignPointerGrab grab; // held well under 2 s
+    ASSERT_TRUE(grab.held()) << "could not grab the pointer (is a menu or the overview open?)";
+    std::this_thread::sleep_for(200ms); // let the grab's cursor change pass through
+    {
+        std::lock_guard<std::mutex> lk(col.mu);
+        col.pos.clear();
+    }
+    xdotool_move(static_cast<int>(rc.x) + 300, static_cast<int>(rc.y) + 200);
+    EXPECT_TRUE(col.wait(500ms, [&] { return seen(300, 200); }))
+        << "no on_pos while another client holds a pointer grab";
 }
 
 TEST_F(HwCursor, IdleNoWakeups) {

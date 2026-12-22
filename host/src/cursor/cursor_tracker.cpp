@@ -72,11 +72,20 @@ Result<void> CursorTracker::init() {
     if (!xi || !xi->present)
         return Err(ENOTSUP, "CursorTracker: XInput extension missing");
     xi_opcode_ = xi->major_opcode;
-    // XI 2.0 handshake is mandatory before any XI2 event selection.
+    // The XI2 handshake is mandatory before any XI2 event selection, and the announced version
+    // changes server behaviour: a 2.0 client gets no raw events while another client holds a
+    // grab (e.g. GNOME Shell's Activities overview); from 2.1 on, root selections always do.
     XcbPtr<xcb_input_xi_query_version_reply_t> iv(
-        xcb_input_xi_query_version_reply(conn_, xcb_input_xi_query_version(conn_, 2, 0), nullptr));
+        xcb_input_xi_query_version_reply(conn_, xcb_input_xi_query_version(conn_, 2, 2), nullptr));
     if (!iv || iv->major_version < 2)
         return Err(ENOTSUP, "CursorTracker: XInput 2.0 not available");
+    if (iv->major_version == 2 && iv->minor_version < 1)
+        MAYA_LOG(LogLevel::Warn, kMod,
+                 "server offers only XInput 2.%u; the cursor freezes while a client holds a grab",
+                 static_cast<unsigned>(iv->minor_version));
+    else
+        MAYA_LOG(LogLevel::Debug, kMod, "XInput %u.%u", static_cast<unsigned>(iv->major_version),
+                 static_cast<unsigned>(iv->minor_version));
 
     xcb_void_cookie_t c1 = xcb_xfixes_select_cursor_input_checked(
         conn_, root_, XCB_XFIXES_CURSOR_NOTIFY_MASK_DISPLAY_CURSOR);
@@ -167,6 +176,10 @@ void CursorTracker::emit_pos(int root_x, int root_y, bool force) {
     if (!force && have_pos_ && last_pos_.x == p.x && last_pos_.y == p.y &&
         last_pos_.visible == p.visible && last_pos_.shape_id == p.shape_id)
         return;
+    if (!have_pos_ || last_pos_.visible != p.visible)
+        MAYA_LOG(LogLevel::Debug, kMod, "cursor %s (root %d,%d; output %ux%u+%u+%u)",
+                 p.visible ? "visible" : "hidden", root_x, root_y, geo_.logical.w, geo_.logical.h,
+                 geo_.rect.x, geo_.rect.y);
     last_pos_ = p;
     have_pos_ = true;
     sink_.on_pos(p);
@@ -211,6 +224,12 @@ void CursorTracker::fetch_cursor(bool force_shape) {
     if (force_shape || !have_shape_ || id != shape_.shape_id) {
         shape_ = MayaCursorShape{id, r->width, r->height, hx, hy};
         have_shape_ = true;
+        if (log_level() <= LogLevel::Debug) {
+            const bool transparent = std::all_of(pixels_.begin(), pixels_.end(),
+                                                 [](uint32_t p) { return (p >> 24) == 0; });
+            MAYA_LOG(LogLevel::Debug, kMod, "cursor shape %08x: %ux%u hot %d,%d%s", id, r->width,
+                     r->height, hx, hy, transparent ? ", all pixels transparent" : "");
+        }
         sink_.on_shape(shape_, pixels_);
     }
     emit_pos(r->x, r->y, force_shape);
