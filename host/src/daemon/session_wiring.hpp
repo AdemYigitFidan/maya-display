@@ -120,42 +120,57 @@ class RestartPolicy {
     bool armed_ = false;
 };
 
-// Delay before the virtual output may be enabled again after streams that failed. Every enable /
-// disable pair is a monitor hotplug for the desktop, and rapid toggling has already broken GNOME
-// Shell once, while the tablet reconnects by itself as soon as a connection closes. So failures
-// space the enables out (5, 10, 20, 40, then 60 s); a stream that ran stably starts over.
-// A connection that ended before kStableUs counts as failed whoever closed it: a client that
-// crashes on CONFIG toggles the output just like a host-side failure.
+// Delay before the virtual output may be enabled again after streams that went wrong. Every enable
+// / disable pair is a monitor hotplug for the desktop, and rapid toggling has already broken GNOME
+// Shell once, while the tablet reconnects by itself as soon as a connection closes.
+//  - Host-side failure (enable, vblank settle, build, capture loop restarts exhausted): the delay
+//    grows from the first one (5, 10, 20, 40, then 60 s).
+//  - Ended by the client: the user closing and reopening the app is ordinary and gets no delay
+//    (only the output's own re-enable cooldown). A crash-looping client is caught from the 4th
+//    consecutive stream shorter than kStableUs, with the same ladder.
+// A stream of kStableUs or longer starts both counts over.
 class StreamBackoff {
   public:
     static constexpr uint64_t kBaseUs = 5'000'000;
     static constexpr uint64_t kCapUs = 60'000'000;
     static constexpr uint64_t kStableUs = 30'000'000;
+    static constexpr unsigned kFreeClientEnds = 3;
 
     // A connection that had enabled the output has been torn down. streamed_us is 0 when the
     // stream never started.
-    void on_stream_end(uint64_t now_us, uint64_t streamed_us, bool failed) {
+    void on_stream_end(uint64_t now_us, uint64_t streamed_us, bool host_failed) {
         const bool stable = streamed_us >= kStableUs;
-        if (stable)
-            failures_ = 0;
-        if (!failed && stable) {
+        if (stable) {
+            host_failures_ = 0;
+            short_client_ends_ = 0;
+        }
+        unsigned step = 0; // position on the delay ladder; 0 = no delay
+        strikes_ = 0;
+        if (host_failed) {
+            short_client_ends_ = 0;
+            step = strikes_ = ++host_failures_;
+        } else if (!stable && ++short_client_ends_ > kFreeClientEnds) {
+            step = short_client_ends_ - kFreeClientEnds;
+            strikes_ = short_client_ends_;
+        }
+        if (step == 0) {
             until_us_ = 0;
             return;
         }
         uint64_t delay = kBaseUs;
-        for (unsigned i = 0; i < failures_ && delay < kCapUs; ++i)
+        for (unsigned i = 1; i < step && delay < kCapUs; ++i)
             delay *= 2;
-        ++failures_;
         until_us_ = now_us + (delay < kCapUs ? delay : kCapUs);
     }
     // Time left during which the output must not be enabled.
     uint64_t remaining_us(uint64_t now_us) const {
         return until_us_ > now_us ? until_us_ - now_us : 0;
     }
-    unsigned failures() const { return failures_; }
+    // Streams in a row behind the current delay (0 = no delay).
+    unsigned strikes() const { return strikes_; }
 
   private:
-    unsigned failures_ = 0;
+    unsigned host_failures_ = 0, short_client_ends_ = 0, strikes_ = 0;
     uint64_t until_us_ = 0;
 };
 

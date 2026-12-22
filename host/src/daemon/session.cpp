@@ -79,8 +79,9 @@ struct Session::Conn {
     MayaHello hello{};
     Mode mode{};
     bool started = false;
-    // Backoff bookkeeping: enable() was tried; the stream failed; when it started.
-    bool attempted = false, failed = false, backoff_logged = false;
+    // Backoff bookkeeping: enable() was tried; the stream failed; the client was already gone when
+    // CONFIG was due (not a host failure); when it started.
+    bool attempted = false, failed = false, client_left = false, backoff_logged = false;
     uint64_t started_us = 0;
     UniqueFd video_fd; // until attached to the sender
     FrameMetaRing meta;
@@ -463,8 +464,10 @@ Result<void> Session::build_stream(const Mode &m) {
     cfg.color_range = 1;    // full
     cfg.scale_filter_hint = 0;
     cfg.link_class = link_ == LinkClass::Usb3 ? 1 : 0;
-    if (!c.control->send_config(cfg))
+    if (!c.control->send_config(cfg)) {
+        c.client_left = true;
         return Err(EPIPE, "control channel closed before CONFIG");
+    }
     if (c.cursor)
         c.cursor->set_geometry(c.stream->rect(), Size{m.width, m.height});
     {
@@ -740,8 +743,9 @@ void Session::step_streaming() {
             if (!conn_->backoff_logged) {
                 conn_->backoff_logged = true;
                 MAYA_LOG(LogLevel::Warn, kMod,
-                         "%u failed stream(s) in a row: enabling the output again in %llu s",
-                         backoff_.failures(),
+                         "%u failed or short stream(s) in a row: enabling the output again in "
+                         "%llu s",
+                         backoff_.strikes(),
                          static_cast<unsigned long long>((wait_us + 999'999) / 1'000'000));
             }
         } else if (!start_stream()) {
@@ -825,7 +829,8 @@ void Session::step_teardown() {
     };
     std::optional<Ended> ended;
     if (conn_ && conn_->attempted && !fsm_.stopping())
-        ended = Ended{conn_->started ? now_us() - conn_->started_us : 0, conn_->failed};
+        ended = Ended{conn_->started ? now_us() - conn_->started_us : 0,
+                      conn_->failed && !conn_->client_left};
     teardown_conn();
     video_fd_.reset();
     control_fd_.reset();

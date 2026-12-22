@@ -214,7 +214,7 @@ TEST(RestartPolicy, StableDeathRebuildStableDeathResetsOnce) {
     EXPECT_EQ(p.attempts(), 1);
 }
 
-TEST(StreamBackoff, DelayDoublesUpToTheCap) {
+TEST(StreamBackoff, HostFailureBacksOffAtOnceAndDoublesUpToTheCap) {
     StreamBackoff b;
     EXPECT_EQ(b.remaining_us(0), 0u);
     uint64_t now = 1'000'000;
@@ -227,26 +227,35 @@ TEST(StreamBackoff, DelayDoublesUpToTheCap) {
     }
 }
 
-TEST(StreamBackoff, StableStreamStartsOver) {
+TEST(StreamBackoff, ThreeQuickClientClosesAreFreeAndTheFourthBacksOff) {
     StreamBackoff b;
-    for (int i = 0; i < 4; ++i)
-        b.on_stream_end(0, 0, true);
-    b.on_stream_end(100'000'000, StreamBackoff::kStableUs, false);
-    EXPECT_EQ(b.failures(), 0u);
-    EXPECT_EQ(b.remaining_us(100'000'000), 0u);
-    b.on_stream_end(200'000'000, 0, true);
-    EXPECT_EQ(b.remaining_us(200'000'000), StreamBackoff::kBaseUs);
-    // A stable stream that then fails: one short delay, not a growing one.
-    b.on_stream_end(300'000'000, StreamBackoff::kStableUs, true);
-    EXPECT_EQ(b.remaining_us(300'000'000), StreamBackoff::kBaseUs);
+    for (int i = 0; i < 3; ++i) {
+        b.on_stream_end(0, 1'000'000, false);
+        EXPECT_EQ(b.remaining_us(0), 0u) << i;
+        EXPECT_EQ(b.strikes(), 0u);
+    }
+    b.on_stream_end(0, StreamBackoff::kStableUs - 1, false);
+    EXPECT_EQ(b.remaining_us(0), StreamBackoff::kBaseUs);
+    EXPECT_EQ(b.strikes(), 4u);
+    b.on_stream_end(0, 0, false);
+    EXPECT_EQ(b.remaining_us(0), 2 * StreamBackoff::kBaseUs);
 }
 
-TEST(StreamBackoff, ShortStreamCountsEvenWhenTheClientClosedIt) {
+TEST(StreamBackoff, LongStreamResetsBothCounts) {
     StreamBackoff b;
-    b.on_stream_end(0, StreamBackoff::kStableUs - 1, false);
-    b.on_stream_end(0, 1'000'000, false);
-    EXPECT_EQ(b.failures(), 2u);
-    EXPECT_EQ(b.remaining_us(0), 10'000'000u);
+    for (int i = 0; i < 5; ++i)
+        b.on_stream_end(0, 0, false);
+    b.on_stream_end(100'000'000, StreamBackoff::kStableUs, false);
+    EXPECT_EQ(b.remaining_us(100'000'000), 0u);
+    for (int i = 0; i < 3; ++i) {
+        b.on_stream_end(100'000'000, 0, false);
+        EXPECT_EQ(b.remaining_us(100'000'000), 0u) << i;
+    }
+    for (int i = 0; i < 3; ++i)
+        b.on_stream_end(200'000'000, 0, true);
+    // A stable stream that then fails on the host side: the short delay again, not a grown one.
+    b.on_stream_end(300'000'000, StreamBackoff::kStableUs, true);
+    EXPECT_EQ(b.remaining_us(300'000'000), StreamBackoff::kBaseUs);
 }
 
 TEST(SessionEvents, StaleGenerationOrStreamIgnored) {
