@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
+#include <signal.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 
 #include <chrono>
 #include <climits>
@@ -221,4 +223,36 @@ TEST(StatsCsvWriter, BurstCountsDropsAndPushIsFast) {
     EXPECT_GT(w->dropped(), 0u);
     w->close();
     EXPECT_EQ(static_cast<uint64_t>(count_lines(w->path()) - 1) + w->dropped(), 8292u);
+}
+
+TEST(StatsCsvWriter, SameSecondDoesNotOverwrite) {
+    const std::string dir = tmp_dir();
+    auto a = StatsCsvWriter::create(dir, 1796292900);
+    ASSERT_TRUE(a.ok()) << a.error().message;
+    a.value()->push(row(1));
+    a.value()->close();
+    auto b = StatsCsvWriter::create(dir, 1796292900);
+    ASSERT_TRUE(b.ok()) << b.error().message;
+    b.value()->close();
+    EXPECT_NE(a.value()->path(), b.value()->path());
+    EXPECT_NE(b.value()->path().find("-1.csv"), std::string::npos) << b.value()->path();
+    EXPECT_EQ(count_lines(a.value()->path()), 2);
+    EXPECT_EQ(count_lines(b.value()->path()), 1);
+}
+
+TEST(StatsCsvWriter, CountsWriteErrors) {
+    auto r = StatsCsvWriter::create(tmp_dir(), 1796292900);
+    ASSERT_TRUE(r.ok()) << r.error().message;
+    ::signal(SIGXFSZ, SIG_IGN);
+    rlimit old{};
+    ASSERT_EQ(::getrlimit(RLIMIT_FSIZE, &old), 0);
+    rlimit low = old;
+    low.rlim_cur = 100; // the header fits, the rows do not
+    ASSERT_EQ(::setrlimit(RLIMIT_FSIZE, &low), 0);
+    for (uint32_t i = 0; i < 100; ++i)
+        r.value()->push(row(i));
+    r.value()->close();
+    ASSERT_EQ(::setrlimit(RLIMIT_FSIZE, &old), 0);
+    ::signal(SIGXFSZ, SIG_DFL);
+    EXPECT_GT(r.value()->write_errors(), 0u);
 }

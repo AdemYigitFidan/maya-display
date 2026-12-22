@@ -10,6 +10,8 @@
 #include <cinttypes>
 #include <cstring>
 
+#include "log.hpp"
+
 namespace maya {
 
 namespace {
@@ -123,8 +125,17 @@ StatsCsvWriter::create(const std::string &dir, uint64_t wall_time_s, size_t wake
     std::strftime(name, sizeof name, "stats-%Y%m%d-%H%M%S.csv", &tmv);
 
     std::unique_ptr<StatsCsvWriter> w(new StatsCsvWriter());
-    w->path_ = dir + (dir.back() == '/' ? "" : "/") + name;
-    const int fd = ::open(w->path_.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    const std::string base = dir + (dir.back() == '/' ? "" : "/") + name;
+    int fd = -1;
+    // Two daemons (or restarts) within one second must not overwrite each other.
+    for (unsigned i = 0; i < 100 && fd < 0; ++i) {
+        w->path_ = base;
+        if (i > 0)
+            w->path_.insert(w->path_.size() - 4, "-" + std::to_string(i)); // before ".csv"
+        fd = ::open(w->path_.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd < 0 && errno != EEXIST)
+            break;
+    }
     if (fd < 0)
         return Err(errno, "open " + w->path_ + ": " + std::strerror(errno));
     w->fp_ = ::fdopen(fd, "w");
@@ -163,11 +174,28 @@ uint64_t StatsCsvWriter::dropped() const {
     return dropped_;
 }
 
+uint64_t StatsCsvWriter::write_errors() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return write_errors_;
+}
+
 void StatsCsvWriter::drain_to_file(std::vector<CsvRow> &batch) {
+    bool failed = false;
     for (const CsvRow &r : batch)
-        std::fprintf(fp_, "%s\n", format_csv_row(r).c_str());
-    std::fflush(fp_);
+        failed |= std::fprintf(fp_, "%s\n", format_csv_row(r).c_str()) < 0;
+    failed |= std::fflush(fp_) != 0;
     batch.clear();
+    if (!failed)
+        return;
+    const int e = errno;
+    std::clearerr(fp_);
+    bool first = false;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        first = write_errors_++ == 0;
+    }
+    if (first)
+        MAYA_LOG(LogLevel::Warn, "stats", "cannot write %s: %s", path_.c_str(), std::strerror(e));
 }
 
 void StatsCsvWriter::run() {

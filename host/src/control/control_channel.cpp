@@ -53,6 +53,9 @@ void ControlChannel::start(UniqueFd sock) {
     }
     out_.clear();
     out_off_ = 0;
+    pings_ = {};
+    next_ping_ = 0;
+    broken_ = false;
     stop_.store(false);
     uint64_t drain;
     while (::read(wake_fd_.get(), &drain, sizeof drain) > 0) {
@@ -81,6 +84,20 @@ bool ControlChannel::enqueue(uint8_t type, std::span<const uint8_t> payload, boo
         if (droppable && q_bytes_ + total > kQueueLimitBytes) {
             dropped_shapes_.fetch_add(1, std::memory_order_relaxed);
             return false;
+        }
+        if (type == MAYA_MSG_PING) {
+            for (auto &m : q_) {
+                proto::MsgHeaderView old{};
+                if (!proto::decode_header(std::span<const uint8_t, 24>(m.data(), 24), old) ||
+                    old.type != MAYA_MSG_PING)
+                    continue;
+                // Refresh the waiting PING in place (same seq, current time).
+                auto hdr = proto::encode_header(type, static_cast<uint32_t>(payload.size()),
+                                                old.seq, clock_(), 0);
+                std::memcpy(m.data(), hdr.data(), hdr.size());
+                std::memcpy(m.data() + hdr.size(), payload.data(), payload.size());
+                return true;
+            }
         }
         std::vector<uint8_t> m(total);
         auto hdr =
@@ -135,7 +152,25 @@ void ControlChannel::send_cursor_pos(const MayaCursorPos &p) {
     wake();
 }
 
+void ControlChannel::send_ping(uint64_t now) {
+    const MayaPing ping{now};
+    if (!enqueue(MAYA_MSG_PING, bytes_of(ping), false, false))
+        return;
+    pings_[next_ping_] = now;
+    next_ping_ = (next_ping_ + 1) % kOutstandingPings;
+}
+
+bool ControlChannel::take_outstanding_ping(uint64_t t0) {
+    for (auto &p : pings_)
+        if (p == t0) {
+            p.reset();
+            return true;
+        }
+    return false;
+}
+
 void ControlChannel::queue_internal_bye() {
+    broken_ = true;
     MayaBye b{MAYA_BYE_REASON_INTERNAL};
     if (!enqueue(MAYA_MSG_BYE, bytes_of(b), false, true)) {
         std::lock_guard lk(mu_);
@@ -233,7 +268,7 @@ bool ControlChannel::dispatch(uint8_t type, std::span<const uint8_t> payload) {
     case MAYA_MSG_PONG: {
         const uint64_t t3 = clock_();
         MayaPong p;
-        if (!proto::read_payload(payload, p))
+        if (!proto::read_payload(payload, p) || !take_outstanding_ping(p.t0_host_us))
             break;
         sync_.add(ntp_sample(p.t0_host_us, p.t1_client_rx_us, p.t2_client_tx_us, t3));
         break;
@@ -253,8 +288,7 @@ void ControlChannel::run(uint64_t ping_start_us) {
     while (!stop_.load()) {
         const uint64_t now = clock_();
         if (sched.due(now)) {
-            MayaPing ping{now};
-            enqueue(MAYA_MSG_PING, bytes_of(ping), false, false);
+            send_ping(now);
             sched.sent(now);
         }
         bool blocked = false;
@@ -315,7 +349,7 @@ void ControlChannel::run(uint64_t ping_start_us) {
             }
             re.commit(static_cast<size_t>(n));
             proto::MessageView m;
-            while (re.next(m)) {
+            while (!broken_ && re.next(m)) {
                 skipped_.store(re.skipped_unknown(), std::memory_order_relaxed);
                 dispatch(m.hdr.type, m.payload);
             }

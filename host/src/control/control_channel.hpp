@@ -1,10 +1,12 @@
 #pragma once
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <thread>
 #include <vector>
@@ -28,7 +30,13 @@ struct ControlHandlers {
 
 // Host side of the control socket: one thread, poll(socket, wake eventfd).
 // Outbound: bounded queue (CONFIG/BYE/PING never dropped, only CURSOR_SHAPE may drop) plus a
-// separate latest-wins CURSOR_POS slot that is sent between queued messages.
+// separate latest-wins CURSOR_POS slot that is sent between queued messages, so a CURSOR_POS can
+// reach the client before the CURSOR_SHAPE it names and `seq` is not monotonic on the wire. At
+// most one PING waits in the queue (a newer one refreshes it in place).
+// Inbound: a PONG counts only if it answers an outstanding PING; nothing is dispatched after an
+// internal BYE.
+// Threading: send_*() are safe from any thread; start()/stop() belong to one owner thread and
+// must not be called from a handler.
 class ControlChannel {
   public:
     static constexpr size_t kQueueLimitBytes = 256 * 1024;
@@ -64,6 +72,9 @@ class ControlChannel {
     void wake();
     bool flush(bool &blocked);
     bool has_pending();
+    void send_ping(uint64_t now);
+    // True (once) when t0 belongs to a PING that has not been answered yet.
+    bool take_outstanding_ping(uint64_t t0);
     bool dispatch(uint8_t type, std::span<const uint8_t> payload);
     void queue_internal_bye();
 
@@ -87,6 +98,10 @@ class ControlChannel {
     uint32_t seq_ = 0; // guarded by mu_
 
     // Control-thread only.
+    static constexpr size_t kOutstandingPings = 16;
+    std::array<std::optional<uint64_t>, kOutstandingPings> pings_{};
+    size_t next_ping_ = 0;
+    bool broken_ = false; // an internal BYE is queued: ignore further input
     std::vector<uint8_t> out_;
     size_t out_off_ = 0;
     std::vector<uint8_t> scratch_;

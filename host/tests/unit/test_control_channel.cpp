@@ -343,3 +343,55 @@ TEST(Control, ByeQueuedRightBeforeStopIsFlushed) {
         EXPECT_EQ(b.reason, MAYA_BYE_REASON_NORMAL);
     }
 }
+
+TEST(Control, PongThatAnswersNoPingIsIgnored) {
+    Rig r;
+    r.cl->send(MAYA_MSG_PONG, MayaPong{123, 456, 457});
+    Msg m;
+    ASSERT_TRUE(r.cl->read(m, 2000, true));
+    ASSERT_EQ(m.hdr.type, MAYA_MSG_PING);
+    MayaPing ping{};
+    ASSERT_TRUE(proto::read_payload(m.payload, ping));
+    r.cl->send(MAYA_MSG_PONG, MayaPong{ping.t0_host_us + 1, 456, 457});
+    r.cl->send(MAYA_MSG_REQUEST_IDR, MayaRequestIdr{1}); // processed after the PONGs
+    ASSERT_TRUE(r.wait([&] { return !r.idrs.empty(); }));
+    r.ch->stop();
+    EXPECT_FALSE(r.ch->clock_sync().valid());
+}
+
+TEST(Control, QueuedPingsCoalesceWhilePeerDoesNotRead) {
+    Rig r(4096);
+    std::vector<uint32_t> px(128 * 128, 0xFFFFFFFFu);
+    r.ch->send_cursor_shape(MayaCursorShape{1, 128, 128, 0, 0}, px); // blocks the socket
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    for (int i = 0; i < 20; ++i) {
+        r.fake_now += PingSchedule::kSteadyGapUs;
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    }
+    int pings = 0;
+    Msg m;
+    while (r.cl->read(m, 200, true))
+        pings += m.hdr.type == MAYA_MSG_PING;
+    EXPECT_GE(pings, 1);
+    EXPECT_LE(pings, 2); // one may already be on the wire, at most one waits
+    r.ch->stop();
+}
+
+TEST(Control, NothingIsDispatchedAfterAnInternalBye) {
+    Rig r;
+    std::vector<uint8_t> both;
+    const auto add = [&](uint8_t type, std::span<const uint8_t> payload) {
+        const auto hdr = proto::encode_header(type, static_cast<uint32_t>(payload.size()), 0, 0, 0);
+        both.insert(both.end(), hdr.begin(), hdr.end());
+        both.insert(both.end(), payload.begin(), payload.end());
+    };
+    const uint8_t short_hello[4] = {1, 0, 0, 0};
+    const MayaRequestIdr idr{1};
+    add(MAYA_MSG_HELLO, short_hello);
+    add(MAYA_MSG_REQUEST_IDR, {reinterpret_cast<const uint8_t *>(&idr), sizeof idr});
+    ASSERT_EQ(::send(r.cl->fd(), both.data(), both.size(), MSG_NOSIGNAL),
+              static_cast<ssize_t>(both.size())); // one segment: both arrive in one read
+    ASSERT_TRUE(r.wait([&] { return r.closed == 1; }));
+    std::lock_guard lk(r.mu);
+    EXPECT_TRUE(r.idrs.empty());
+}

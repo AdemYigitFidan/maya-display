@@ -65,7 +65,8 @@ class StatsCsvWriter {
   public:
     static constexpr size_t kQueueCap = 8192;
     // Creates `dir` (mkdir -p) and stats-YYYYmmdd-HHMMSS.csv (local time, mode 0600) with the
-    // header. The writer thread flushes every 1 s, or earlier once `wake_threshold` rows queue up.
+    // header; an existing file is never overwritten ("-1", "-2", ... is appended). The writer
+    // thread flushes every 1 s, or earlier once `wake_threshold` rows queue up.
     static Result<std::unique_ptr<StatsCsvWriter>>
     create(const std::string &dir, uint64_t wall_time_s, size_t wake_threshold = kQueueCap / 2);
     ~StatsCsvWriter();
@@ -74,6 +75,8 @@ class StatsCsvWriter {
 
     void push(const CsvRow &r); // short lock, no I/O; counts a drop when the queue is full
     uint64_t dropped() const;
+    // Flushes that failed (disk full, ...); the first one is logged.
+    uint64_t write_errors() const;
     std::string path() const { return path_; }
     void close(); // drains the queue, flushes and joins; idempotent
 
@@ -89,6 +92,7 @@ class StatsCsvWriter {
     std::condition_variable cv_;
     std::vector<CsvRow> queue_; // reserved to kQueueCap, never reallocates
     uint64_t dropped_ = 0;
+    uint64_t write_errors_ = 0; // guarded by mu_
     bool stop_ = false;
     std::thread thr_;
 };
