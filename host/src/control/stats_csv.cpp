@@ -12,6 +12,12 @@
 
 namespace maya {
 
+namespace {
+// Clock-offset error allowed before a sample "received before its frame was captured" is taken to
+// belong to an earlier connection (seconds older than this after any reconnect).
+constexpr uint64_t kStaleSlackUs = 1'000'000;
+} // namespace
+
 void FrameMetaRing::put(const FrameMeta &m) {
     std::lock_guard<std::mutex> lk(mu_);
     const size_t i = m.seq % kSlots;
@@ -55,14 +61,20 @@ std::vector<CsvRow> rows_from_stats(const MayaStats &st, const ClockSync &clock,
         const MayaFrameSample &s = st.samples[i];
         if (static_cast<int32_t>(s.seq - last_seq) <= 0)
             continue; // already seen (windows overlap)
+        // The tablet's sample ring outlives a connection, so the first STATS after a reconnect
+        // can carry old, high seq values: only a sample that matches a frame of THIS connection
+        // may advance last_seq.
+        auto m = meta.get(s.seq);
+        if (!m) {
+            if (s.t_swap_us != 0)
+                ++unmatched;
+            continue;
+        }
+        if (clock.client_to_host(s.t_recv_us) + kStaleSlackUs < m->t_capture_us)
+            continue; // same seq as a live frame, but received long before that was captured
         last_seq = s.seq;
         if (s.t_swap_us == 0)
             continue; // not shown yet
-        auto m = meta.get(s.seq);
-        if (!m) {
-            ++unmatched;
-            continue;
-        }
         CsvRow r{};
         r.seq = s.seq;
         r.t_capture = m->t_capture_us;

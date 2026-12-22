@@ -119,7 +119,41 @@ TEST(RowsFromStats, UnmatchedAndSampleClamp) {
     auto rows = rows_from_stats(st, clk, meta, last, un);
     EXPECT_TRUE(rows.empty());
     EXPECT_EQ(un, 32u);
-    EXPECT_EQ(last, 32u);
+    EXPECT_EQ(last, UINT32_MAX); // unmatched samples never advance it
+}
+
+TEST(RowsFromStats, StaleSamplesAfterReconnectDoNotSilenceTheStream) {
+    ClockSync clk;
+    clk.add({0, 10});
+    FrameMetaRing meta; // fresh connection: seq restarts at 0
+    meta.put({0, 10'000'000, 100, 20, 'I'});
+    meta.put({1, 10'016'000, 100, 20, 'P'});
+    uint32_t last = UINT32_MAX;
+    uint64_t un = 0;
+    // Left over in the tablet's ring: a high seq, and one whose seq collides with a live frame.
+    MayaStats st = make_stats(
+        {{9000, 0, 2'000'000, 2'000'100, 2'000'200}, {1, 0, 2'000'000, 2'000'100, 2'000'200}});
+    EXPECT_TRUE(rows_from_stats(st, clk, meta, last, un).empty());
+    EXPECT_EQ(last, UINT32_MAX);
+    st = make_stats(
+        {{0, 0, 10'001'000, 10'002'000, 10'003'000}, {1, 0, 10'017'000, 10'018'000, 10'019'000}});
+    EXPECT_EQ(rows_from_stats(st, clk, meta, last, un).size(), 2u);
+    EXPECT_EQ(last, 1u);
+}
+
+TEST(RowsFromStats, Seq0IsAcceptedAfterTheSentinelAndRowsKeepOrderAndContent) {
+    ClockSync clk;
+    clk.add({0, 10});
+    FrameMetaRing meta;
+    meta.put({0, 100, 11, 21, 'I'});
+    meta.put({1, 200, 12, 22, 'R'});
+    uint32_t last = UINT32_MAX;
+    uint64_t un = 0;
+    MayaStats st = make_stats({{0, 0, 110, 120, 130}, {1, 0, 210, 220, 230}});
+    const auto rows = rows_from_stats(st, clk, meta, last, un);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(format_csv_row(rows[0]), "0,100,110,120,130,30,11,21,I");
+    EXPECT_EQ(format_csv_row(rows[1]), "1,200,210,220,230,30,12,22,R");
 }
 
 namespace {

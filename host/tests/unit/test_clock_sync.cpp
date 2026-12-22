@@ -78,3 +78,13 @@ TEST(PingSchedule, BurstThenSteady) {
     EXPECT_FALSE(p.due(t + 1'999'999));
     EXPECT_TRUE(p.due(t + 2'000'000));
 }
+
+TEST(ClockSync, RttBoundaries) {
+    ClockSync c;
+    EXPECT_FALSE(c.add({0, -1}));
+    EXPECT_FALSE(c.add({0, ClockSync::kMaxRttUs + 1}));
+    EXPECT_FALSE(c.valid());
+    EXPECT_TRUE(c.add({0, ClockSync::kMaxRttUs}));
+    EXPECT_TRUE(c.add({0, 0}));
+    EXPECT_EQ(c.best_rtt_us(), 0);
+}

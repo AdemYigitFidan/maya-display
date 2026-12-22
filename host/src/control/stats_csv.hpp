@@ -53,8 +53,10 @@ std::string format_csv_row(const CsvRow &r);
 // Only samples with seq newer than `last_seq` (wrap-safe int32 difference) are emitted, so the
 // overlapping windows of consecutive STATS messages are de-duplicated. The caller initialises
 // `last_seq` to UINT32_MAX (= "seq -1") so that seq 0 is accepted. Nothing is emitted (and
-// `last_seq` is left alone) while the clock is not valid. Samples with t_swap == 0 are skipped;
-// samples whose FrameMeta was evicted increment `unmatched`.
+// `last_seq` is left alone) while the clock is not valid. Samples with t_swap == 0 are skipped.
+// `last_seq` only advances on a sample that matches a frame in `meta`; a sample without a match
+// (evicted, or left over from an earlier connection) increments `unmatched`, once per STATS
+// window that carries it.
 std::vector<CsvRow> rows_from_stats(const MayaStats &st, const ClockSync &clock,
                                     const FrameMetaRing &meta, uint32_t &last_seq,
                                     uint64_t &unmatched);
