@@ -27,7 +27,8 @@ struct VideoSenderOptions {
     // Frame fully written. Runs on the sender thread, AFTER the slot is freed.
     // Not called when a frame is abandoned (peer error / detach).
     std::function<void()> on_idle;
-    // Write error (EPIPE/ECONNRESET/...): once per attached socket, on the sender thread.
+    // Write error (EPIPE/ECONNRESET/...) or peer close while idle: once per attached socket, on the
+    // sender thread.
     std::function<void()> on_disconnect;
     // Test injection; default is sendmsg(MSG_NOSIGNAL).
     std::function<ssize_t(int, const iovec *, int)> writev_fn;
@@ -48,6 +49,8 @@ class VideoSender {
     // Encode thread only. Copies the frame into the sender's own buffer.
     bool try_submit(const EncodedFrame &f, uint64_t t_capture_us, uint32_t seq);
     VideoSenderStats stats() const;
+    // False when the sender could not be set up (no eventfd): attach() then closes the socket.
+    bool ok() const { return static_cast<bool>(evfd_); }
     // True once no frame is in flight (the accepted frame was fully written, or there is no
     // client / the frame was abandoned); false when timeout_ms elapsed first (peer not reading).
     // Polls every ~1 ms; call from the producer/session thread.
@@ -60,6 +63,8 @@ class VideoSender {
     // Writes the ready frame as far as possible. Returns true when the sender must wait for
     // POLLOUT.
     bool service();
+    // The peer closed (or shut down) socket number `gen` while no write noticed it.
+    void peer_gone(uint64_t gen);
 
     VideoSenderOptions opts_;
     std::vector<uint8_t> buf_; // [24 B header | buffer_bytes]
@@ -71,6 +76,7 @@ class VideoSender {
 
     std::mutex mu_; // guards sock_ and the write position
     UniqueFd sock_;
+    uint64_t sock_gen_ = 0; // bumped on attach/detach: a poll result belongs to one socket
     size_t total_ = 0, off_ = 0;
     uint64_t write_start_us_ = 0;
 

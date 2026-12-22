@@ -2,10 +2,14 @@
 #include <gtest/gtest.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
 
 #include "rate_controller.hpp"
 #include "stream_server.hpp"
@@ -37,8 +41,21 @@ bool peer_sees_eof(int fd) {
 
 std::unique_ptr<StreamServer> make(size_t sndbuf = kSndbuf) {
     auto r = StreamServer::create(0, 0, sndbuf);
-    EXPECT_TRUE(r.ok());
+    if (!r.ok()) {
+        ADD_FAILURE() << r.error().message;
+        std::abort(); // value() on an error is not defined
+    }
     return std::move(r).value();
+}
+
+// What the kernel will actually grant: the request is capped at net.core.wmem_max (212992 on
+// stock systems) before it is doubled.
+int clamped_to_wmem_max(size_t requested) {
+    std::ifstream f("/proc/sys/net/core/wmem_max");
+    size_t max = 0;
+    if (!(f >> max))
+        return static_cast<int>(requested);
+    return static_cast<int>(std::min(requested, max));
 }
 } // namespace
 
@@ -87,7 +104,7 @@ TEST(StreamServer, ClientSocketOptions) {
     EXPECT_EQ(nodelay, 1);
     l = sizeof sndbuf;
     ASSERT_EQ(::getsockopt(t->get(), SOL_SOCKET, SO_SNDBUF, &sndbuf, &l), 0);
-    EXPECT_GE(sndbuf, static_cast<int>(kSndbuf)) << "assumes wmem_max >= requested size";
+    EXPECT_GE(sndbuf, clamped_to_wmem_max(kSndbuf));
     EXPECT_LE(sndbuf, static_cast<int>(4 * kSndbuf));
 }
 
@@ -115,7 +132,7 @@ TEST(StreamServer, SetVideoSndbufAppliesToNextAccept) {
     int sndbuf = 0;
     socklen_t l = sizeof sndbuf;
     ASSERT_EQ(::getsockopt(t->get(), SOL_SOCKET, SO_SNDBUF, &sndbuf, &l), 0);
-    EXPECT_GE(sndbuf, 512000) << "assumes wmem_max >= requested size";
+    EXPECT_GE(sndbuf, clamped_to_wmem_max(512000));
 }
 
 TEST(StreamServer, ListenTwiceReportsPort) {
@@ -144,4 +161,28 @@ TEST(StreamServer, PollTimesOutWithoutClients) {
     auto s = make();
     EXPECT_TRUE(s->poll_once(10).ok());
     EXPECT_FALSE(s->take(Channel::Video).has_value());
+}
+
+TEST(StreamServer, FdExhaustionBacksOffInsteadOfSpinning) {
+    auto s = make();
+    UniqueFd c = connect_to(s->port(Channel::Video));
+    ASSERT_TRUE(c);
+    // No new descriptor can be opened while the limit is at the lowest free one.
+    const int lowest_free = ::dup(0);
+    ASSERT_GE(lowest_free, 0);
+    ::close(lowest_free);
+    rlimit old{};
+    ASSERT_EQ(::getrlimit(RLIMIT_NOFILE, &old), 0);
+    rlimit low = old;
+    low.rlim_cur = static_cast<rlim_t>(lowest_free);
+    ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &low), 0);
+    const auto t0 = std::chrono::steady_clock::now();
+    const bool polled = s->poll_once(1000).ok();
+    const auto spent = std::chrono::steady_clock::now() - t0;
+    ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &old), 0);
+    EXPECT_TRUE(polled);
+    EXPECT_GE(spent, std::chrono::milliseconds(90));
+    EXPECT_FALSE(s->take(Channel::Video).has_value());
+    ASSERT_TRUE(s->poll_once(1000).ok()); // the queued connection is accepted afterwards
+    EXPECT_TRUE(s->take(Channel::Video).has_value());
 }

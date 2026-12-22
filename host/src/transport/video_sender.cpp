@@ -32,6 +32,10 @@ VideoSender::VideoSender(VideoSenderOptions opts) : opts_(std::move(opts)) {
         opts_.chunk = 65536;
     buf_.resize(MAYA_HEADER_SIZE + opts_.buffer_bytes);
     evfd_.reset(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC));
+    if (!evfd_) { // without it the thread could never be woken, not even to be joined
+        MAYA_LOG(LogLevel::Error, "video", "eventfd failed: %s", std::strerror(errno));
+        return;
+    }
     thread_ = std::thread([this] { run(); });
 }
 
@@ -49,6 +53,8 @@ void VideoSender::wake() {
 }
 
 void VideoSender::attach(UniqueFd sock) {
+    if (!ok())
+        return; // `sock` closes: the peer sees the failure
     if (sock) {
         int fl = ::fcntl(sock.get(), F_GETFL, 0);
         if (fl >= 0)
@@ -57,6 +63,7 @@ void VideoSender::attach(UniqueFd sock) {
     {
         std::lock_guard<std::mutex> l(mu_);
         sock_ = std::move(sock);
+        ++sock_gen_;
         has_client_.store(static_cast<bool>(sock_), std::memory_order_release);
         // A frame queued for the previous socket is abandoned (never half-sent on a new one).
         if (state_.load(std::memory_order_acquire) == Ready) {
@@ -72,6 +79,7 @@ void VideoSender::detach() {
         std::lock_guard<std::mutex> l(mu_);
         has_client_.store(false, std::memory_order_release);
         sock_.reset();
+        ++sock_gen_;
         if (state_.load(std::memory_order_acquire) == Ready)
             state_.store(Empty, std::memory_order_release);
         off_ = 0;
@@ -182,26 +190,45 @@ bool VideoSender::service() {
     return blocked;
 }
 
+void VideoSender::peer_gone(uint64_t gen) {
+    {
+        std::lock_guard<std::mutex> l(mu_);
+        if (gen != sock_gen_ || !sock_)
+            return; // replaced, or already dropped by a failed write
+        has_client_.store(false, std::memory_order_release);
+        sock_.reset();
+        off_ = 0;
+        state_.store(Empty, std::memory_order_release); // abandoned: no on_idle
+    }
+    MAYA_LOG(LogLevel::Info, "video", "peer closed the video socket");
+    if (opts_.on_disconnect)
+        opts_.on_disconnect();
+}
+
 void VideoSender::run() {
     bool want_out = false;
     while (!stop_.load(std::memory_order_acquire)) {
         pollfd p[2];
         p[0] = {evfd_.get(), POLLIN, 0};
-        int nfds = 1;
-        if (want_out) {
-            int fd;
-            {
-                std::lock_guard<std::mutex> l(mu_);
-                fd = sock_.get();
+        nfds_t nfds = 1;
+        uint64_t gen = 0;
+        {
+            std::lock_guard<std::mutex> l(mu_);
+            // Watched while idle too (POLLRDHUP), so a vanished peer is noticed without a write.
+            // If it is closed concurrently poll may report POLLNVAL or wake spuriously; service()
+            // and peer_gone() re-validate under the lock.
+            if (sock_) {
+                gen = sock_gen_;
+                p[nfds++] = {sock_.get(), static_cast<short>(POLLRDHUP | (want_out ? POLLOUT : 0)),
+                             0};
             }
-            // If the socket is closed concurrently, poll may report POLLNVAL/spurious wakeups;
-            // service() re-validates under the lock.
-            if (fd >= 0)
-                p[nfds++] = {fd, POLLOUT, 0};
         }
-        int r = ::poll(p, static_cast<nfds_t>(nfds), -1);
-        if (r < 0 && errno != EINTR)
-            break;
+        int r = ::poll(p, nfds, -1);
+        if (r < 0) {
+            if (errno != EINTR)
+                break;
+            continue;
+        }
         if (p[0].revents & POLLIN) {
             uint64_t v;
             ssize_t rr = ::read(evfd_.get(), &v, sizeof v);
@@ -209,7 +236,9 @@ void VideoSender::run() {
         }
         if (stop_.load(std::memory_order_acquire))
             break;
-        want_out = service();
+        want_out = service(); // first: a pending write reports the error itself
+        if (nfds == 2 && (p[1].revents & (POLLRDHUP | POLLHUP | POLLERR)))
+            peer_gone(gen);
     }
 }
 

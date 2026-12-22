@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <poll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -336,4 +337,65 @@ TEST(VideoSender, WaitIdleTimesOutAgainstNonReadingPeer) {
     EXPECT_LT(ms, 1000);
     s.detach(); // abandoned frame: idle again
     EXPECT_TRUE(s.wait_idle(0));
+}
+
+TEST(VideoSender, PeerCloseWhileIdleReportsDisconnectOnce) {
+    for (bool half : {false, true}) {
+        std::atomic<int> disc{0};
+        VideoSenderOptions o;
+        o.on_disconnect = [&] { disc++; };
+        VideoSender s(std::move(o));
+        auto p = make_pair();
+        s.attach(std::move(p.a));
+        if (half)
+            ::shutdown(p.b.get(), SHUT_WR);
+        else
+            p.b.reset();
+        ASSERT_TRUE(wait_for([&] { return disc.load() == 1; })) << half;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        EXPECT_EQ(disc.load(), 1);
+        auto data = pattern(10);
+        EXPECT_FALSE(s.try_submit(frame_of(data), 1, 1));
+        EXPECT_EQ(s.stats().rejected_no_client, 1u);
+    }
+}
+
+TEST(VideoSender, AbandonedFrameDoesNotFireOnIdle) {
+    std::atomic<int> idle{0}, disc{0};
+    VideoSenderOptions o;
+    o.on_idle = [&] { idle++; };
+    o.on_disconnect = [&] { disc++; };
+    VideoSender s(std::move(o));
+    auto data = pattern(1500000);
+    auto p = make_pair(8192);
+    s.attach(std::move(p.a));
+    ASSERT_TRUE(s.try_submit(frame_of(data), 1, 1));
+    s.detach(); // abandoned by the owner
+    auto p2 = make_pair(8192);
+    s.attach(std::move(p2.a));
+    ASSERT_TRUE(s.try_submit(frame_of(data), 2, 2));
+    p2.b.reset(); // abandoned by the peer
+    ASSERT_TRUE(wait_for([&] { return disc.load() == 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    EXPECT_EQ(idle.load(), 0);
+}
+
+TEST(VideoSender, WithoutEventfdItRefusesClientsAndStillJoins) {
+    auto p = make_pair();
+    const int lowest_free = ::dup(0);
+    ASSERT_GE(lowest_free, 0);
+    ::close(lowest_free);
+    rlimit old{};
+    ASSERT_EQ(::getrlimit(RLIMIT_NOFILE, &old), 0);
+    rlimit low = old;
+    low.rlim_cur = static_cast<rlim_t>(lowest_free);
+    ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &low), 0);
+    {
+        VideoSender s{VideoSenderOptions{}};
+        EXPECT_EQ(::setrlimit(RLIMIT_NOFILE, &old), 0);
+        EXPECT_FALSE(s.ok());
+        s.attach(std::move(p.a));
+        auto data = pattern(10);
+        EXPECT_FALSE(s.try_submit(frame_of(data), 1, 1));
+    } // must not hang
 }

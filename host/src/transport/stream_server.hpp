@@ -4,6 +4,8 @@
 #include <memory>
 #include <optional>
 
+#include "log_throttle.hpp"
+
 #include "rate_controller.hpp"
 #include "result.hpp"
 #include "unique_fd.hpp"
@@ -57,6 +59,7 @@ class StreamServer {
     Slot slots_[2];
     UniqueFd epoll_;
     size_t video_sndbuf_ = 0;
+    LogThrottle accept_throttle_;
 };
 
 } // namespace maya

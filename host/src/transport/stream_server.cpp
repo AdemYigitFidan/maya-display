@@ -9,13 +9,16 @@
 #include <cerrno>
 #include <cstring>
 #include <string>
+#include <thread>
 
+#include "clock.hpp"
 #include "log.hpp"
 
 namespace maya {
 
 namespace {
 constexpr const char *kMod = "server";
+constexpr std::chrono::milliseconds kAcceptBackoff{100};
 
 const char *name_of(Channel c) { return c == Channel::Video ? "video" : "control"; }
 
@@ -79,8 +82,17 @@ void StreamServer::accept_all(Channel c) {
         if (!cl) {
             if (errno == EINTR || errno == ECONNABORTED)
                 continue;
-            if (errno != EAGAIN && errno != EWOULDBLOCK)
-                MAYA_LOG(LogLevel::Warn, kMod, "accept(%s): %s", name_of(c), std::strerror(errno));
+            const int e = errno;
+            if (e == EMFILE || e == ENFILE || e == ENOBUFS || e == ENOMEM) {
+                // The connection stays queued and the listener stays readable: without a pause
+                // the caller's poll loop would spin on it.
+                if (accept_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
+                    MAYA_LOG(LogLevel::Warn, kMod, "accept(%s): %s; backing off", name_of(c),
+                             std::strerror(e));
+                std::this_thread::sleep_for(kAcceptBackoff);
+            } else if (e != EAGAIN && e != EWOULDBLOCK) {
+                MAYA_LOG(LogLevel::Warn, kMod, "accept(%s): %s", name_of(c), std::strerror(e));
+            }
             return;
         }
         if (sl.busy) {
@@ -95,6 +107,12 @@ void StreamServer::accept_all(Channel c) {
             int sz = static_cast<int>(video_sndbuf_);
             if (::setsockopt(cl.get(), SOL_SOCKET, SO_SNDBUF, &sz, sizeof sz) != 0)
                 MAYA_LOG(LogLevel::Warn, kMod, "SO_SNDBUF: %s", std::strerror(errno));
+            // The kernel doubles the request and caps it at net.core.wmem_max.
+            int got = 0;
+            socklen_t len = sizeof got;
+            if (::getsockopt(cl.get(), SOL_SOCKET, SO_SNDBUF, &got, &len) == 0)
+                MAYA_LOG(LogLevel::Info, kMod, "video SO_SNDBUF: requested %d, effective %d", sz,
+                         got);
         }
         sl.pending = std::move(cl);
         sl.busy = true;

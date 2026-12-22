@@ -582,6 +582,10 @@ bool Session::start_stream() {
     };
     so.on_disconnect = [this, gen] { post(Event{Event::Kind::ClientGone, gen}); };
     c.sender = std::make_unique<VideoSender>(std::move(so));
+    if (!c.sender->ok()) {
+        fail_stream(MAYA_BYE_REASON_INTERNAL, "cannot create the video sender");
+        return false;
+    }
     // Attached BEFORE the loop starts: the first forced IDR must find a client.
     c.sender->attach(std::move(c.video_fd));
 
