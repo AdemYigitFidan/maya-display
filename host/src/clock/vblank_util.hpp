@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -17,33 +18,47 @@ unsigned vblank_type_flags(uint32_t crtc_index);
 std::optional<uint64_t> vblank_retry_delay_us(int err, uint64_t elapsed_us);
 
 // Pure decision logic for the lost-vblank watchdog (FrameLoop). A vblank EVENT request that stays
-// pending for kTimeoutUs is declared lost (the kernel may drop pending events across modesets or
-// DPMS): the caller re-arms. kMaxConsecutive timeouts without one delivered event are fatal.
+// pending for kTimeoutUs (three 60 Hz frames) is declared lost (the kernel may drop pending events
+// across modesets or DPMS): the caller re-arms. Once kFatalUs of waiting has been lost without one
+// delivered event, it is fatal. Each loss contributes at most 2 * kTimeoutUs, so a request that
+// sat unchecked while the loop was idle cannot use up the budget by itself.
 class VblankWatchdog {
   public:
     enum class Action { None, Rearm, Fail };
-    static constexpr uint64_t kTimeoutUs = 100'000;
-    static constexpr unsigned kMaxConsecutive = 10;
+    static constexpr uint64_t kTimeoutUs = 50'000;
+    static constexpr uint64_t kFatalUs = 1'000'000;
 
     void on_armed(uint64_t now_us) { pending_since_ = now_us; }
     void on_event() {
         pending_since_.reset();
         consecutive_ = 0;
+        lost_us_ = 0;
     }
     // A pending request that is abandoned without a timeout (e.g. re-armed after a RandR change).
     void on_abandoned() { pending_since_.reset(); }
     Action check(uint64_t now_us) {
         if (!pending_since_ || now_us < *pending_since_ || now_us - *pending_since_ < kTimeoutUs)
             return Action::None;
+        lost_us_ += std::min(now_us - *pending_since_, 2 * kTimeoutUs);
         pending_since_.reset();
-        return ++consecutive_ >= kMaxConsecutive ? Action::Fail : Action::Rearm;
+        ++consecutive_;
+        return lost_us_ >= kFatalUs ? Action::Fail : Action::Rearm;
+    }
+    // Time until the pending request counts as lost; nullopt when nothing is pending.
+    std::optional<uint64_t> remaining_us(uint64_t now_us) const {
+        if (!pending_since_)
+            return std::nullopt;
+        const uint64_t deadline = *pending_since_ + kTimeoutUs;
+        return deadline > now_us ? deadline - now_us : 0;
     }
     unsigned consecutive() const { return consecutive_; }
+    uint64_t lost_us() const { return lost_us_; }
     bool pending() const { return pending_since_.has_value(); }
 
   private:
     std::optional<uint64_t> pending_since_;
     unsigned consecutive_ = 0;
+    uint64_t lost_us_ = 0;
 };
 
 // What VblankWaiter::wait() does with its pending request before polling. A modeset makes the

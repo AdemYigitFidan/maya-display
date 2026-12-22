@@ -110,6 +110,8 @@ class FrameLoop {
     PacerState state() const { return state_.load(std::memory_order_relaxed); }
 
     static constexpr size_t kMaxTrackedFbs = 64;
+    // Captures chained from inside one on_frame before the next one waits for a vblank.
+    static constexpr unsigned kMaxChainedCaptures = 4;
 
   private:
     FrameLoop(DrmDevice &dev, KmsPlaneCapture &capture, xcb_connection_t *conn, const KmsPath &path,
@@ -155,11 +157,11 @@ class FrameLoop {
     bool drm_monotonic_ = false;
 
     // Loop-thread state.
-    bool want_vblank_ = false;    // pacer wants vblank events delivered
-    bool vblank_pending_ = false; // a drmWaitVBlank event request is in flight
-    uint64_t live_token_ = 0;     // signal token of the request we still wait for (0 = none)
-    unsigned stale_seen_ = 0;     // events of abandoned requests seen by the current handle_drm
-    bool wd_running_ = false;     // watchdog timerfd is ticking
+    bool want_vblank_ = false;      // pacer wants vblank events delivered
+    bool vblank_pending_ = false;   // a drmWaitVBlank event request is in flight
+    uint64_t live_token_ = 0;       // signal token of the request we still wait for (0 = none)
+    unsigned stale_seen_ = 0;       // events of abandoned requests seen by the current handle_drm
+    uint32_t armed_target_seq_ = 0; // CRTC sequence the pending request waits for (diagnostics)
     VblankWatchdog wd_;
     uint64_t retry_start_us_ = 0; // first EBUSY of the current retry sequence (0 = none)
     bool got_vblank_ = false;
@@ -174,7 +176,8 @@ class FrameLoop {
     std::optional<PacerAction> deferred_;
     unsigned empty_drm_wakes_ = 0;
     bool drm_event_seen_ = false;
-    LogThrottle capture_throttle_, peek_throttle_, arm_dbg_throttle_, wd_throttle_;
+    LogThrottle capture_throttle_, peek_throttle_, arm_dbg_throttle_;
+    PeriodicCount wd_count_;
 
     // Cross-thread.
     std::atomic<bool> stop_{false}, busy_{false}, busy_dirty_{false}, idr_{false};

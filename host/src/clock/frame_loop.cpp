@@ -26,7 +26,6 @@ namespace maya {
 
 namespace {
 constexpr uint64_t kTagXcb = 1, kTagDrm = 2, kTagWake = 3, kTagTimer = 4, kTagWatchdog = 5;
-constexpr uint64_t kWatchdogTickUs = VblankWatchdog::kTimeoutUs;
 
 // Unique, never-reused request tokens (passed as the drmWaitVBlank signal). The kernel returns the
 // token with the event: only the live one counts, and a token is never dereferenced, so an event
@@ -313,6 +312,7 @@ Result<void> FrameLoop::arm_vblank_impl() {
     int rc = drmWaitVBlank(dev_.fd(), &vbl);
     if (rc == 0) {
         vblank_pending_ = true;
+        armed_target_seq_ = vbl.reply.sequence;
         live_token_ = token;
         wd_.on_armed(now);
         ensure_watchdog_timer();
@@ -343,15 +343,18 @@ Result<void> FrameLoop::arm_vblank_impl() {
     return Ok();
 }
 
+// One-shot timer at the pending request's deadline: a lost event costs kTimeoutUs, and no extra
+// wake-ups happen while events arrive in time. Computed from the arm time, so calling it again for
+// the same request does not push the deadline out.
 void FrameLoop::ensure_watchdog_timer() {
-    if (wd_running_)
+    const auto left = wd_.remaining_us(now_us());
+    if (!left)
         return;
+    const uint64_t us = *left > 0 ? *left : 1; // zero would disarm the timer
     itimerspec its{};
-    its.it_value.tv_sec = static_cast<time_t>(kWatchdogTickUs / 1'000'000);
-    its.it_value.tv_nsec = static_cast<long>((kWatchdogTickUs % 1'000'000) * 1000);
-    its.it_interval = its.it_value;
-    if (::timerfd_settime(wd_fd_.get(), 0, &its, nullptr) == 0)
-        wd_running_ = true;
+    its.it_value.tv_sec = static_cast<time_t>(us / 1'000'000);
+    its.it_value.tv_nsec = static_cast<long>((us % 1'000'000) * 1000);
+    (void)::timerfd_settime(wd_fd_.get(), 0, &its, nullptr);
 }
 
 void FrameLoop::disarm_vblank() {
@@ -361,10 +364,7 @@ void FrameLoop::disarm_vblank() {
     retry_start_us_ = 0;
     itimerspec off{};
     (void)::timerfd_settime(timer_fd_.get(), 0, &off, nullptr);
-    if (wd_running_) {
-        (void)::timerfd_settime(wd_fd_.get(), 0, &off, nullptr);
-        wd_running_ = false;
-    }
+    (void)::timerfd_settime(wd_fd_.get(), 0, &off, nullptr);
     publish_flags();
 }
 
@@ -397,7 +397,7 @@ Result<void> FrameLoop::apply(const PacerAction &first, uint64_t t_us) {
     // on_frame defers a capture that runs on the next iteration, so a consumer that
     // requests an IDR on every frame cannot deepen the stack.
     PacerAction a = first;
-    for (;;) {
+    for (unsigned chained = 0;; ++chained) {
         bool failed = false;
         if (a.capture) {
             auto f = capture_.capture_current(t_us);
@@ -433,7 +433,14 @@ Result<void> FrameLoop::apply(const PacerAction &first, uint64_t t_us) {
         if (deferred_ && !in_callback_) {
             a = *deferred_;
             deferred_.reset();
-            continue;
+            if (chained < kMaxChainedCaptures || !a.capture)
+                continue;
+            // A consumer that keeps asking must not starve the loop: hand the request back to
+            // the pacer and take it at the next vblank.
+            PacerAction r = pacer_.on_capture_failed(*a.capture, a.force_idr, t_us);
+            if (r.arm_vblank)
+                want_vblank_ = true;
+            note_state();
         }
         return Ok();
     }
@@ -631,24 +638,30 @@ Result<void> FrameLoop::handle_watchdog_timer() {
     (void)!::read(wd_fd_.get(), &v, sizeof v);
     if (!want_vblank_ || !vblank_pending_)
         return Ok();
-    switch (wd_.check(now_us())) {
-    case VblankWatchdog::Action::None:
+    const auto action = wd_.check(now_us());
+    if (action == VblankWatchdog::Action::None) {
+        ensure_watchdog_timer(); // woke early: wait out the rest
         return Ok();
-    case VblankWatchdog::Action::Fail:
-        c_.vblank_timeouts.fetch_add(1, std::memory_order_relaxed);
-        return Err(ETIMEDOUT, "vblank events not delivered (" +
-                                  std::to_string(VblankWatchdog::kMaxConsecutive) +
-                                  " consecutive timeouts)");
-    case VblankWatchdog::Action::Rearm:
-        break;
     }
     c_.vblank_timeouts.fetch_add(1, std::memory_order_relaxed);
-    if (wd_throttle_.on_failure(now_us()) == LogThrottle::Verdict::Log)
-        MAYA_LOG(LogLevel::Warn, "frame_loop",
-                 "vblank event pending > %llu ms: treating it as lost and re-arming "
-                 "(consecutive=%u, %llu more suppressed)",
-                 static_cast<unsigned long long>(VblankWatchdog::kTimeoutUs / 1000),
-                 wd_.consecutive(), static_cast<unsigned long long>(wd_throttle_.suppressed()));
+    if (log_level() <= LogLevel::Debug) {
+        drmVBlank cur{}; // relative 0: returns the current sequence without waiting
+        cur.request.type = static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE |
+                                                         vblank_type_flags(path_.crtc_index));
+        const bool have = drmWaitVBlank(dev_.fd(), &cur) == 0;
+        MAYA_LOG(LogLevel::Debug, "frame_loop",
+                 "vblank event lost: target seq=%u, crtc seq at timeout=%lld, consecutive=%u",
+                 armed_target_seq_, have ? static_cast<long long>(cur.reply.sequence) : -1LL,
+                 wd_.consecutive());
+    }
+    if (auto n = wd_count_.add(now_us()))
+        MAYA_LOG(LogLevel::Info, "frame_loop",
+                 "vblank events lost and re-armed: %llu since the last report",
+                 static_cast<unsigned long long>(*n));
+    if (action == VblankWatchdog::Action::Fail)
+        return Err(ETIMEDOUT, "vblank events not delivered (" + std::to_string(wd_.consecutive()) +
+                                  " consecutive losses, " + std::to_string(wd_.lost_us() / 1000) +
+                                  " ms)");
     vblank_pending_ = false;
     live_token_ = 0;
     return arm_vblank();

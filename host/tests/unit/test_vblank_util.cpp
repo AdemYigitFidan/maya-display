@@ -3,6 +3,7 @@
 
 #include <cerrno>
 
+#include "log_throttle.hpp"
 #include "vblank_util.hpp"
 
 using namespace maya;
@@ -42,33 +43,67 @@ TEST(VblankWatchdog, NoActionBeforeTimeoutOrWhenNotPending) {
     EXPECT_EQ(w.check(9'000'000), VblankWatchdog::Action::None); // cleared until re-armed
 }
 
-TEST(VblankWatchdog, EventResetsConsecutiveTimeouts) {
+namespace {
+// Number of on-time losses that use up the fatal budget.
+constexpr unsigned kLossesToFail =
+    static_cast<unsigned>(VblankWatchdog::kFatalUs / VblankWatchdog::kTimeoutUs);
+
+// Loses `n` requests, each checked `age_us` after it was armed; returns the last action.
+VblankWatchdog::Action lose(VblankWatchdog &w, uint64_t &t, unsigned n, uint64_t age_us) {
+    auto a = VblankWatchdog::Action::None;
+    for (unsigned i = 0; i < n; ++i) {
+        w.on_armed(t);
+        t += age_us;
+        a = w.check(t);
+    }
+    return a;
+}
+} // namespace
+
+TEST(VblankWatchdog, ALossCostsAtMostSixtyMilliseconds) {
+    EXPECT_LE(VblankWatchdog::kTimeoutUs, 60'000u);
+    VblankWatchdog w;
+    EXPECT_EQ(w.remaining_us(0), std::nullopt);
+    w.on_armed(1000);
+    EXPECT_EQ(w.remaining_us(1000), VblankWatchdog::kTimeoutUs);
+    EXPECT_EQ(w.remaining_us(1000 + VblankWatchdog::kTimeoutUs + 5), 0u);
+}
+
+TEST(VblankWatchdog, FatalAfterAboutOneSecondOfLostEvents) {
     VblankWatchdog w;
     uint64_t t = 0;
-    for (unsigned i = 0; i + 1 < VblankWatchdog::kMaxConsecutive; ++i) {
-        w.on_armed(t);
-        t += VblankWatchdog::kTimeoutUs;
-        ASSERT_EQ(w.check(t), VblankWatchdog::Action::Rearm);
-    }
+    EXPECT_EQ(lose(w, t, kLossesToFail - 1, VblankWatchdog::kTimeoutUs),
+              VblankWatchdog::Action::Rearm);
+    EXPECT_EQ(lose(w, t, 1, VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::Fail);
+    EXPECT_EQ(t, VblankWatchdog::kFatalUs);
+}
+
+TEST(VblankWatchdog, EventResetsTheBudget) {
+    VblankWatchdog w;
+    uint64_t t = 0;
+    ASSERT_EQ(lose(w, t, kLossesToFail - 1, VblankWatchdog::kTimeoutUs),
+              VblankWatchdog::Action::Rearm);
     w.on_armed(t);
     w.on_event(); // a delivered vblank: the streak starts over
     EXPECT_EQ(w.consecutive(), 0u);
+    EXPECT_EQ(w.lost_us(), 0u);
     EXPECT_FALSE(w.pending());
-    w.on_armed(t);
-    EXPECT_EQ(w.check(t + VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::Rearm);
+    EXPECT_EQ(lose(w, t, 1, VblankWatchdog::kTimeoutUs), VblankWatchdog::Action::Rearm);
 }
 
-TEST(VblankWatchdog, TenConsecutiveTimeoutsFail) {
+TEST(VblankWatchdog, AnIdleGapAloneIsNotFatal) {
     VblankWatchdog w;
     uint64_t t = 0;
-    for (unsigned i = 1; i < VblankWatchdog::kMaxConsecutive; ++i) {
-        w.on_armed(t);
-        t += VblankWatchdog::kTimeoutUs;
-        ASSERT_EQ(w.check(t), VblankWatchdog::Action::Rearm) << i;
-    }
-    w.on_armed(t);
-    t += VblankWatchdog::kTimeoutUs;
-    EXPECT_EQ(w.check(t), VblankWatchdog::Action::Fail);
+    EXPECT_EQ(lose(w, t, 1, 60'000'000), VblankWatchdog::Action::Rearm);
+    EXPECT_EQ(w.lost_us(), 2 * VblankWatchdog::kTimeoutUs);
+}
+
+TEST(PeriodicCount, ReportsTheFirstEventThenOncePerPeriod) {
+    PeriodicCount c;
+    EXPECT_EQ(c.add(1000), std::optional<uint64_t>(1));
+    EXPECT_EQ(c.add(2000), std::nullopt);
+    EXPECT_EQ(c.add(3000), std::nullopt);
+    EXPECT_EQ(c.add(1000 + PeriodicCount::kPeriodUs), std::optional<uint64_t>(3));
 }
 
 TEST(VblankWatchdog, AbandonedRequestDoesNotTimeOut) {
