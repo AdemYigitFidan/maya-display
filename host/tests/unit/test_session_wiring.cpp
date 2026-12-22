@@ -214,6 +214,41 @@ TEST(RestartPolicy, StableDeathRebuildStableDeathResetsOnce) {
     EXPECT_EQ(p.attempts(), 1);
 }
 
+TEST(StreamBackoff, DelayDoublesUpToTheCap) {
+    StreamBackoff b;
+    EXPECT_EQ(b.remaining_us(0), 0u);
+    uint64_t now = 1'000'000;
+    for (uint64_t s : {5u, 10u, 20u, 40u, 60u, 60u, 60u}) {
+        b.on_stream_end(now, 0, true);
+        EXPECT_EQ(b.remaining_us(now), s * 1'000'000u);
+        EXPECT_EQ(b.remaining_us(now + s * 1'000'000u - 1), 1u);
+        EXPECT_EQ(b.remaining_us(now + s * 1'000'000u), 0u);
+        now += s * 1'000'000u;
+    }
+}
+
+TEST(StreamBackoff, StableStreamStartsOver) {
+    StreamBackoff b;
+    for (int i = 0; i < 4; ++i)
+        b.on_stream_end(0, 0, true);
+    b.on_stream_end(100'000'000, StreamBackoff::kStableUs, false);
+    EXPECT_EQ(b.failures(), 0u);
+    EXPECT_EQ(b.remaining_us(100'000'000), 0u);
+    b.on_stream_end(200'000'000, 0, true);
+    EXPECT_EQ(b.remaining_us(200'000'000), StreamBackoff::kBaseUs);
+    // A stable stream that then fails: one short delay, not a growing one.
+    b.on_stream_end(300'000'000, StreamBackoff::kStableUs, true);
+    EXPECT_EQ(b.remaining_us(300'000'000), StreamBackoff::kBaseUs);
+}
+
+TEST(StreamBackoff, ShortStreamCountsEvenWhenTheClientClosedIt) {
+    StreamBackoff b;
+    b.on_stream_end(0, StreamBackoff::kStableUs - 1, false);
+    b.on_stream_end(0, 1'000'000, false);
+    EXPECT_EQ(b.failures(), 2u);
+    EXPECT_EQ(b.remaining_us(0), 10'000'000u);
+}
+
 TEST(SessionEvents, StaleGenerationOrStreamIgnored) {
     EXPECT_TRUE(is_current(3, 2, 3, 2));
     EXPECT_FALSE(is_current(2, 2, 3, 2)); // old connection

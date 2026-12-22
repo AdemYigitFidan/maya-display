@@ -79,6 +79,9 @@ struct Session::Conn {
     MayaHello hello{};
     Mode mode{};
     bool started = false;
+    // Backoff bookkeeping: enable() was tried; the stream failed; when it started.
+    bool attempted = false, failed = false, backoff_logged = false;
+    uint64_t started_us = 0;
     UniqueFd video_fd; // until attached to the sender
     FrameMetaRing meta;
     std::unique_ptr<VideoSender> sender;
@@ -410,6 +413,8 @@ void Session::request_idr_from_other_thread() {
 void Session::fail_stream(uint32_t bye_reason, const char *why) {
     MAYA_LOG(LogLevel::Error, kMod, "stream failed: %s", why);
     bye_reason_ = bye_reason;
+    if (conn_)
+        conn_->failed = true;
     fsm_.on(SEvent::ClientGone); // Streaming -> Teardown
 }
 
@@ -540,6 +545,7 @@ bool Session::wait_vblank_live(uint64_t timeout_us) {
 bool Session::start_stream() {
     Conn &c = *conn_;
     Hw &hw = *hw_;
+    c.attempted = true;
     hw.gov->on_state_change(PacerState::Active); // eager clock-boost acquire
     if (auto r = hw.out->enable(stop_flag_); !r.ok()) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, ("enable: " + r.error().message).c_str());
@@ -601,6 +607,7 @@ bool Session::start_stream() {
             c.cursor->resend();
     }
     c.started = true;
+    c.started_us = now_us();
     MAYA_LOG(LogLevel::Info, kMod, "streaming %ux%u (%s)", m.value().width, m.value().height,
              link_ == LinkClass::Usb3 ? "usb3" : "usb2");
     return true;
@@ -717,13 +724,31 @@ void Session::handle_streaming_event(const Event &e) {
 }
 
 void Session::step_streaming() {
-    if (conn_ && !conn_->started && !start_stream())
-        return;
-    pump(kSliceMs);
+    int slice_ms = kSliceMs;
+    bool hold = false;
+    if (conn_ && !conn_->started) {
+        // Back off after failed streams: the client waits for CONFIG, the output stays off, and
+        // events (disconnect, stop) are still handled below.
+        const uint64_t wait_us = backoff_.remaining_us(now_us());
+        hold = wait_us > 0;
+        if (hold) {
+            slice_ms = static_cast<int>(std::min<uint64_t>(kSliceMs, wait_us / 1000 + 1));
+            if (!conn_->backoff_logged) {
+                conn_->backoff_logged = true;
+                MAYA_LOG(LogLevel::Warn, kMod,
+                         "%u failed stream(s) in a row: enabling the output again in %llu s",
+                         backoff_.failures(),
+                         static_cast<unsigned long long>((wait_us + 999'999) / 1'000'000));
+            }
+        } else if (!start_stream()) {
+            return;
+        }
+    }
+    pump(slice_ms);
     process_events(
         fsm_, SState::Streaming, [this] { return pop_event(); },
         [this](const Event &e) { handle_streaming_event(e); });
-    if (fsm_.state() == SState::Streaming && conn_) {
+    if (!hold && fsm_.state() == SState::Streaming && conn_) {
         try_restart();
         // An owed IDR with no further frame to carry the request (static desktop).
         if (conn_->stream && conn_->idr_debt.retry_due(now_us()))
@@ -788,6 +813,15 @@ void Session::teardown_conn() {
 }
 
 void Session::step_teardown() {
+    // Captured before the connection goes away; applied after the output is off, so that the
+    // delay runs from the disable. A stop request is not a failure.
+    struct Ended {
+        uint64_t streamed_us;
+        bool failed;
+    };
+    std::optional<Ended> ended;
+    if (conn_ && conn_->attempted && !fsm_.stopping())
+        ended = Ended{conn_->started ? now_us() - conn_->started_us : 0, conn_->failed};
     teardown_conn();
     video_fd_.reset();
     control_fd_.reset();
@@ -796,8 +830,12 @@ void Session::step_teardown() {
         if (auto r = hw_->out->disable(); !r.ok())
             MAYA_LOG(LogLevel::Error, kMod, "disable failed: %s", r.error().message.c_str());
         hw_->enabled = false;
-        hw_->gov->on_state_change(PacerState::Idle);
     }
+    // Also after a failed enable(), which leaves `enabled` false but the clock boost held.
+    if (hw_)
+        hw_->gov->on_state_change(PacerState::Idle);
+    if (ended)
+        backoff_.on_stream_end(now_us(), ended->streamed_us, ended->failed);
     if (adb_ && reversed_) {
         (void)adb_->reverse_remove_all(device_.serial);
         reversed_ = false;

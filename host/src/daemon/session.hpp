@@ -18,6 +18,7 @@
 #include "rate_controller.hpp"
 #include "result.hpp"
 #include "session_state.hpp"
+#include "session_wiring.hpp"
 #include "stats_csv.hpp"
 #include "stream_server.hpp"
 #include "unique_fd.hpp"
@@ -163,6 +164,7 @@ class Session {
     SessionSummary summary_;
     uint64_t write_us_sum_ = 0; // avg_write_us weighted by frames
     uint64_t next_health_us_ = 0;
+    StreamBackoff backoff_; // outlives the connections: the failing tablet reconnects
     const std::atomic<bool> *stop_flag_ = nullptr; // run()'s stop flag (settle wait polls it)
 };
 
