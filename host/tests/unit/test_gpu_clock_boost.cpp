@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -42,7 +44,9 @@ struct FakeSysfs {
     std::filesystem::path dir;
     FakeSysfs() {
         char tmpl[] = "/tmp/maya_boost_XXXXXX";
-        dir = ::mkdtemp(tmpl);
+        if (!::mkdtemp(tmpl))
+            std::abort();
+        dir = tmpl;
         spit(dir / "power_dpm_force_performance_level", "auto\n");
         spit(dir / "pp_dpm_vclk", kG5Table);
     }

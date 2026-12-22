@@ -39,6 +39,13 @@ TEST(FakeAdbServerTest, RecordsRequestsInOrder) {
 
 TEST(AdbFrame, PrefixesHexLength) { EXPECT_EQ(adb_frame("host:version"), "000chost:version"); }
 
+TEST(AdbFrame, RejectsPayloadsThatDoNotFitFourHexDigits) {
+    const auto max = adb_frame(std::string(0xffff, 'a'));
+    ASSERT_TRUE(max.has_value());
+    EXPECT_EQ(max->substr(0, 4), "ffff");
+    EXPECT_FALSE(adb_frame(std::string(0x10000, 'a')).has_value());
+}
+
 TEST(AdbClient, VersionParsesPayload) {
     FakeAdbServer srv({{{"host:version", "OKAY00040029", false}}});
     AdbClient c(opts_for(srv));
@@ -177,7 +184,9 @@ struct TmpScript {
     std::string dir, script, marker;
     TmpScript() {
         char tmpl[] = "/tmp/maya_adb_testXXXXXX";
-        dir = ::mkdtemp(tmpl);
+        if (!::mkdtemp(tmpl))
+            std::abort();
+        dir = tmpl;
         script = dir + "/fake_adb.sh";
         marker = dir + "/runs";
         std::ofstream(script) << "#!/bin/sh\necho \"$@\" >> '" << marker << "'\nexit 0\n";
@@ -221,7 +230,8 @@ TEST(AdbClient, EnsureServerSpawnsOnce) {
 // handling even when the daemon blocks / ignores them.
 TEST(AdbClient, EnsureServerSpawnResetsSignalState) {
     char tmpl[] = "/tmp/maya_adb_sigXXXXXX";
-    const std::string dir = ::mkdtemp(tmpl);
+    ASSERT_NE(::mkdtemp(tmpl), nullptr);
+    const std::string dir = tmpl;
     const std::string script = dir + "/fake_adb.sh", dump = dir + "/sig";
     std::ofstream(script) << "#!/bin/sh\ngrep -E '^(SigBlk|SigIgn):' /proc/self/status > '" << dump
                           << "'\nexit 0\n";

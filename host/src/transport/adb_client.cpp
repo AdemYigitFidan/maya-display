@@ -156,9 +156,24 @@ Result<void> read_status(int fd, int timeout_ms) {
 }
 
 Result<void> send_request(int fd, std::string_view payload, int timeout_ms) {
-    if (auto r = write_all(fd, adb_frame(payload), timeout_ms); !r.ok())
+    const auto frame = adb_frame(payload);
+    if (!frame)
+        return Err(EMSGSIZE, "adb request too long (" + std::to_string(payload.size()) + " B)");
+    if (auto r = write_all(fd, *frame, timeout_ms); !r.ok())
         return r;
     return read_status(fd, timeout_ms);
+}
+
+// A device may follow a reverse: request with a second status ("OKAY" / "FAIL" + message) and/or a
+// length-prefixed resolved-port string; silence or EOF (<= 200 ms) is success.
+Result<void> read_late_status(int fd, const char *fallback) {
+    if (wait_readable(fd, 200, nullptr) != 1)
+        return Ok();
+    char st[4];
+    if (!read_exact(fd, st, 4, 200).ok() || std::memcmp(st, "FAIL", 4) != 0)
+        return Ok();
+    auto msg = read_lenprefixed(fd, 200);
+    return Err(EPROTO, msg.ok() ? std::move(msg).value() : std::string(fallback));
 }
 
 Result<UniqueFd> connect_tcp(const std::string &host, uint16_t port, int timeout_ms) {
@@ -195,9 +210,11 @@ Result<UniqueFd> connect_tcp(const std::string &host, uint16_t port, int timeout
 
 } // namespace
 
-std::string adb_frame(std::string_view payload) {
+std::optional<std::string> adb_frame(std::string_view payload) {
+    if (payload.size() > 0xffff)
+        return std::nullopt;
     char hdr[8];
-    std::snprintf(hdr, sizeof hdr, "%04x", static_cast<unsigned>(payload.size() & 0xffff));
+    std::snprintf(hdr, sizeof hdr, "%04x", static_cast<unsigned>(payload.size()));
     std::string out(hdr, 4);
     out.append(payload);
     return out;
@@ -353,16 +370,7 @@ Result<void> AdbClient::reverse_add(const std::string &serial, const std::string
     if (auto r = send_request(f, "reverse:forward:" + remote + ";" + local, opts_.io_timeout_ms);
         !r.ok())
         return r;
-    // The device may follow with a second status ("OKAY"/"FAIL"+msg) and/or a length-prefixed
-    // resolved-port string; tolerate silence/EOF (<= 200 ms).
-    if (wait_readable(f, 200, nullptr) == 1) {
-        char st[4];
-        if (read_exact(f, st, 4, 200).ok() && std::memcmp(st, "FAIL", 4) == 0) {
-            auto msg = read_lenprefixed(f, 200);
-            return Err(EPROTO, msg.ok() ? std::move(msg).value() : "adb: reverse forward failed");
-        }
-    }
-    return Ok();
+    return read_late_status(f, "adb: reverse forward failed");
 }
 
 Result<std::string> AdbClient::reverse_list(const std::string &serial) {
@@ -382,14 +390,7 @@ Result<void> AdbClient::reverse_remove_all(const std::string &serial) {
     const int f = fd.value().get();
     if (auto r = send_request(f, "reverse:killforward-all", opts_.io_timeout_ms); !r.ok())
         return r;
-    if (wait_readable(f, 200, nullptr) == 1) {
-        char st[4];
-        if (read_exact(f, st, 4, 200).ok() && std::memcmp(st, "FAIL", 4) == 0) {
-            auto msg = read_lenprefixed(f, 200);
-            return Err(EPROTO, msg.ok() ? std::move(msg).value() : "adb: killforward-all failed");
-        }
-    }
-    return Ok();
+    return read_late_status(f, "adb: killforward-all failed");
 }
 
 Result<std::string> AdbClient::shell(const std::string &serial, const std::string &cmd) {

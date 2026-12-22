@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,7 +24,7 @@ struct AdbOptions {
 };
 
 // "%04x" + payload (adb host protocol request framing).
-std::string adb_frame(std::string_view payload);
+std::optional<std::string> adb_frame(std::string_view payload);
 
 // Parses the payload of host:devices-l / host:track-devices.
 std::vector<AdbDevice> adb_parse_devices(std::string_view text);

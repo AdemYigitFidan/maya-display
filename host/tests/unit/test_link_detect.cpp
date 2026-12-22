@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+
+#include <cstdlib>
 #include <stdlib.h>
 
 #include <filesystem>
@@ -14,7 +16,9 @@ class FakeSysfs {
   public:
     FakeSysfs() {
         char tmpl[] = "/tmp/maya_sysfs_XXXXXX";
-        root_ = ::mkdtemp(tmpl);
+        if (!::mkdtemp(tmpl))
+            std::abort();
+        root_ = tmpl;
     }
     ~FakeSysfs() { fs::remove_all(root_); }
     void put(const std::string &dev, const std::string &file, const std::string &content) {
