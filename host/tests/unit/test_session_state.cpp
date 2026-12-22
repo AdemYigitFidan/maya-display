@@ -147,6 +147,26 @@ TEST(IdrRetryGate, Table) {
     EXPECT_TRUE(g.allow(1'100'002));
 }
 
+TEST(IdrRetryGate, ExactBoundaryAndOneRequestPer100msOverALongRun) {
+    IdrRetryGate g;
+    EXPECT_TRUE(g.allow(1'000'000));
+    EXPECT_FALSE(g.allow(1'099'999));
+    EXPECT_TRUE(g.allow(1'100'000)); // exactly 100 ms
+    IdrRetryGate h;
+    int allowed = 0;
+    for (uint64_t t = 0; t <= 350'000; t += 10'000)
+        allowed += h.allow(2'000'000 + t) ? 1 : 0;
+    EXPECT_EQ(allowed, 4); // at 0, 100, 200 and 300 ms
+}
+
+TEST(SessionFsm, NoAdbStopEndsInStopped) {
+    SessionFsm f(true);
+    f.on(SEvent::StopRequested);
+    EXPECT_EQ(f.state(), SState::Teardown);
+    f.on(SEvent::TeardownDone);
+    EXPECT_EQ(f.state(), SState::Stopped);
+}
+
 TEST(IdrRetryGate, TenFailuresAtMost2Per100ms) {
     IdrRetryGate g;
     int allowed = 0;

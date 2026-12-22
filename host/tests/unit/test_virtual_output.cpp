@@ -436,12 +436,35 @@ TEST(RandrEventWorker, PostDoesNotBlock) {
     xcb_generic_event_t ev{};
     {
         maya::RandrEventWorker w(vo.value());
+        const int c0 = s.current_calls;
+        w.post(ev);
+        while (s.current_calls == c0) // the 200 ms refresh is now in flight
+            std::this_thread::sleep_for(1ms);
         uint64_t t0 = maya::now_us();
         for (int i = 0; i < 5; ++i)
             w.post(ev);
         uint64_t dt = maya::now_us() - t0;
-        EXPECT_LT(dt, 5000u) << "post() blocked for " << dt << " us";
+        EXPECT_LT(dt, 100'000u) << "post() blocked for " << dt << " us";
     } // dtor waits for the in-flight refresh and joins
+}
+
+TEST(RandrEventWorker, PostsDuringARefreshCollapseIntoOneMore) {
+    CountState s;
+    s.current_sleep_ms = 100;
+    auto vo = make_counting(s);
+    ASSERT_TRUE(vo.ok());
+    xcb_generic_event_t ev{};
+    const int c0 = s.current_calls;
+    {
+        maya::RandrEventWorker w(vo.value());
+        w.post(ev);
+        while (s.current_calls == c0)
+            std::this_thread::sleep_for(1ms);
+        for (int i = 0; i < 50; ++i)
+            w.post(ev);
+        std::this_thread::sleep_for(400ms);
+    }
+    EXPECT_EQ(s.current_calls - c0, 2);
 }
 
 TEST(RandrEventWorker, CoalescesBurst) {

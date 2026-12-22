@@ -101,3 +101,8 @@ TEST(MotionCoalescer, ThousandEventsPerSecond) {
 
 } // namespace
 } // namespace maya
+
+TEST(ShapeHash, NeverReturnsTheNoShapeId) {
+    EXPECT_EQ(maya::nonzero_shape_id(0), 1u);
+    EXPECT_EQ(maya::nonzero_shape_id(0xdeadbeefu), 0xdeadbeefu);
+}

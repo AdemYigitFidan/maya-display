@@ -49,7 +49,7 @@ uint32_t shape_hash(uint16_t w, uint16_t h, int16_t hot_x, int16_t hot_y,
     x = fnv_u16(x, static_cast<uint16_t>(hot_y));
     for (uint32_t p : px)
         x = fnv_u32(x, p);
-    return x;
+    return nonzero_shape_id(x);
 }
 
 MotionCoalescer::Decision MotionCoalescer::on_motion(uint64_t now_us) {

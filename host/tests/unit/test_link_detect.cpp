@@ -67,6 +67,17 @@ TEST(LinkDetect, FullSpeedIsUsb2) {
     EXPECT_TRUE(li.known);
 }
 
+TEST(LinkDetect, GarbageOrZeroSpeedIsUnknown) {
+    for (const char *speed : {"", "0\n", "fast\n", "-480\n", "9999999999\n"}) {
+        FakeSysfs fs_;
+        fs_.put("1-2", "speed", speed);
+        const auto li = detect_link(fs_.root(), dev("1-2"));
+        EXPECT_FALSE(li.known) << speed;
+        EXPECT_EQ(li.link, LinkClass::Usb2) << speed;
+        EXPECT_EQ(li.speed_mbps, 0) << speed;
+    }
+}
+
 TEST(LinkDetect, MissingSpeedUnknown) {
     FakeSysfs fs_;
     auto li = detect_link(fs_.root(), dev("1-2"));
