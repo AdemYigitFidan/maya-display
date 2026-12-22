@@ -64,6 +64,7 @@ struct FakeState {
     int edp_x = 0, edp_w = 1920;
     std::vector<std::string> log;
     std::string status_at_disable;
+    int active_on_current_call = 0; // the CRTC becomes active at this non-probing query
     std::vector<std::pair<std::string, std::string>> props;
     std::string changed_name = "DisplayPort-4";
     int list_calls = 0, probe_calls = 0, current_calls = 0;
@@ -76,7 +77,8 @@ struct FakeRandr : IRandr {
         return snapshot();
     }
     Result<std::vector<OutputInfo>> list_outputs_current() override {
-        ++s_.current_calls;
+        if (++s_.current_calls == s_.active_on_current_call)
+            s_.active = true;
         return snapshot();
     }
     Result<std::vector<OutputInfo>> snapshot() {
@@ -519,6 +521,9 @@ struct FakeDc : maya::IDisplayConfig {
     int fail_applies = 0; // reject this many applies as stale-serial, bumping the serial
     bool dbus_down = false;
     bool dp_listed = true;
+    bool track_logical = false; // apply() also updates state.logical
+    bool apply_does_not_activate = false;
+    std::vector<std::string> status_at_apply;
     FakeState *rs = nullptr; // on apply, make the RandR fake active/inactive
     std::vector<std::vector<DcApplyLogical>> applied;
     Result<DcState> get_current_state() override {
@@ -544,11 +549,25 @@ struct FakeDc : maya::IDisplayConfig {
             return maya::Err(EIO, "apply failed");
         EXPECT_EQ(serial, state.serial);
         applied.push_back(l);
+        if (rs)
+            status_at_apply.push_back(trim(read_file(rs->status_path)));
+        if (track_logical) {
+            state.logical.clear();
+            for (const auto &lm : l) {
+                DcLogical d;
+                d.x = lm.x;
+                d.y = lm.y;
+                d.primary = lm.primary;
+                for (const auto &mm : lm.monitors)
+                    d.connectors.push_back(mm.first);
+                state.logical.push_back(d);
+            }
+        }
         bool has_dp = false;
         for (const auto &lm : l)
             for (const auto &mm : lm.monitors)
                 has_dp |= mm.first == "DisplayPort-4";
-        if (rs) {
+        if (rs && !apply_does_not_activate) {
             rs->active = has_dp;
             for (const auto &lm : l)
                 for (const auto &mm : lm.monitors)
@@ -986,4 +1005,55 @@ TEST_F(VirtualOutputDc, RollbackDisableWaitsMinimumEnabledTimeEvenWhenNotActive)
     EXPECT_FALSE(vo.value().enable().ok());
     EXPECT_GE(maya::now_us() - t0, 140'000u) << "rollback must respect the touch stamp";
     EXPECT_EQ(trim(read_file(status)).substr(0, 3), "off");
+}
+
+namespace {
+bool applies_dp(const std::vector<DcApplyLogical> &l) {
+    for (const auto &lm : l)
+        for (const auto &mm : lm.monitors)
+            if (mm.first == "DisplayPort-4")
+                return true;
+    return false;
+}
+} // namespace
+
+TEST_F(VirtualOutputDc, DisableRemovesMutterMonitorEvenWithInactiveCrtc) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    write_file(status, "on");
+    st.connected = true; // Mutter holds the logical monitor, the CRTC is off
+    mutter_has_dp(*dc);
+    ASSERT_TRUE(vo.value().disable().ok());
+    ASSERT_EQ(dc->applied.size(), 1u);
+    EXPECT_FALSE(applies_dp(dc->applied[0]));
+    ASSERT_EQ(dc->status_at_apply.size(), 1u);
+    EXPECT_EQ(dc->status_at_apply[0].substr(0, 2), "on") << "Mutter must go before sysfs off";
+    EXPECT_EQ(trim(read_file(status)).substr(0, 3), "off");
+    EXPECT_TRUE(st.log.empty());
+}
+
+TEST_F(VirtualOutputDc, RollbackRemovesTheMonitorMutterAcceptedBeforeSysfsOff) {
+    auto vo = make_dc();
+    ASSERT_TRUE(vo.ok());
+    dc->track_logical = true;
+    dc->rs = &st;
+    dc->apply_does_not_activate = true; // ApplyMonitorsConfig succeeds, no CRTC ever
+    ASSERT_FALSE(vo.value().enable().ok());
+    ASSERT_EQ(dc->applied.size(), 2u);
+    EXPECT_TRUE(applies_dp(dc->applied[0]));
+    EXPECT_FALSE(applies_dp(dc->applied[1]));
+    EXPECT_EQ(dc->status_at_apply[1].substr(0, 2), "on");
+    EXPECT_EQ(trim(read_file(status)).substr(0, 3), "off");
+}
+
+TEST_F(VirtualOutput, DisableSeesACrtcThatBecameActiveDuringTheWait) {
+    auto vo = make();
+    ASSERT_TRUE(vo.ok());
+    write_file(status, "on");
+    st.connected = true;
+    st.active_on_current_call = st.current_calls + 2; // inactive at the first read
+    ASSERT_TRUE(vo.value().disable().ok());
+    ASSERT_EQ(st.log.size(), 1u);
+    EXPECT_EQ(st.log[0], "disable:DisplayPort-4");
+    EXPECT_EQ(st.status_at_disable.substr(0, 2), "on");
 }

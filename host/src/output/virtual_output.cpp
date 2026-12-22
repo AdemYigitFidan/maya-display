@@ -485,13 +485,23 @@ Result<void> VirtualOutput::disable_impl(bool force) {
     // Even when connected but not active (yet): Mutter may still be configuring the output.
     if (auto w = d.wait_min_enabled(); !w.ok())
         return w;
+    // Read again: the CRTC can have become active during the wait.
+    auto now = d.randr->list_outputs_current();
+    if (!now.ok())
+        return now.error();
+    o = find_output(now.value(), d.name);
+    active = o && o->crtc_active;
     // Desktop/RandR off FIRST, then sysfs off. Never write "detect" (emulated sink stays attached).
-    if (active) {
+    // Mutter is asked whenever it is there: it can hold the logical monitor while the CRTC is
+    // inactive, and sysfs off would then pull a configured monitor out from under it.
+    bool removed = false;
+    if (d.dc || active) {
         bool need_randr = !d.dc;
         if (d.dc) {
             auto r = d.mutter_apply(
                 [&](const DcState &st) -> Result<std::optional<std::vector<DcApplyLogical>>> {
-                    if (!state_has_logical(st, d.name))
+                    removed = state_has_logical(st, d.name);
+                    if (!removed)
                         return Ok(std::optional<std::vector<DcApplyLogical>>{});
                     auto cfg = build_disable_config(st, d.name);
                     if (!cfg.ok())
@@ -502,7 +512,7 @@ Result<void> VirtualOutput::disable_impl(bool force) {
                 if (r.error().code == ENOTCONN) {
                     MAYA_LOG(LogLevel::Warn, kLog, "D-Bus unavailable (%s); RandR off fallback",
                              r.error().message.c_str());
-                    need_randr = true;
+                    need_randr = active;
                 } else {
                     // Mutter is healthy but refused: never modeset behind its back.
                     MAYA_LOG(LogLevel::Error, kLog,
@@ -514,10 +524,12 @@ Result<void> VirtualOutput::disable_impl(bool force) {
         if (need_randr)
             if (auto e = d.randr->disable_output(d.name); !e.ok())
                 return e;
-        auto w = d.wait_current(d.activate_timeout,
-                                [](const OutputInfo *x) { return !x || !x->crtc_active; });
-        if (!w.ok())
-            MAYA_LOG(LogLevel::Warn, kLog, "%s", w.error().message.c_str());
+        if (active || removed) {
+            auto w = d.wait_current(d.activate_timeout,
+                                    [](const OutputInfo *x) { return !x || !x->crtc_active; });
+            if (!w.ok())
+                MAYA_LOG(LogLevel::Warn, kLog, "%s", w.error().message.c_str());
+        }
     }
     d.remember_mode(std::nullopt);
     if (auto w = write_sysfs(d.status_path, "off"); !w.ok())
