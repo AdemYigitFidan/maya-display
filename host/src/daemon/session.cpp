@@ -54,13 +54,6 @@ struct XcbConn {
     }
 };
 
-size_t sender_buffer_bytes(const RcConfig &rc) {
-    return std::max({static_cast<size_t>(rc.idr_cap_bytes),
-                     static_cast<size_t>(rc.refine_cap_bytes),
-                     static_cast<size_t>(rc.p_cap_bytes)}) +
-           (64u << 10);
-}
-
 } // namespace
 
 // Hardware handles shared by every connection of one run(). Declaration order = construction
@@ -102,6 +95,8 @@ struct Session::Conn {
     // Capture-thread state.
     IdrRetryGate gate;
     uint32_t next_seq = 0;
+    // Shared by the capture and session threads.
+    IdrDebt idr_debt;
 };
 
 Result<std::unique_ptr<Session>> Session::create(SessionOptions opts) {
@@ -424,7 +419,8 @@ void Session::on_encoded(const EncodedFrame &f, uint64_t t_capture_us, uint8_t q
     // The client's STATS may refer to this seq as soon as the sender has written it: record first.
     c.meta.put(
         FrameMeta{seq, t_capture_us, bytes, qp, f.keyframe ? 'I' : (f.refinement ? 'R' : 'P')});
-    if (submit_or_idr(c.stream->loop(), *c.sender, c.gate, now_us(), f, t_capture_us, seq)) {
+    if (submit_or_idr(c.stream->loop(), *c.sender, c.gate, c.idr_debt, now_us(), f, t_capture_us,
+                      seq)) {
         ++c.next_seq; // continuous on the wire: a rejected frame does not consume a seq
         c.gate.on_success();
     }
@@ -571,9 +567,7 @@ bool Session::start_stream() {
         return false;
     }
 
-    const RcConfig rc = make_rc_config(m.value().width, m.value().height, link_);
-    VideoSenderOptions so;
-    so.buffer_bytes = sender_buffer_bytes(rc);
+    VideoSenderOptions so = session_sender_options();
     const uint64_t gen = c.gen;
     so.on_idle = [this] {
         std::lock_guard lk(loop_mu_);
@@ -612,22 +606,32 @@ bool Session::start_stream() {
     return true;
 }
 
-// Known limits (documented, accepted): a stale on_idle from the old loop's in-flight frame may
-// clear busy on the NEW loop (worst case: one rejected frame + a gated IDR). start_stream() runs
-// enable + VA + pipeline build on this thread (seconds), so stop latency is unbounded during it.
-// Mode change while streaming: rebuild converter + pipeline, new CONFIG, forced IDR. The sender
-// keeps its socket (and finishes any in-flight frame of the old mode first).
-bool Session::rebuild_stream(const Mode &m) {
+// Stops and destroys the current stream, then lets the sender finish the frame it still holds:
+// otherwise its late on_idle would hit the NEW loop, or the new loop's first IDR would be
+// rejected as busy. A peer that does not drain it in time only costs an owed IDR.
+void Session::drop_stream(const char *stats_tag) {
     Conn &c = *conn_;
     {
         std::lock_guard lk(loop_mu_);
         active_loop_ = nullptr;
     }
-    if (c.stream) {
-        c.stream->stop();
-        log_stream_stats("rebuild");
-    }
+    if (!c.stream)
+        return;
+    c.stream->stop();
+    if (stats_tag)
+        log_stream_stats(stats_tag);
     c.stream.reset();
+    if (c.sender && !c.sender->wait_idle(500))
+        MAYA_LOG(LogLevel::Warn, kMod, "video frame still in flight 500 ms after the stream stop");
+}
+
+// Known limits (documented, accepted): start_stream() runs
+// enable + VA + pipeline build on this thread (seconds), so stop latency is unbounded during it.
+// Mode change while streaming: rebuild converter + pipeline, new CONFIG, forced IDR. The sender
+// keeps its socket (and finishes any in-flight frame of the old mode first).
+bool Session::rebuild_stream(const Mode &m) {
+    Conn &c = *conn_;
+    drop_stream("rebuild");
     c.restart_at_us.reset(); // a pending death-restart is superseded by this rebuild
     if (evaluate_hello(c.hello, m.width, m.height) != HelloVerdict::Ok) {
         fail_stream(MAYA_BYE_REASON_INTERNAL, "tablet decoder cannot handle the new mode");
@@ -657,14 +661,8 @@ void Session::on_mode_changed(const Mode &m) {
 void Session::on_loop_died(const Event &e) {
     if (!conn_ || !conn_->stream || !is_current(e.gen, e.stream_id, conn_->gen, conn_->stream_id))
         return; // stale: an older connection or an already replaced stream
-    Conn &c = *conn_;
     MAYA_LOG(LogLevel::Error, kMod, "capture loop died; restarting the stream");
-    {
-        std::lock_guard lk(loop_mu_);
-        active_loop_ = nullptr;
-    }
-    c.stream->stop();
-    c.stream.reset();
+    drop_stream(nullptr);
     schedule_restart();
 }
 
@@ -685,14 +683,7 @@ void Session::try_restart() {
     const Mode mode = m.ok() ? m.value() : c.mode;
     if (auto r = build_stream(mode); !r.ok()) {
         MAYA_LOG(LogLevel::Warn, kMod, "stream restart failed: %s", r.error().message.c_str());
-        if (c.stream) { // started partially (start() failed): drop it
-            {
-                std::lock_guard lk(loop_mu_);
-                active_loop_ = nullptr;
-            }
-            c.stream->stop();
-            c.stream.reset();
-        }
+        drop_stream(nullptr); // started partially (start() failed): drop it
         schedule_restart();
         return;
     }
@@ -732,8 +723,12 @@ void Session::step_streaming() {
     process_events(
         fsm_, SState::Streaming, [this] { return pop_event(); },
         [this](const Event &e) { handle_streaming_event(e); });
-    if (fsm_.state() == SState::Streaming && conn_)
+    if (fsm_.state() == SState::Streaming && conn_) {
         try_restart();
+        // An owed IDR with no further frame to carry the request (static desktop).
+        if (conn_->stream && conn_->idr_debt.retry_due(now_us()))
+            request_idr_from_other_thread();
+    }
 }
 
 // ------------------------------------------------------------------------------------ Teardown
@@ -777,7 +772,13 @@ void Session::teardown_conn() {
         summary_.frames += st.frames;
         summary_.bytes += st.bytes;
         summary_.write_errors += st.write_errors;
-        summary_.rejected += st.rejected_oversize + st.rejected_busy + st.rejected_no_client;
+        summary_.rejected_oversize += st.rejected_oversize;
+        summary_.rejected_busy += st.rejected_busy;
+        summary_.rejected_no_client += st.rejected_no_client;
+        MAYA_LOG(
+            LogLevel::Info, kMod, "connection sender: frames=%llu %s",
+            static_cast<unsigned long long>(st.frames),
+            format_rejects(st.rejected_oversize, st.rejected_busy, st.rejected_no_client).c_str());
         write_us_sum_ += static_cast<uint64_t>(st.write_us_avg) * st.frames;
         summary_.max_write_us = std::max(summary_.max_write_us, st.write_us_max);
         summary_.avg_write_us =
@@ -860,6 +861,12 @@ void Session::log_stream_stats(const char *tag) {
              static_cast<U>(s.randr_events), s.pacer_active ? "Active" : "Idle", s.sender_busy,
              s.pacer_dirty, s.pacer_pending_idr, s.want_vblank, s.vblank_pending,
              static_cast<U>(ep.frames_encoded()), static_cast<U>(ep.encode_errors()));
+    if (conn_->sender) {
+        const VideoSenderStats v = conn_->sender->stats();
+        MAYA_LOG(
+            LogLevel::Info, kMod, "%s sender: frames=%llu %s", tag, static_cast<U>(v.frames),
+            format_rejects(v.rejected_oversize, v.rejected_busy, v.rejected_no_client).c_str());
+    }
 }
 
 void Session::finish() {
@@ -873,11 +880,14 @@ void Session::finish() {
                      static_cast<unsigned long long>(csv_->dropped()));
     }
     MAYA_LOG(LogLevel::Info, kMod,
-             "summary: frames=%llu bytes=%llu avg_write_us=%u max_write_us=%u rejected=%llu "
+             "summary: frames=%llu bytes=%llu avg_write_us=%u max_write_us=%u %s "
              "write_errors=%llu clock_offset_us=%lld csv=%s",
              static_cast<unsigned long long>(summary_.frames),
              static_cast<unsigned long long>(summary_.bytes), summary_.avg_write_us,
-             summary_.max_write_us, static_cast<unsigned long long>(summary_.rejected),
+             summary_.max_write_us,
+             format_rejects(summary_.rejected_oversize, summary_.rejected_busy,
+                            summary_.rejected_no_client)
+                 .c_str(),
              static_cast<unsigned long long>(summary_.write_errors),
              static_cast<long long>(summary_.clock_offset_us),
              summary_.csv_path.empty() ? "-" : summary_.csv_path.c_str());

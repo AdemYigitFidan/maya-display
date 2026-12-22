@@ -33,7 +33,8 @@ struct SessionOptions {
 
 // Totals over all client connections of one run(); logged as the exit summary line.
 struct SessionSummary {
-    uint64_t frames = 0, bytes = 0, rejected = 0, write_errors = 0;
+    uint64_t frames = 0, bytes = 0, write_errors = 0;
+    uint64_t rejected_oversize = 0, rejected_busy = 0, rejected_no_client = 0;
     uint32_t avg_write_us = 0, max_write_us = 0;
     int64_t clock_offset_us = 0; // of the last connection that had a valid clock
     std::string csv_path;
@@ -119,6 +120,7 @@ class Session {
     bool start_stream();
     bool wait_vblank_live(uint64_t timeout_us);
     bool rebuild_stream(const Mode &m);
+    void drop_stream(const char *stats_tag); // null = do not log the stream counters
     Result<void> build_stream(const Mode &m);
     void on_encoded(const EncodedFrame &f, uint64_t t_capture_us, uint8_t qp, uint32_t bytes);
     void on_mode_changed(const Mode &m);

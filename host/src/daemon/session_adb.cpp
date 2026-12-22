@@ -53,8 +53,9 @@ void Session::poll_device() {
              link_ == LinkClass::Usb3 ? "usb3" : "usb2", li.speed_mbps,
              opts_.link_override ? ", overridden" : (li.known ? "" : ", unknown"));
     if (link_ == LinkClass::Usb2)
-        MAYA_LOG(LogLevel::Warn, kMod,
-                 "tablet is on a USB 2.0 link: reduced bitrate profile (use a USB 3 cable/port)");
+        MAYA_LOG(LogLevel::Info, kMod,
+                 "tablet is on a USB 2.0 link: using the USB 2 bitrate profile (a USB 3 cable and "
+                 "port select the higher one)");
     server_->set_video_sndbuf(video_sndbuf_bytes(make_rc_config(kRefW, kRefH, link_)));
     fsm_.on(SEvent::DeviceReady);
 }

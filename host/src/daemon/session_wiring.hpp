@@ -1,26 +1,86 @@
 #pragma once
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
+#include <string>
 
 #include "encoder.hpp"
 #include "session_state.hpp"
+#include "video_sender.hpp"
 
 namespace maya {
+
+// Largest video payload the sender holds. It matches the tablet's access-unit slot
+// (kAuSlotBytes) and is independent of the rate-control caps: those are targets, not bounds, and
+// an encoded frame must never be dropped because it overshot one (K-14).
+inline constexpr size_t kSenderBufferBytes = 2u << 20;
+
+inline VideoSenderOptions session_sender_options() {
+    VideoSenderOptions o;
+    o.buffer_bytes = kSenderBufferBytes;
+    return o;
+}
+
+// "rejected=N rejected_oversize=.. rejected_busy=.. rejected_no_client=.." for the log lines.
+inline std::string format_rejects(uint64_t oversize, uint64_t busy, uint64_t no_client) {
+    char buf[160];
+    std::snprintf(buf, sizeof buf,
+                  "rejected=%llu rejected_oversize=%llu rejected_busy=%llu rejected_no_client=%llu",
+                  static_cast<unsigned long long>(oversize + busy + no_client),
+                  static_cast<unsigned long long>(oversize), static_cast<unsigned long long>(busy),
+                  static_cast<unsigned long long>(no_client));
+    return buf;
+}
+
+// "An IDR is owed": set when an encoded frame could not be delivered (the reference chain is
+// broken), cleared only when a keyframe has been accepted by the sender. The IDR request itself is
+// rate limited, so this remembers it until it can be repeated: at the next accepted frame (capture
+// thread) or, on a static desktop with no next frame, by the session thread through retry_due().
+class IdrDebt {
+  public:
+    static constexpr uint64_t kRetryGapUs = 100'000;
+
+    void owe() { owed_.store(true, std::memory_order_release); }
+    void settle() { owed_.store(false, std::memory_order_release); }
+    bool owed() const { return owed_.load(std::memory_order_acquire); }
+    // Session thread only: true at most once per kRetryGapUs while the IDR is owed.
+    bool retry_due(uint64_t now_us) {
+        if (!owed())
+            return false;
+        if (last_retry_us_ && now_us - *last_retry_us_ < kRetryGapUs)
+            return false;
+        last_retry_us_ = now_us;
+        return true;
+    }
+
+  private:
+    std::atomic<bool> owed_{false};
+    std::optional<uint64_t> last_retry_us_;
+};
 
 // K-14 submit step of the encode callback (capture thread). `loop` needs set_sender_busy(bool) and
 // request_idr(); `sender` needs try_submit(frame, t_capture_us, seq) -> bool.
 //
 // The loop is told "sender busy" BEFORE the submit so that it never produces a second frame while
 // this one is in flight; on a reject the flag is cleared again and, because the frame was
-// encoded but not delivered (the reference chain is broken), an IDR is requested through the R8
-// gate. The gate is not thread-safe: capture thread only.
+// encoded but not delivered, an IDR becomes owed (IdrDebt). Every request goes through the R8
+// gate: FrameLoop::apply has no useful bound of its own, so an IDR is never requested
+// unconditionally from here. The gate is not thread-safe: capture thread only.
 // Returns true when the frame was accepted by the sender.
 template <class Loop, class Sender>
-bool submit_or_idr(Loop &loop, Sender &sender, IdrRetryGate &gate, uint64_t now_us,
+bool submit_or_idr(Loop &loop, Sender &sender, IdrRetryGate &gate, IdrDebt &debt, uint64_t now_us,
                    const EncodedFrame &f, uint64_t t_capture_us, uint32_t seq) {
     loop.set_sender_busy(true);
-    if (sender.try_submit(f, t_capture_us, seq))
+    if (sender.try_submit(f, t_capture_us, seq)) {
+        if (f.keyframe)
+            debt.settle();
+        else if (debt.owed() && gate.allow(now_us))
+            loop.request_idr();
         return true;
+    }
+    debt.owe();
     loop.set_sender_busy(false);
     if (gate.allow(now_us))
         loop.request_idr();

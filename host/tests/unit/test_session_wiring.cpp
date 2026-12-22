@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <deque>
 #include <optional>
 #include <vector>
@@ -34,7 +35,8 @@ TEST(SubmitOrIdr, BusySetBeforeSubmitAndKeptOnAccept) {
     FakeSender snd;
     snd.loop = &loop;
     IdrRetryGate gate;
-    EXPECT_TRUE(submit_or_idr(loop, snd, gate, 1000, EncodedFrame{}, 5, 42));
+    IdrDebt debt;
+    EXPECT_TRUE(submit_or_idr(loop, snd, gate, debt, 1000, EncodedFrame{}, 5, 42));
     EXPECT_EQ(snd.loop_log_at_submit, (std::vector<int>{1})); // busy was already set
     EXPECT_EQ(loop.log, (std::vector<int>{1}));               // never cleared, no IDR
     EXPECT_EQ(snd.last_seq, 42u);
@@ -46,7 +48,8 @@ TEST(SubmitOrIdr, RejectClearsBusyAndRequestsIdr) {
     snd.loop = &loop;
     snd.accept = false;
     IdrRetryGate gate;
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1000, EncodedFrame{}, 5, 1));
+    IdrDebt debt;
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000, EncodedFrame{}, 5, 1));
     EXPECT_EQ(loop.log, (std::vector<int>{1, 0, 2}));
 }
 
@@ -56,12 +59,13 @@ TEST(SubmitOrIdr, GateDeniesSecondIdrWithinWindowButBusyStillCleared) {
     snd.loop = &loop;
     snd.accept = false;
     IdrRetryGate gate;
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1000, EncodedFrame{}, 5, 1));
+    IdrDebt debt;
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000, EncodedFrame{}, 5, 1));
     loop.log.clear();
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1000 + 50'000, EncodedFrame{}, 5, 2));
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000 + 50'000, EncodedFrame{}, 5, 2));
     EXPECT_EQ(loop.log, (std::vector<int>{1, 0})); // gate denied: no IDR
     loop.log.clear();
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1000 + 150'000, EncodedFrame{}, 5, 3));
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000 + 150'000, EncodedFrame{}, 5, 3));
     EXPECT_EQ(loop.log, (std::vector<int>{1, 0, 2})); // window elapsed
 }
 
@@ -72,14 +76,82 @@ TEST(SubmitOrIdr, SuccessReArmsNothingItself) {
     FakeSender snd;
     snd.loop = &loop;
     IdrRetryGate gate;
+    IdrDebt debt;
     snd.accept = false;
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1000, EncodedFrame{}, 5, 1));
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000, EncodedFrame{}, 5, 1));
     snd.accept = true;
-    EXPECT_TRUE(submit_or_idr(loop, snd, gate, 1100, EncodedFrame{}, 5, 2));
+    EXPECT_TRUE(submit_or_idr(loop, snd, gate, debt, 1100, EncodedFrame{}, 5, 2));
     snd.accept = false;
     loop.log.clear();
-    EXPECT_FALSE(submit_or_idr(loop, snd, gate, 1200, EncodedFrame{}, 5, 3));
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1200, EncodedFrame{}, 5, 3));
     EXPECT_EQ(loop.log, (std::vector<int>{1, 0})); // still inside the 100 ms window
+}
+
+EncodedFrame key_frame() {
+    EncodedFrame f;
+    f.keyframe = true;
+    return f;
+}
+
+TEST(IdrDebt, RejectInsideGateWindowIsRememberedAndRequestedByTheNextFrame) {
+    FakeLoop loop;
+    FakeSender snd;
+    snd.loop = &loop;
+    IdrRetryGate gate;
+    IdrDebt debt;
+    snd.accept = false;
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 1000, EncodedFrame{}, 5, 1));
+    EXPECT_FALSE(submit_or_idr(loop, snd, gate, debt, 2000, key_frame(), 5, 2)); // gate denies
+    EXPECT_TRUE(debt.owed());
+    snd.accept = true;
+    loop.log.clear();
+    EXPECT_TRUE(submit_or_idr(loop, snd, gate, debt, 200'000, EncodedFrame{}, 5, 2));
+    EXPECT_EQ(loop.log, (std::vector<int>{1, 2})); // P accepted: the owed IDR is asked again
+    EXPECT_TRUE(debt.owed());                      // only an accepted keyframe pays it
+    EXPECT_TRUE(submit_or_idr(loop, snd, gate, debt, 400'000, key_frame(), 5, 3));
+    EXPECT_FALSE(debt.owed());
+    loop.log.clear();
+    EXPECT_TRUE(submit_or_idr(loop, snd, gate, debt, 600'000, EncodedFrame{}, 5, 4));
+    EXPECT_EQ(loop.log, (std::vector<int>{1})); // nothing owed, nothing requested
+}
+
+TEST(IdrDebt, NeverRequestsMoreOftenThanTheGateAllows) {
+    FakeLoop loop;
+    FakeSender snd;
+    snd.loop = &loop;
+    snd.accept = false;
+    IdrRetryGate gate;
+    IdrDebt debt;
+    for (uint64_t i = 0; i < 100; ++i) // 100 rejects within 100 ms
+        (void)submit_or_idr(loop, snd, gate, debt, 1000 + i * 999, EncodedFrame{}, 5, 1);
+    EXPECT_EQ(std::count(loop.log.begin(), loop.log.end(), 2), 1);
+}
+
+TEST(IdrDebt, SessionRetryIsRateLimitedAndStopsWhenPaid) {
+    IdrDebt debt;
+    EXPECT_FALSE(debt.retry_due(1'000'000));
+    debt.owe();
+    EXPECT_TRUE(debt.retry_due(1'000'000));
+    EXPECT_FALSE(debt.retry_due(1'000'000 + IdrDebt::kRetryGapUs - 1));
+    EXPECT_TRUE(debt.retry_due(1'000'000 + IdrDebt::kRetryGapUs));
+    debt.settle();
+    EXPECT_FALSE(debt.retry_due(9'000'000));
+}
+
+TEST(SessionSender, BufferIsTwoMiBAndHoldsAFrameFarAboveTheRcCaps) {
+    EXPECT_EQ(session_sender_options().buffer_bytes, 2u << 20);
+    VideoSender s(session_sender_options());
+    std::vector<uint8_t> big(kSenderBufferBytes, 0x11);
+    EncodedFrame f;
+    f.data = big;
+    EXPECT_FALSE(s.try_submit(f, 1, 1)); // no client: rejected for that, not for its size
+    EXPECT_EQ(s.stats().rejected_oversize, 0u);
+    EXPECT_EQ(s.stats().rejected_no_client, 1u);
+}
+
+TEST(SessionSender, RejectCountersAreReportedSeparately) {
+    EXPECT_EQ(format_rejects(1, 2, 3),
+              "rejected=6 rejected_oversize=1 rejected_busy=2 rejected_no_client=3");
 }
 
 } // namespace
