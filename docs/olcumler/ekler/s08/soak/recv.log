@@ -1,0 +1,3 @@
+2026-12-13T23:06:56.676 INFO testrecv: CONFIG session=1 codec=0x31637668 enc=2944x1840 range=1 link=0
+2026-12-13T23:17:00.028 INFO testrecv: BYE reason=0
+testrecv: frames=21553 bytes=30975584 seq_gaps=0 skipped_unknown=0 pings=301 latency_us_p50=3420 latency_us_p99=4480 bye=1

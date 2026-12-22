@@ -1,0 +1,12 @@
+== adb reverse --list (running)
+UsbFfs tcp:27183 tcp:27183
+UsbFfs tcp:27184 tcp:27184
+
+hostd rc=0
+== adb reverse --list (after exit)
+
+== sysfs status
+disconnected
+== xrandr
+Monitors: 1
+ 0: +*eDP 1920/355x1080/200+0+0  eDP

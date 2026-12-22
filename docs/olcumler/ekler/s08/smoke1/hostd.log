@@ -1,0 +1,40 @@
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T22:58:28.185 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T22:58:28.185 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T22:58:28.186 INFO session: session started (video port 29183, control port 29184, no-adb)
+2026-12-13T22:58:28.425 INFO server: video client accepted
+2026-12-13T22:58:28.425 INFO session: video channel connected
+2026-12-13T22:58:28.425 INFO server: control client accepted
+2026-12-13T22:58:28.425 INFO session: control channel connected
+2026-12-13T22:58:28.426 INFO session: both channels connected; waiting for HELLO
+2026-12-13T22:58:28.426 INFO session: HELLO ok: panel 2944x1840, decoder 'maya-testrecv'
+2026-12-13T22:58:28.426 DEBUG output_stamp: no stamp /run/user/1000/maya-mirror/output-last-disable
+2026-12-13T22:58:28.438 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T22:58:28.438 DEBUG boost: active: boost on (stable_pstate) in 12157 us
+2026-12-13T22:58:30.329 INFO virtual_output: Mutter ApplyMonitorsConfig: adding DisplayPort-4 right of the existing monitors
+2026-12-13T22:58:30.808 INFO session: output vblank live: crtc_index=1 after 383 ms (9 steps, last seq=419432771 elapsed_us=16008)
+2026-12-13T22:58:30.810 INFO stream: resolved KMS path: connector_id=411 crtc_id=368 crtc_index=1 plane_id=149; output rect 1920,0 2944x1840
+2026-12-13T22:58:30.819 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T22:58:30.819 INFO session: streaming 2944x1840 (usb2)
+2026-12-13T22:58:30.819 INFO frame_loop: relevant RandR event (type 89): capture invalidated, crtc_index=1, pending vblank abandoned and re-armed
+2026-12-13T22:58:30.819 INFO frame_loop: relevant RandR event (type 90): capture invalidated, crtc_index=1, pending vblank abandoned and re-armed
+2026-12-13T22:58:30.819 DEBUG frame_loop: arm_vblank skipped: request already in flight (0 more suppressed)
+2026-12-13T22:58:31.831 DEBUG frame_loop: arm_vblank skipped: request already in flight (84 more suppressed)
+2026-12-13T22:58:32.834 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:33.836 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:34.839 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:35.842 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:36.845 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:37.847 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:38.227 INFO session: health fds=32 rss_kib=81036
+2026-12-13T22:58:38.227 INFO session: health loop: wakeups=1350 idle_wakeups=1 damage=427 damage_filtered=0 drm_wakeups=439 vblanks=439 fb_changes=425 fb_unique=2 captured=426 capture_errors=0 arms=442 arm_skips=851 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=0 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=426 encode_errors=0
+2026-12-13T22:58:38.850 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:39.853 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:40.856 DEBUG frame_loop: arm_vblank skipped: request already in flight (119 more suppressed)
+2026-12-13T22:58:41.859 DEBUG frame_loop: arm_vblank skipped: request already in flight (99 more suppressed)
+2026-12-13T22:58:42.144 INFO session: exit loop: wakeups=2047 idle_wakeups=1 damage=643 damage_filtered=0 drm_wakeups=674 vblanks=674 fb_changes=642 fb_unique=2 captured=643 capture_errors=0 arms=677 arm_skips=1284 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=0 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=643 encode_errors=0
+2026-12-13T22:58:42.222 INFO session: exit fds=11 rss_kib=76556
+2026-12-13T22:58:42.222 INFO session: summary: frames=643 bytes=1326595 avg_write_us=43 max_write_us=211 rejected=0 write_errors=0 clock_offset_us=-6 csv=/home/vertex/.local/state/maya/stats-20261213-225828.csv

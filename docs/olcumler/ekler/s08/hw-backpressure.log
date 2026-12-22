@@ -1,0 +1,45 @@
+Test project /home/vertex/dev/project/maya_mirror/host/build/relwithdebinfo
+    Start 419: Backpressure
+1/1 Test #419: Backpressure .....................***Failed  107.99 sec
+Running main() from ./googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Backpressure
+[ RUN      ] Backpressure.ThreeThrottleSegments
+started xterm pid 34796
+stopped
+started xterm pid 34953
+stopped
+started xterm pid 35129
+stopped
+segment A artifacts: /tmp/maya_hw_bp_A_CgS9Nl
+segment A: hostd_frames=1806 recv_frames=1806 p50=3374 p99=3931 first_third_p99=3596 last_third_p99=3558
+segment B artifacts: /tmp/maya_hw_bp_B_Aj5nH6
+segment B: hostd_frames=1793 recv_frames=1793 p50=3392 p99=3725 first_third_p99=3631 last_third_p99=3568
+segment C artifacts: /tmp/maya_hw_bp_C_a1sjHU
+segment C: hostd_frames=1796 recv_frames=1796 p50=3410 p99=3734 first_third_p99=3628 last_third_p99=3591
+/home/vertex/dev/project/maya_mirror/host/tests/hw/backpressure.cpp:121: Failure
+Expected: (static_cast<double>(res[2].hostd_frames)) < (0.9 * static_cast<double>(res[0].hostd_frames)), actual: 1796 vs 1625.4
+
+[  FAILED  ] Backpressure.ThreeThrottleSegments (107981 ms)
+[----------] 1 test from Backpressure (107981 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (107981 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Backpressure.ThreeThrottleSegments
+
+ 1 FAILED TEST
+
+
+0% tests passed, 1 tests failed out of 1
+
+Label Time Summary:
+hw    = 107.99 sec*proc (1 test)
+
+Total Test time (real) = 108.00 sec
+
+The following tests FAILED:
+	419 - Backpressure (Failed)
+Errors while running CTest

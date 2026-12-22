@@ -110,6 +110,22 @@
 5. Son toplu inceleme ve küçük bulgu dalgası (defterde DEFERRED maddeleri).
 6. ilerleme ve karar kapanışı.
 
+**İlk gerçek tablet oturumu (2026-12-13, USB 2.0):** 3959 kare, `rejected=1`, yazma hatası 0. CSV örneklemi (ilk %5 atıldı, n=2792), yakalama → tablet swap:
+
+| Aşama | p50 | p95 | p99 |
+|---|---|---|---|
+| Toplam | 21.0 ms | 36.1 ms | 52.8 ms |
+| yakalama → tablet alımı (kodlama + USB) | 6.0 | 15.2 | 34.8 |
+| alım → çözme (c2.mtk) | 11.0 | 15.8 | 20.6 |
+| çözme → swap | 3.5 | 8.0 | 11.1 |
+
+Ham veri: `docs/olcumler/ekler/s08/tablet/`.
+
+**Kullanıcı geri bildirimi (ilk tablet görüntüsü):**
+- Görüntü kalitesi çok iyi, gecikme kabul edilebilir. **İstek:** gecikme daha da iyileştirilsin → S10 (KPI-r1) ve S13. En büyük pay çözücüde; kuyruk (p95/p99) ise en çok yakalama → alım aşamasında.
+- **Hata:** Super tuşuna basınca (GNOME genel görünümü) imleç tablette görünmüyor, işlevi sürüyor. S08 içinde düzeltiliyor.
+- Ölçek hâlâ küçük: S12 kararı (%125–133) geçerli.
+
 **Kural (kullanıcı geri bildirimi, 2026-12-13):** Ekranı etkileyen donanım testleri ve deneyler kullanıcıya önceden söylenip onay alınarak çalıştırılır. Bir sorun anında kullanıcıya söylemeden komut çalıştırılmaz.
 
 ### S07 — Host: renk + kodlama + hız kontrolü — 2026-12-03 — ✅

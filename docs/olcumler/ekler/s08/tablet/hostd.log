@@ -1,0 +1,65 @@
+libva info: VA-API version 1.20.0
+libva info: Trying to open /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so
+libva info: Found init function __vaDriverInit_1_20
+libva info: va_openDriver() returns 0
+2026-12-13T23:22:48.222 INFO va: driver "Mesa Gallium driver 25.2.8-0ubuntu0.24.04.4 for AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20.1.2, DRM 3.64, 7.0.0-44-generic)", VA-API 1.20
+2026-12-13T23:22:48.222 INFO va: caps: hevc_enc=1 av1_enc=1 vpp=1 cqp=1 vbr=1 packed_seq=1 packed_slice=1 max_frame_size=1 quality_range=32
+2026-12-13T23:22:48.222 INFO session: session started (video port 27183, control port 27184)
+2026-12-13T23:22:48.223 INFO session: tablet HA2A6G5W (TB373FU) found; link usb2 (480 Mbps)
+2026-12-13T23:22:48.223 WARN session: tablet is on a USB 2.0 link: reduced bitrate profile (use a USB 3 cable/port)
+2026-12-13T23:22:48.233 INFO session: adb reverse active: UsbFfs tcp:27183 tcp:27183
+UsbFfs tcp:27184 tcp:27184
+
+2026-12-13T23:22:58.267 INFO session: health fds=18 rss_kib=68300
+2026-12-13T23:22:58.267 INFO session: health stream: none
+2026-12-13T23:23:08.297 INFO session: health fds=18 rss_kib=68300
+2026-12-13T23:23:08.297 INFO session: health stream: none
+2026-12-13T23:23:08.350 INFO server: video client accepted
+2026-12-13T23:23:08.350 INFO session: video channel connected
+2026-12-13T23:23:08.353 INFO server: control client accepted
+2026-12-13T23:23:08.353 INFO session: control channel connected
+2026-12-13T23:23:08.353 INFO session: both channels connected; waiting for HELLO
+2026-12-13T23:23:08.354 INFO session: HELLO ok: panel 2944x1840, decoder 'c2.mtk.hevc.decoder.lowlatency'
+2026-12-13T23:23:08.366 INFO boost: stable_pstate level in use: MIN_SCLK
+2026-12-13T23:23:10.199 INFO virtual_output: Mutter ApplyMonitorsConfig: adding DisplayPort-4 right of the existing monitors
+2026-12-13T23:23:10.531 INFO session: output vblank live: crtc_index=1 after 255 ms (7 steps, last seq=2701151175 elapsed_us=15581)
+2026-12-13T23:23:10.533 INFO stream: resolved KMS path: connector_id=411 crtc_id=368 crtc_index=1 plane_id=149; output rect 1920,0 2944x1840
+2026-12-13T23:23:10.535 INFO session: streaming 2944x1840 (usb2)
+2026-12-13T23:23:10.535 INFO frame_loop: capture thread running SCHED_FIFO prio 10
+2026-12-13T23:23:10.535 INFO frame_loop: relevant RandR event (type 89): capture invalidated, crtc_index=1, pending vblank abandoned and re-armed
+2026-12-13T23:23:10.535 INFO frame_loop: relevant RandR event (type 90): capture invalidated, crtc_index=1, pending vblank abandoned and re-armed
+2026-12-13T23:23:13.535 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 0 more suppressed)
+2026-12-13T23:23:18.347 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:23:18.347 INFO session: health loop: wakeups=968 idle_wakeups=2 damage=231 damage_filtered=0 drm_wakeups=440 vblanks=440 fb_changes=227 fb_unique=2 captured=229 capture_errors=0 arms=444 arm_skips=457 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=1 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=229 encode_errors=0
+2026-12-13T23:23:23.882 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 0 more suppressed)
+2026-12-13T23:23:25.082 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 2 more suppressed)
+2026-12-13T23:23:28.361 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:23:28.361 INFO session: health loop: wakeups=2168 idle_wakeups=7 damage=539 damage_filtered=0 drm_wakeups=952 vblanks=952 fb_changes=518 fb_unique=2 captured=525 capture_errors=0 arms=960 arm_skips=1051 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=5 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=525 encode_errors=0
+2026-12-13T23:23:32.016 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 0 more suppressed)
+2026-12-13T23:23:38.373 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:23:38.373 INFO session: health loop: wakeups=3443 idle_wakeups=12 damage=867 damage_filtered=0 drm_wakeups=1489 vblanks=1489 fb_changes=843 fb_unique=2 captured=855 capture_errors=0 arms=1498 arm_skips=1699 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=6 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=855 encode_errors=0
+2026-12-13T23:23:48.386 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:23:48.386 INFO session: health loop: wakeups=5009 idle_wakeups=14 damage=1322 damage_filtered=0 drm_wakeups=2062 vblanks=2062 fb_changes=1298 fb_unique=2 captured=1314 capture_errors=0 arms=2071 arm_skips=2606 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=6 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=1314 encode_errors=0
+2026-12-13T23:23:55.220 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 0 more suppressed)
+2026-12-13T23:23:58.400 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:23:58.400 INFO session: health loop: wakeups=6468 idle_wakeups=18 damage=1743 damage_filtered=0 drm_wakeups=2609 vblanks=2609 fb_changes=1716 fb_unique=2 captured=1736 capture_errors=0 arms=2619 arm_skips=3441 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=7 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=1736 encode_errors=0
+2026-12-13T23:24:08.416 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:08.416 INFO session: health loop: wakeups=7611 idle_wakeups=29 damage=2020 damage_filtered=0 drm_wakeups=3114 vblanks=3114 fb_changes=1994 fb_unique=2 captured=2026 capture_errors=0 arms=3124 arm_skips=3985 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=7 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=2026 encode_errors=0
+2026-12-13T23:24:18.235 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:18.235 INFO session: health loop: wakeups=7915 idle_wakeups=48 damage=2043 damage_filtered=0 drm_wakeups=3329 vblanks=3329 fb_changes=2017 fb_unique=2 captured=2069 capture_errors=0 arms=3338 arm_skips=4013 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=7 randr_events=2 | pacer=Idle busy=0 dirty=0 pending_idr=0 want_vblank=0 vblank_pending=0 | encoded=2069 encode_errors=0
+2026-12-13T23:24:28.255 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:28.255 INFO session: health loop: wakeups=8153 idle_wakeups=65 damage=2060 damage_filtered=0 drm_wakeups=3499 vblanks=3499 fb_changes=2034 fb_unique=2 captured=2103 capture_errors=0 arms=3508 arm_skips=4030 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=7 randr_events=2 | pacer=Idle busy=0 dirty=0 pending_idr=0 want_vblank=0 vblank_pending=0 | encoded=2103 encode_errors=0
+2026-12-13T23:24:38.270 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:38.270 INFO session: health loop: wakeups=9022 idle_wakeups=78 damage=2289 damage_filtered=0 drm_wakeups=3862 vblanks=3862 fb_changes=2262 fb_unique=2 captured=2345 capture_errors=0 arms=3872 arm_skips=4473 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=7 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=2345 encode_errors=0
+2026-12-13T23:24:44.276 WARN frame_loop: vblank event pending > 100 ms: treating it as lost and re-arming (consecutive=1, 0 more suppressed)
+2026-12-13T23:24:48.286 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:48.286 INFO session: health loop: wakeups=10302 idle_wakeups=87 damage=2641 damage_filtered=0 drm_wakeups=4366 vblanks=4366 fb_changes=2615 fb_unique=2 captured=2707 capture_errors=0 arms=4376 arm_skips=5170 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=8 randr_events=2 | pacer=Idle busy=0 dirty=0 pending_idr=0 want_vblank=0 vblank_pending=0 | encoded=2707 encode_errors=0
+2026-12-13T23:24:58.302 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:24:58.302 INFO session: health loop: wakeups=11301 idle_wakeups=95 damage=2921 damage_filtered=0 drm_wakeups=4744 vblanks=4744 fb_changes=2894 fb_unique=2 captured=2994 capture_errors=0 arms=4755 arm_skips=5720 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=8 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=2994 encode_errors=0
+2026-12-13T23:25:08.316 INFO session: health fds=32 rss_kib=79408
+2026-12-13T23:25:08.316 INFO session: health loop: wakeups=12781 idle_wakeups=102 damage=3337 damage_filtered=0 drm_wakeups=5304 vblanks=5304 fb_changes=3310 fb_unique=2 captured=3417 capture_errors=0 arms=5314 arm_skips=6544 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=8 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=0 | encoded=3416 encode_errors=0
+2026-12-13T23:25:18.333 INFO session: health fds=32 rss_kib=79412
+2026-12-13T23:25:18.333 INFO session: health loop: wakeups=14326 idle_wakeups=104 damage=3819 damage_filtered=0 drm_wakeups=5822 vblanks=5822 fb_changes=3792 fb_unique=2 captured=3901 capture_errors=0 arms=5833 arm_skips=7507 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=8 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=3901 encode_errors=0
+2026-12-13T23:25:19.319 INFO session: exit loop: wakeups=14514 idle_wakeups=104 damage=3878 damage_filtered=0 drm_wakeups=5881 vblanks=5881 fb_changes=3851 fb_unique=2 captured=3960 capture_errors=0 arms=5892 arm_skips=7625 retries=0 timer_fires=0 arm_failures=0 stale_vblanks=2 vblank_timeouts=8 randr_events=2 | pacer=Active busy=0 dirty=0 pending_idr=0 want_vblank=1 vblank_pending=1 | encoded=3960 encode_errors=0
+2026-12-13T23:25:21.325 INFO session: exit fds=11 rss_kib=75228
+2026-12-13T23:25:21.326 INFO session: summary: frames=3959 bytes=38704024 avg_write_us=78 max_write_us=422 rejected=1 write_errors=0 clock_offset_us=760614844408 csv=/home/vertex/dev/project/maya_mirror/docs/olcumler/ekler/s08/tablet/stats-20261213-232248.csv

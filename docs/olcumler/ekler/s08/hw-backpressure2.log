@@ -1,0 +1,54 @@
+Test project /home/vertex/dev/project/maya_mirror/host/build/relwithdebinfo
+    Start 400: HwClockBoost.WhichPathWorks
+1/3 Test #400: HwClockBoost.WhichPathWorks .............   Passed    0.04 sec
+    Start 401: HwClockBoost.SysfsReleaseRestoresAuto
+2/3 Test #401: HwClockBoost.SysfsReleaseRestoresAuto ...***Skipped   0.01 sec
+    Start 419: Backpressure
+3/3 Test #419: Backpressure ............................***Failed  124.08 sec
+Running main() from ./googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Backpressure
+[ RUN      ] Backpressure.ThreeThrottleSegments
+started xterm pid 41754
+stopped
+started xterm pid 41949
+stopped
+started xterm pid 42175
+stopped
+segment A artifacts: /tmp/maya_hw_bp_A_l13oiC
+segment A: hostd_frames=1806 recv_frames=1806 p50=3440 p99=3830 first_third_p99=3739 last_third_p99=3654
+segment B throttle: 111755 B/s (1.25 x A rate 89404 B/s)
+segment B artifacts: /tmp/maya_hw_bp_B_cvOUJV
+segment B: hostd_frames=1799 recv_frames=1799 p50=3474 p99=3466692 first_third_p99=3522929 last_third_p99=3583
+segment C throttle: 22351 B/s (0.25 x A rate 89404 B/s)
+segment C artifacts: /tmp/maya_hw_bp_C_1aq6Pz
+segment C: hostd_frames=415 recv_frames=415 p50=16984146 p99=22085406 first_third_p99=22250150 last_third_p99=20393226
+/home/vertex/dev/project/maya_mirror/host/tests/hw/backpressure.cpp:137: Failure
+Expected: (res[1].recv_p99) < (50000), actual: 3466692 vs 50000
+
+[  FAILED  ] Backpressure.ThreeThrottleSegments (124075 ms)
+[----------] 1 test from Backpressure (124075 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (124075 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Backpressure.ThreeThrottleSegments
+
+ 1 FAILED TEST
+
+
+67% tests passed, 1 tests failed out of 3
+
+Label Time Summary:
+hw    = 124.13 sec*proc (3 tests)
+
+Total Test time (real) = 124.17 sec
+
+The following tests did not run:
+	401 - HwClockBoost.SysfsReleaseRestoresAuto (Skipped)
+
+The following tests FAILED:
+	419 - Backpressure (Failed)
+Errors while running CTest
